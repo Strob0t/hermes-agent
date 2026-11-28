@@ -205,6 +205,8 @@ For AI provider setup (OpenRouter, Anthropic, custom endpoints, self-hosted LLMs
 
 You can set `providers.<id>.request_timeout_seconds` for a provider-wide request timeout, plus `providers.<id>.models.<model>.timeout_seconds` for a model-specific override. Applies to the primary turn client on every transport (OpenAI-wire, native Anthropic, Anthropic-compatible), the fallback chain, rebuilds after credential rotation, and (for OpenAI-wire) the per-request timeout kwarg — so the configured value wins over the legacy `HERMES_API_TIMEOUT` env var.
 
+Optional client-side throttling: `providers.<id>.requests_per_minute` spaces outbound requests to that rate, and `providers.<id>.input_tokens_per_minute` paces requests by the provider-confirmed input tokens of the trailing minute. Both accept a per-model override under `providers.<id>.models.<model>`. Unset or `<= 0` disables a dimension (default). The limits apply per process only.
+
 You can also set `providers.<id>.stale_timeout_seconds` for the non-streaming stale-call detector, plus `providers.<id>.models.<model>.stale_timeout_seconds` for a model-specific override. This wins over the legacy `HERMES_API_CALL_STALE_TIMEOUT` env var. The same key is the streaming stale-stream deadline: an explicit value is used as-is — the implicit context-size tiers (240s above 50k tokens, 300s above 100k) and the reasoning-model floors apply only to the 180s default, so an explicit value can shorten how long a hung stream is tolerated.
 
 Leaving these unset keeps the legacy defaults (`HERMES_API_TIMEOUT=1800`s, `HERMES_API_CALL_STALE_TIMEOUT=90`s, native Anthropic 900s). The non-streaming stale detector is auto-disabled for local endpoints when left implicit and can scale upward for very large contexts. On AWS Bedrock (`providers.bedrock`), the resolved request timeout is the socket read timeout of the boto3 Converse client (`bedrock_converse`) and of the AnthropicBedrock SDK client, picked per request for the active model so a `/model` switch or fallback uses that model's value. The connect timeout stays fixed (botocore's 60s on Converse, 10s on AnthropicBedrock), and a read timeout bounds each socket read, not the whole call. Unset keeps botocore's 60s read on Converse and 900s on AnthropicBedrock. See the commented example in [`cli-config.yaml.example`](https://github.com/NousResearch/hermes-agent/blob/main/cli-config.yaml.example).
@@ -1410,6 +1412,10 @@ agent:
   api_max_retries: 3           # Retries per provider before fallback engages (default: 3)
   auto_recovery_cycles: 5      # Wait-and-retry cycles after retries + fallback are spent on an outage (0 = off)
   rate_limit_tail_wait_seconds: 0  # Wait once for a short rate-limit cooldown, then retry once (0 = off, max 60)
+  retry_base_delay: 5.0        # Backoff base (s) for invalid/empty-response retries
+  retry_max_delay: null        # Backoff cap (s); null = built-in (120 invalid, 60 empty)
+  rate_limit_retry_base_delay: 2.0  # Backoff base (s) for retryable API errors without Retry-After
+  rate_limit_retry_max_delay: null  # Backoff cap (s), also caps a provider Retry-After; null = 60 / 600
 ```
 
 `agent.max_turns` is **unlimited by default** — the turn cap caused more problems than it solved (silent mid-task truncation), so out of the box Hermes runs a conversation turn to completion. To impose a cap, set a positive integer. To be explicit about "no limit", any of these case-insensitive spellings work: `"none"`, `"null"`, `"unlimited"`, `"infinite"`, `"infinity"`, `"inf"`, `0`, `-1` (they resolve to a `sys.maxsize` sentinel so the loop never exits on a turn count).
@@ -2355,6 +2361,35 @@ agent:
   stall_guards: false
 ```
 
+`agent.post_tool_placeholder_nudge` (default `false`) is an opt-in third detector on the same bounded continuation counter (max 2 re-prompts per turn). When a tool result is in the last 6 messages and the model's whole reply is only a short progress marker ("working on it", "on it", "processing...", "one moment", "正在处理", "处理中"), Hermes keeps the reply as an interim row and sends one "complete the task now" nudge. It fires at most once per turn; the flag resets at the next turn. Bare acknowledgements such as "ok", "sure" or "收到" never match. With the default `false` the turn ends on the placeholder as before:
+
+```yaml
+agent:
+  post_tool_placeholder_nudge: true
+```
+
+`agent.false_stop_detection` (default `off`) is an opt-in detector for a false stop after a tool round. When an assistant tool-call row is in the current turn and the model stops with no tool call on text that announces the next action, Hermes keeps the reply as an interim row and sends a "make the actual tool call now" nudge. Two shapes match: a short reply (under 120 characters) that ends on a colon ("Next I will run the tests:"), and a reply of at most 200 characters that ends on CJK sentence punctuation, `;` or `…` and has an intent marker ("接下来", "let me", "I'll", ...) but no done, waiting or question marker. It has its own budget of 2 nudges, which resets after each tool round and at the end of the turn. Values: `off`, `on`, or `auto` (on, except on messaging surfaces such as Telegram or Discord). With the default `off` the turn ends on the reply as before:
+
+```yaml
+agent:
+  false_stop_detection: "on"
+```
+
+`agent.execution_receipts.enabled` (default `false`) turns on per-turn execution receipts. Each turn of the main loop then writes one JSON file below `<HERMES_HOME>/runtime/turn-execution-receipts/<sha256 of session id>/<sha256 of turn id>.json`. It lists each provider request that reached the provider callback, each top-level tool dispatch (tool call IDs are hashed), and the decision of each execution middleware frame (opaque registration IDs only, no plugin names). The receipt is finalized on every exit path of the turn: normal end, exception and interrupt (`final_status` is `completed`, `failed`, `interrupted` or `incomplete`). The file has mode `0600`, is written atomically and never replaces an existing receipt. With the default `false` no receipt is written:
+
+```yaml
+agent:
+  execution_receipts:
+    enabled: true
+```
+
+`agent.oneshot_mcp_wait_seconds` (default `0`, off) makes a one-shot session (`hermes -z`) wait up to this many seconds for MCP discovery that is still in flight before its first turn, so the tools of a slow MCP server are in the only turn of the run. With `0` the turn starts at once, as before:
+
+```yaml
+agent:
+  oneshot_mcp_wait_seconds: 15
+```
+
 The same gate also enables **result-reference stubbing**: when a re-issued identical tool call returns a byte-identical fresh result, the duplicate payload enters context as a short reference stub pointing at the earlier result (tool name, `tool_call_id`, an args summary, and — if the first result was persisted to disk — its spillover path) instead of repeating the full output. The tool still executes every time, so polling semantics are preserved: a changed result always flows through whole. Results under 512 characters, error results, and multimodal results are never stubbed, and pollers *are* stubbed (an unchanged poll is exactly the case where the duplicate payload carries no information).
 
 ### Turn liveness watchdog
@@ -3183,6 +3218,7 @@ Secret redaction and the website blocklist:
 security:
   redact_secrets: true           # Redact API key patterns in tool output and logs (on by default)
   redact_phone_numbers: true     # Mask E.164 phone numbers in replies sent to chats (on by default)
+  redact_mcp_results: false     # Redact secrets in MCP tool, resource and prompt results (off by default)
   website_blocklist:             # See Website Blocklist section below
     enabled: false
     domains: []
@@ -3191,6 +3227,17 @@ security:
 
 - `redact_secrets` — when `true`, automatically detects and redacts patterns that look like API keys, tokens, and passwords in tool output before it enters the conversation context and logs. **On by default**. Set to `false` explicitly only when you need raw credential-like strings for debugging or redactor development. Reading a secret-bearing file (`.env`-style files, shell rc/profile files, credential stores such as `~/.aws/credentials`, `~/.aws/config`, `.netrc` (`_netrc`), `.pgpass`, `.npmrc`, `.pypirc` and `.git-credentials`, the Hermes `config.yaml` under `HERMES_HOME` and its `backups/config/` copies) with `read_file`, `search_files` or a terminal `cat`/`grep` also masks credential-shaped assignments (`SOME_API_TOKEN: …`) and the password field of those credential stores with a non-reusable `«redacted-secret»` marker, whatever the value looks like; ordinary source and project config files keep only the vendor-prefix patterns so fixtures such as `MAX_TOKENS: 100` are never mangled.
 - `redact_phone_numbers` — when `true` (default), phone numbers in E.164 form (`+15551234567`) are masked (`+155****4567`) in the agent's replies and in everything the gateway sends to a chat platform, even with `redact_secrets: false`. Set it to `false` on a trusted single-operator setup whose assistant must show exact phone numbers (a contact list, a call log). Only E.164 numbers are affected: API keys, bot tokens, bearer tokens, passwords and every other secret pattern stay masked in chat, and logs and tool output keep masking phone numbers. Any value other than `true` or `false` keeps them masked and logs a warning.
+- `redact_mcp_results` — when `true`, every string value of an MCP result is passed through the secret redactor before it reaches the model: tool-result text blocks, `structuredContent` and `_meta`, `read_resource` results and `get_prompt` message content. Values are redacted before the result is serialized, so the result stays valid JSON; prefix-matched credentials become the non-reusable `«redacted:…»` marker. **Off by default**: code-like MCP output can contain strings that look like credentials. It uses the same patterns as `redact_secrets` and does nothing when `redact_secrets` is `false`.
+
+- `camel_guard.enabled` — when `true`, Hermes applies a CaMeL-style trust boundary: results of untrusted tools (every tool except `clarify`, `skill_view`, `skills_list` and the todo tools) are marked as untrusted data, and a sensitive tool call (`terminal`, `execute_code`, `write_file`, `patch`, `memory`, `skill_manage`, `delegate_task`, `cronjob_manage`, ...) is checked against a plan derived from the user's own recent requests. **Off by default**; with it off, tool results and tool calls are unchanged. The classification is a keyword heuristic.
+- `camel_guard.mode` — `monitor` (default) only logs a warning when a sensitive call runs while the context holds untrusted data and the trusted plan did not authorize that capability; `enforce` blocks that call and returns a tool error instead. An unknown value falls back to `monitor`.
+
+```yaml
+security:
+  camel_guard:
+    enabled: false               # security.camel_guard.enabled
+    mode: monitor                # security.camel_guard.mode: monitor | enforce
+```
 
 Earlier releases also had `tirith_*` keys for a bundled command scanner; it was removed and upgrading drops those keys. Content-level command checks are described in [Content-Level Command Checks](security.md#content-level-command-checks).
 

@@ -9,8 +9,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import logging
+import re
 from typing import Any, Callable, Dict, Optional
 
+from agent.false_stop import (
+    FALSE_STOP_NUDGE, MAX_FALSE_STOP_NUDGES, build_false_stop_nudge, false_stop_detection_enabled,
+)
 from agent.message_metadata import append_message
 from agent.reasoning_promotion import promoted_final_text
 from agent.repetition_guard import STOP_PATH_MIN_CHARS, is_runaway_repetition
@@ -28,6 +32,53 @@ _REPETITION_STOPPED = repetition_copy(
     "; refusing to return a",
 )
 logger = logging.getLogger("agent.conversation_loop")
+
+# Opt-in (agent.post_tool_placeholder_nudge): a reply that is ONLY a short progress marker
+# ("working on it", "on it", "正在处理") right after tool results. Bare acknowledgements
+# ("ok", "sure", "收到") and open-ended "I'll ..." plans are deliberately not matched.
+_POST_TOOL_PLACEHOLDER_RE = re.compile(
+    r"^(?:"
+    r"(?:i'?m |i am |still )*(?:working on (?:it|this|that)|on it|writing|processing"
+    r"|just a (?:moment|sec|second)|one (?:moment|sec|second))(?: now)?"
+    r"|(?:好的[，,]?\s*)?我?(?:正在|马上|这就)(?:处理|写|分析|查看|执行)中?"
+    r"|处理中"
+    r")\s*[.!。！…]*$",
+    re.IGNORECASE,
+)
+_POST_TOOL_PLACEHOLDER_NUDGE = (
+    "You returned a status message instead of the actual result. "
+    "Please complete the task and provide your full response now."
+)
+
+
+def _post_tool_placeholder_nudge_enabled() -> bool:
+    try:
+        from hermes_cli.config import cfg_get, load_config_readonly
+        return cfg_get(load_config_readonly(), "agent", "post_tool_placeholder_nudge", default=False) is True
+    except Exception as exc:
+        logger.debug("agent.post_tool_placeholder_nudge unreadable; nudge off: %s", exc)
+        return False
+
+
+def _is_post_tool_placeholder(agent: Any, text: str, messages: Any) -> bool:
+    """Short progress-only reply right after tool rows, not yet nudged this turn, key on."""
+    clean = (text or "").strip()
+    return (
+        not getattr(agent, "_post_tool_placeholder_retried", False)
+        and len(clean) < 120
+        and any(isinstance(m, dict) and m.get("role") == "tool" for m in (messages or [])[-6:])
+        and bool(_POST_TOOL_PLACEHOLDER_RE.match(clean))
+        and _post_tool_placeholder_nudge_enabled()
+    )
+
+
+def _false_stop_nudge(agent: Any, text: str, messages: Any) -> bool:
+    """Opt-in (agent.false_stop_detection): text that announces a next action after a tool round."""
+    return bool(
+        build_false_stop_nudge(text, messages, getattr(agent, "_false_stop_nudges", 0))
+        and false_stop_detection_enabled()
+    )
+
 
 # Ephemeral retry scaffolding rows popped before the final answer becomes durable.
 _EPHEMERAL_SCAFFOLDING_FLAGS = (
@@ -219,6 +270,8 @@ def finish_text_response(
         _continuation_kind = "stall"
     elif _degenerate_final:
         _continuation_kind = "degenerate"
+    elif codex_ack_continuations < 2 and _is_post_tool_placeholder(agent, _stall_text, messages):
+        _continuation_kind = "placeholder"
     elif (
         _ack_mode != "off"
         and agent.valid_tool_names
@@ -229,6 +282,8 @@ def finish_text_response(
         )
     ):
         _continuation_kind = "ack"
+    elif _false_stop_nudge(agent, _stall_text, messages):
+        _continuation_kind = "false_stop"
     else:
         _continuation_kind = None
     if _continuation_kind:
@@ -244,7 +299,20 @@ def finish_text_response(
                 "re-prompting (%d/2)", len(_stall_text), _stall_text[:40], _tool_rows,
                 codex_ack_continuations + 1,
             )
-        codex_ack_continuations += 1
+        elif _continuation_kind == "placeholder":
+            agent._post_tool_placeholder_retried = True
+            logger.info(
+                "Progress-only reply after tool calls (%r) — nudging model to continue (%d/2)",
+                _stall_text.strip()[:80], codex_ack_continuations + 1,
+            )
+        if _continuation_kind == "false_stop":
+            agent._false_stop_nudges = getattr(agent, "_false_stop_nudges", 0) + 1
+            logger.info(
+                "False stop after a tool round (%r) — nudging model to make the call (%d/%d)",
+                _stall_text.strip()[:80], agent._false_stop_nudges, MAX_FALSE_STOP_NUDGES,
+            )
+        else:
+            codex_ack_continuations += 1
         interim_msg = agent._build_assistant_message(assistant_message, "incomplete")
         if _promoted:
             # Same sidecar as the final row: the wire copy must carry the promoted text, not only
@@ -256,6 +324,8 @@ def finish_text_response(
             "role": "user",
             "content": (
                 _DEGENERATE_FINAL_NUDGE if _continuation_kind == "degenerate"
+                else _POST_TOOL_PLACEHOLDER_NUDGE if _continuation_kind == "placeholder"
+                else FALSE_STOP_NUDGE if _continuation_kind == "false_stop"
                 else _CODEX_ACK_CONTINUATION_NUDGE
             ),
         })
@@ -266,6 +336,7 @@ def finish_text_response(
         return _verdict("continue")
 
     codex_ack_continuations = 0
+    agent._false_stop_nudges = 0
 
     final_response, _joined = _absorb_continuation_fragments(final_response, truncated_response_parts, messages)
     if _joined:

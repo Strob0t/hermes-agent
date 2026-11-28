@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from agent.conversation_compression import recover_rotated_compression_session
+from agent.camel_guard import strip_api_bookkeeping as strip_camel_bookkeeping
 from agent.iteration_budget import IterationBudget
 from agent.memory_context import build_memory_context_block, sanitize_context
 from agent.memory_provider import is_trivial_prompt
@@ -669,6 +670,7 @@ _PER_TURN_RESET_STATE: tuple[tuple[str, Any], ...] = (
     # the aggregate incomplete count so a visible partial resets it (#67321).
     ("_codex_reasoning_only_streak", 0),
     ("_thinking_prefill_retries", 0), ("_post_tool_empty_retried", False),
+    ("_post_tool_placeholder_retried", False),
     ("_empty_response_retry_hint", None),
     ("_last_content_with_tools", None), ("_last_content_tools_all_housekeeping", False),
     ("_reused_response_text", None),
@@ -984,6 +986,35 @@ def _collect_pre_llm_call_context(
     except Exception as exc:
         logger.warning("pre_llm_call hook failed: %s", exc)
     return ""
+
+
+def _skills_retrieval_hint(agent: Any, user_message: Any) -> str:
+    """Short opt-in hint: the top-k BM25 skills for this turn's user message.
+
+    Rides the user-message injection channel ( => ``api_content`` sidecar only): never the
+    stored message, never the system prompt, so the skill index there stays byte-identical
+    and the prompt cache prefix is stable. Settings were snapshotted at agent init
+    (``agent._skills_retrieval_enabled`` / ``_top_k``); no config read happens here."""
+    if not getattr(agent, "_skills_retrieval_enabled", False):
+        return ""
+    if not isinstance(user_message, str) or not user_message.strip():
+        return ""
+    top_k = getattr(agent, "_skills_retrieval_top_k", None)
+    if top_k is None:
+        return ""  # agent built without the init snapshot: off, not a per-turn config read
+    try:
+        from agent.skill_retrieval import retrieve_skills
+        hits = retrieve_skills(user_message, top_k)
+    except Exception as exc:
+        logger.debug("skills retrieval hint failed: %s", exc)
+        return ""
+    if not hits:
+        return ""
+    lines = [
+        "[Relevant skills — load with skill_view(name) if one applies]",
+        *(f"- {hit.name}: {hit.description}" for hit in hits),
+    ]
+    return "\n".join(lines)
 
 
 def _merge_gateway_notes(
@@ -1397,6 +1428,13 @@ def build_turn_context(
     plugin_user_context = _merge_gateway_notes(
         agent, messages, current_turn_user_idx, plugin_user_context
     )
+    skills_retrieval_hint = "" if plugin_block_message else _skills_retrieval_hint(
+        agent, original_user_message)
+    if skills_retrieval_hint:
+        plugin_user_context = (
+            plugin_user_context + "\n\n" + skills_retrieval_hint
+            if plugin_user_context else skills_retrieval_hint
+        )
 
     _bind_interrupt_scope(agent, ra)
     # A vetoed prompt never leaves the host: no external-memory prefetch, no titling call.
@@ -1502,6 +1540,7 @@ def build_api_messages(
         _api_content = api_msg.pop("api_content", None)
         for key in PERSISTENCE_ONLY_MESSAGE_FIELDS:
             api_msg.pop(key, None)
+        strip_camel_bookkeeping(api_msg)
         # display_metadata just went; keep its replay price for the request estimate (popped after it).
         if isinstance(api_msg, dict) and (_replay_tokens := stamped_reasoning_tokens(msg)):
             api_msg[REQUEST_REASONING_TOKENS] = _replay_tokens

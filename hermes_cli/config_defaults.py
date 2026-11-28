@@ -120,6 +120,14 @@ DEFAULT_CONFIG = {
         # Hermes-level retries for API errors (connection drops, timeouts, 5xx) around the whole call; the
         # SDK also retries (max_retries=2). Set 1 for fast failover to fallbacks; raise for longer hiccups.
         "api_max_retries": 3,
+        # Jittered exponential backoff (seconds, clamped >= 0). retry_*: invalid/empty responses;
+        # rate_limit_retry_*: retryable API errors without Retry-After. A null max keeps each
+        # site's built-in cap (invalid 120, empty 60, rate limit 60, Retry-After 600); a set
+        # rate_limit_retry_max_delay also caps a provider Retry-After.
+        "retry_base_delay": 5.0,
+        "retry_max_delay": None,
+        "rate_limit_retry_base_delay": 2.0,
+        "rate_limit_retry_max_delay": None,
         "codex_request_compression": True,  # zstd to official Codex; a bare-400 frame resends as JSON
         # Once api_max_retries AND the fallback chain are spent on a transient outage (5xx,
         # overloaded/529, connect/read timeouts) with nothing delivered yet, wait and retry this many
@@ -173,6 +181,21 @@ DEFAULT_CONFIG = {
         # exempt); (2) continue-intent extension of empty-response recovery re-prompts once when the
         # model says it will continue but takes no action. False disables both.
         "stall_guards": True,
+        # Opt-in: after tool results, a reply that is only a progress marker ("working on it",
+        # "on it", "正在处理") gets one "finish the task" nudge per turn, under the same max-2
+        # continuation counter as the stall/ack guards. Bare "ok" never matches. False = off.
+        "post_tool_placeholder_nudge": False,
+        # Opt-in: after a tool round, a stop on text that announces the next action ("Next I will
+        # run the tests:", "接下来看日志。") gets a "make the tool call now" nudge, max 2 per tool
+        # round. "off" (default) | "on" | "auto" (on except on messaging surfaces).
+        "false_stop_detection": "off",
+        # Opt-in: one owner-only (0o600) receipt per turn under <HERMES_HOME>/runtime/
+        # turn-execution-receipts/ with the provider requests, tool dispatches and execution
+        # middleware decisions Hermes observed. Written atomically, never replaces an existing file.
+        "execution_receipts": {"enabled": False},
+        # Opt-in: a one-shot session (`hermes -z`) waits up to this many seconds for MCP discovery
+        # still in flight before its first turn, so a slow server's tools reach the only turn. 0 = off.
+        "oneshot_mcp_wait_seconds": 0,
         # "Finish the job" prompt block for all models: don't stop at a stub, never fabricate output
         # when the real path is blocked. ~80 cached tokens. False disables.
         "task_completion_guidance": True,
@@ -1419,6 +1442,16 @@ DEFAULT_CONFIG = {
         "project_discovery": True,
         # Trusted project roots; managed by `hermes skills trust` / `untrust`.
         "trusted_project_dirs": [],
+        # Opt-in per-turn BM25 skill retrieval: the top-k skills for the current user message are
+        # appended to the user message's api_content only (never the stored message, never the
+        # system prompt). false = off, no added tokens. Read ONCE at agent init. Env fallback
+        # only when the key is absent (config wins): HERMES_SKILL_RETRIEVAL=on|off and
+        # HERMES_SKILL_RETRIEVAL_TOP_K.
+        "retrieval": {
+            "enabled": False,
+            # Skill names in the per-turn hint, clamped to 1..5.
+            "top_k": 3,
+        },
         # Skill names pinned as fully loaded in every new session (CLI, TUI, gateway, cron, API).
         # Resolved once when the agent's prompt is first built; missing/disabled names warn and
         # skip; HERMES_IGNORE_RULES suppresses the list like the other auto-injected context.
@@ -1731,6 +1764,8 @@ DEFAULT_CONFIG = {
         "fake_ip_ranges": [],
         "redact_secrets": True,
         "redact_phone_numbers": True,  # false: E.164 numbers shown in replies/chat only, never other secrets
+        # Scrub MCP tool results (text, structuredContent, _meta), resource reads and prompt messages.
+        "redact_mcp_results": False,
         # Ack for unattended model overrides on a vendor-trains-on-prompts tier (startup still warns).
         "allow_data_training_tiers_noninteractive": False,
         # Human-approval presentation transport. "builtin" = CLI/TUI/gateway/ACP surfaces; a plugin
@@ -1752,6 +1787,9 @@ DEFAULT_CONFIG = {
         # enabled (e.g. `elevenlabs`). False = require explicit pip install for everything beyond
         # the base set (restricted/audited/air-gapped environments).
         "allow_lazy_installs": True,
+        # CaMeL trust boundary: mark untrusted tool output; gate sensitive tools on the trusted user plan.
+        # monitor = log only; enforce = block a sensitive call after untrusted data the plan did not authorize.
+        "camel_guard": {"enabled": False, "mode": "monitor"},
     },
 
     "cron": {
@@ -2206,6 +2244,15 @@ DEFAULT_CONFIG = {
             # response_store.db write several hundred KB. 0 = store tool outputs verbatim
             # (default: the capped text is what the model is replayed on the next turn).
             "history_tool_output_max_chars": 0,
+            # Save each inbound data:image base64 URL in the image cache under a stable sha256 name
+            # and add one "saved at" text note with the local path next to the image part, so tools
+            # can read the image after the turn. Off by default: every such request writes to disk.
+            "persist_data_url_images": False,
+            # In text image mode (agent.image_input_mode / auxiliary.vision, as on the messaging
+            # gateway) replace inline image parts of the request and its history with auxiliary
+            # vision descriptions before the agent runs. Off by default: each new image costs one
+            # vision call per request and a data:image file in the image cache.
+            "image_vision_routing": False,
         },
     },
     # Real-time token streaming to messaging platforms (gateway; restart after enabling). Off by
