@@ -1,37 +1,33 @@
 name: upstream-rebase-check
 
-# Keep the own commits on main rebasable on new upstream Hermes releases.
+# Keep the own commits on main mergeable with new upstream Hermes releases.
 #
-# It tries to rebase this branch's patch commits (everything on top of the base tag) onto a target
-# upstream tag, then runs the local-tests. The outcomes:
-#   - rebase conflict  -> an upstream change touched our patch lines: open an issue with the reject.
-#   - rebase clean but local-tests fail -> upstream moved the behaviour around our lines: open an issue.
-#   - rebase clean and local-tests pass -> comment the run on the open check issues and close them.
-#   - target == base (nothing new upstream) -> no-op.
-# It never pushes a branch and never merges on its own. The rebase itself is done at the release upgrade.
-#
-# Needs the repo to have a git remote-less checkout; the workflow adds the upstream remote itself.
-# Enable "Allow GitHub Actions to create and approve pull requests" in the repo settings for the
-# draft-PR path (the issue path only needs the default GITHUB_TOKEN).
+# main is not a linear patch series: it has merge commits (for example 0da36e74, 5a3da975). A rebase of the
+# own commits onto the target drops the merges and replays both sides one after the other, so the
+# same file can be added twice (add/add conflict, issue #5) even when upstream did not touch it.
+# Thus the check does a test merge (owner decision 2a, 2026-11-29):
+#   git merge --no-ff --no-commit <target> on a local copy of main, then the local-tests on the merged tree.
+# The outcomes:
+#   - merge conflict -> an upstream change touched our lines: open an issue with the conflicting files.
+#   - merge clean but local-tests fail -> upstream moved the behaviour around our lines: open an issue.
+#   - merge clean and local-tests pass -> comment the run on the open check issues and close them.
+#   - target already in main (nothing new upstream) -> no-op.
+# It never pushes a branch and never merges on its own. The real merge is done at the release upgrade
+# (A in homeserver/ki/build/hermes/README.md of Strob0t/homelab).
 
 on:
   schedule:
     - cron: "17 6 * * 1"   # Monday 06:17 UTC, weekly
   workflow_dispatch:
     inputs:
-      base_tag:
-        description: "Base tag the patch series sits on (series = base_tag..this branch)"
-        required: false
-        default: "v0.23.3"
       target_ref:
-        description: "Upstream ref to rebase onto; empty = NousResearch latest release tag"
+        description: "Upstream ref to merge; empty = NousResearch latest release tag"
         required: false
         default: ""
 
 permissions:
-  contents: write        # push the rebased probe branch for the draft PR
-  issues: write          # open the conflict / test-failure issue
-  pull-requests: write   # open the draft PR
+  contents: read         # no push: the test merge stays in the runner
+  issues: write          # open the conflict / test-failure issue, comment and close on a clean run
 
 concurrency:
   group: upstream-rebase-check
@@ -44,7 +40,6 @@ jobs:
       PATCH_BRANCH: main
       # gh prefers a remote named 'upstream' when it picks the repo; pin it to this fork
       GH_REPO: ${{ github.repository }}
-      BASE_TAG: ${{ github.event.inputs.base_tag || 'v0.23.3' }}
       UPSTREAM: https://github.com/NousResearch/hermes-agent.git
     steps:
       - name: Checkout the patch branch (full history)
@@ -85,28 +80,27 @@ jobs:
           echo "target_sha=$SHA"    >> "$GITHUB_OUTPUT"
           echo "Target: $TARGET ($SHA)"
 
-      - name: Skip when the target equals the base (nothing new)
+      - name: Skip when the target is already in main (nothing new)
         id: gate
         run: |
-          BASE_SHA=$(git rev-parse --verify "refs/tags/${BASE_TAG}^{commit}")
-          if [ "$BASE_SHA" = "${{ steps.target.outputs.target_sha }}" ]; then
-            echo "target equals base tag ${BASE_TAG}; nothing to do."
+          if git merge-base --is-ancestor "${{ steps.target.outputs.target_sha }}" "$PATCH_BRANCH"; then
+            echo "target is already in ${PATCH_BRANCH}; nothing to do."
             echo "proceed=false" >> "$GITHUB_OUTPUT"
           else
-            N=$(git rev-list --count "${BASE_TAG}..HEAD")
-            echo "patch series = $N commits on ${BASE_TAG}..${PATCH_BRANCH}"
+            N=$(git rev-list --count "${{ steps.target.outputs.target_sha }}..${PATCH_BRANCH}")
+            M=$(git rev-list --count "${PATCH_BRANCH}..${{ steps.target.outputs.target_sha }}")
+            echo "own commits on ${PATCH_BRANCH} = $N, new upstream commits = $M"
             echo "proceed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Dry-run rebase onto the target
+      - name: Test merge of the target into a copy of main
         id: rebase
         if: steps.gate.outputs.proceed == 'true'
         run: |
           set +e
-          PROBE="probe/rebase-${{ steps.target.outputs.target }}"
-          git branch -f "$PROBE" "$PATCH_BRANCH"
-          git checkout "$PROBE"
-          git rebase --onto "${{ steps.target.outputs.target_sha }}" "${BASE_TAG}" "$PROBE" > rebase.out 2>&1
+          PROBE="probe/merge-${{ steps.target.outputs.target }}"
+          git checkout -B "$PROBE" "$PATCH_BRANCH"
+          git merge --no-ff --no-commit "${{ steps.target.outputs.target_sha }}" > merge.out 2>&1
           RC=$?
           echo "probe_branch=$PROBE" >> "$GITHUB_OUTPUT"
           if [ $RC -ne 0 ]; then
@@ -114,15 +108,17 @@ jobs:
             {
               echo "## Conflicting files"; echo '```'
               git diff --name-only --diff-filter=U
-              echo '```'; echo "## Rebase output (which patch stopped)"; echo '```'
-              tail -40 rebase.out
+              echo '```'; echo "## Merge output"; echo '```'
+              tail -40 merge.out
               echo '```'
             } > report.md
-            git rebase --abort
+            git merge --abort
           else
+            # keep the merge local (no push), so that the tests run on a clean tree
+            git commit -q --no-edit -m "test merge of ${{ steps.target.outputs.target }} into ${PATCH_BRANCH} (not pushed)"
             echo "result=clean" >> "$GITHUB_OUTPUT"
-            { echo "## Rebased patch series (clean)"; echo '```'
-              git log --oneline "${{ steps.target.outputs.target_sha }}..$PROBE"
+            { echo "## Test merge (clean)"; echo '```'
+              git diff --stat "${PATCH_BRANCH}" HEAD | tail -5
               echo '```'; } > report.md
           fi
           set -e
@@ -144,12 +140,11 @@ jobs:
         if: steps.rebase.outputs.result == 'clean'
         run: uv pip install --system -e . "aiohttp==3.14.5"
 
-      - name: Run local-tests on the rebased tree
+      - name: Run local-tests on the merged tree
         id: tests
         if: steps.rebase.outputs.result == 'clean'
         run: |
           set +e
-          git checkout "${{ steps.rebase.outputs.probe_branch }}"
           python3 -m unittest discover -s local-tests -p 'test_*.py' > tests.out 2>&1
           RC=$?
           echo "--- local-tests tail ---"; tail -20 tests.out
@@ -164,29 +159,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ steps.target.outputs.target }}
         run: |
-          KIND="${{ steps.rebase.outputs.result == 'conflict' && 'rebase conflict' || 'local-tests failed' }}"
-          TITLE="upstream-rebase-check: $KIND rebasing onto $TARGET"
+          KIND="${{ steps.rebase.outputs.result == 'conflict' && 'merge conflict' || 'local-tests failed' }}"
+          TITLE="upstream-rebase-check: $KIND merging $TARGET"
           # idempotent: do not duplicate an open issue with the same title
           EXISTING=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq 'length')
           if [ "$EXISTING" != "0" ]; then echo "issue already open, skipping"; exit 0; fi
           BODY="report.md"
           [ -f tests.out ] && { echo; echo "## local-tests output"; echo '```'; tail -40 tests.out; echo '```'; } >> "$BODY"
           echo "" >> "$BODY"
-          echo "Branch \`$PATCH_BRANCH\` does not rebase cleanly / green onto upstream \`$TARGET\`. A patch of the series needs a human to re-apply it. See A (rebase-on-release) in build/hermes/README.md." >> "$BODY"
+          echo "Branch \`$PATCH_BRANCH\` does not merge cleanly / green with upstream \`$TARGET\`. See A (merge on release) in homeserver/ki/build/hermes/README.md of the homelab repo." >> "$BODY"
           gh issue create --title "$TITLE" --body-file "$BODY" --label "upstream-rebase" || \
           gh issue create --title "$TITLE" --body-file "$BODY"
 
-      - name: Report a clean rebase on the open issues and close them
+      - name: Report a clean merge on the open issues and close them
         if: steps.tests.outputs.result == 'pass'
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ steps.target.outputs.target }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          # No branch push: the GITHUB_TOKEN cannot push upstream commits that change workflow files.
-          # The rebase itself is done at the release upgrade (A in build/hermes/README.md).
+          # No branch push. The real merge is done at the release upgrade (A in build/hermes/README.md).
           {
-            echo "upstream-rebase-check: the patch series rebases cleanly onto upstream \`$TARGET\` and the local-tests pass."
+            echo "upstream-rebase-check: \`main\` merges cleanly with upstream \`$TARGET\` (test merge, git merge --no-ff --no-commit) and the local-tests pass."
             echo
             echo "Run: $RUN_URL"
             echo
