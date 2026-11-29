@@ -1,0 +1,313 @@
+name: upstream-rebase-check
+
+# Bring a new stable upstream Hermes release into a fork branch (default main) by itself.
+#
+# main is not a linear patch series: it has merge commits (for example 0da36e74, 5a3da975). A rebase of the
+# own commits onto the target drops the merges and replays both sides one after the other, so the
+# same file can be added twice (add/add conflict, issue #5) even when upstream did not touch it.
+# Thus the sync does a merge (owner decision 2a, 2026-11-29):
+#   git merge --no-ff --no-commit <target>, then the fork-overlap gate, then the local-tests.
+# It pushes the merge commit only when all 3 are green (owner decision, 2026-11-29):
+#   - target already in the branch            -> result "nothing",   no push
+#   - merge conflict                          -> result "conflict",  merge aborted, no push
+#   - a fork feature overlaps the release     -> result "overlap",   merge aborted, no push
+#   - merge and overlap clean but tests red   -> result "tests-red", no push
+#   - all 3 green                             -> result "merged",    pre-sync tag + branch pushed
+# The stop cases are taken over by the Hermes resolution job, which sends the single ntfy message per
+# release. Thus this workflow opens no issue, writes no comment and always ends with success: a failed
+# scheduled run would send a second message (e-mail). The result goes to the job summary and to the
+# artifact "sync-result" (sync-result.json).
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"   # Monday 06:17 UTC, weekly
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Upstream ref to merge; empty = NousResearch latest stable release tag"
+        required: false
+        default: ""
+      branch:
+        description: "Fork branch to merge into"
+        required: false
+        default: "main"
+
+permissions:
+  contents: write          # push the merge commit and the pre-sync tag
+
+concurrency:
+  group: upstream-rebase-check
+  cancel-in-progress: false
+
+jobs:
+  rebase-check:
+    runs-on: ubuntu-latest
+    env:
+      PATCH_BRANCH: ${{ github.event.inputs.branch || 'main' }}
+      RESULT: pending
+      # gh prefers a remote named 'upstream' when it picks the repo; pin it to this fork
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM: https://github.com/NousResearch/hermes-agent.git
+    steps:
+      - name: Checkout the patch branch (full history)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.branch || 'main' }}
+          fetch-depth: 0
+
+      - name: Add upstream and fetch
+        run: |
+          # the same identity as the fork commits on main (git log -1 --format='%an <%ae>' origin/main)
+          git config user.name "Strob0t"
+          git config user.email "steffen.staubach+claude@gmail.com"
+          git remote add upstream "$UPSTREAM" || true
+          git fetch --tags upstream
+          git fetch upstream
+          echo "OLD_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Resolve the target ref
+        run: |
+          set +e
+          IN="${{ github.event.inputs.target }}"
+          if [ -n "$IN" ]; then
+            TARGET="$IN"
+          else
+            # the GitHub "latest release" is the newest stable one (no prerelease, no canary)
+            TARGET=$(gh api repos/NousResearch/hermes-agent/releases/latest --jq .tag_name)
+          fi
+          SHA=""
+          if [ -n "$TARGET" ]; then
+            git fetch --tags upstream "$TARGET" >/dev/null 2>&1
+            SHA=$(git rev-parse --verify "refs/tags/$TARGET^{commit}" 2>/dev/null \
+                  || git rev-parse --verify "$TARGET^{commit}" 2>/dev/null \
+                  || git rev-parse --verify "upstream/$TARGET" 2>/dev/null)
+          fi
+          if [ -z "$TARGET" ] || [ -z "$SHA" ]; then
+            echo "could not resolve a target ref (input '$IN', tag '$TARGET')"
+            echo "TARGET=$TARGET" >> "$GITHUB_ENV"
+            echo "RESULT=error" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          BASE=$(git merge-base HEAD "$SHA")
+          echo "TARGET=$TARGET"   >> "$GITHUB_ENV"
+          echo "TARGET_SHA=$SHA"  >> "$GITHUB_ENV"
+          echo "MERGE_BASE=$BASE" >> "$GITHUB_ENV"
+          echo "Target: $TARGET ($SHA), merge base $BASE"
+          set -e
+
+      - name: Collect the release notes of the new stable releases
+        if: env.RESULT == 'pending'
+        run: |
+          set +e
+          : > notes.md
+          # a release counts when it is not yet in the merge base and is contained in the target
+          gh api --paginate "repos/NousResearch/hermes-agent/releases?per_page=100" \
+            --jq '.[] | select(.prerelease == false) | .tag_name' > stable_tags.txt
+          echo "stable releases seen: $(wc -l < stable_tags.txt)"
+          while read -r TAG; do
+            [ -n "$TAG" ] || continue
+            case "$TAG" in *+canary.*) continue ;; esac
+            git fetch --tags upstream "$TAG" >/dev/null 2>&1
+            TSHA=$(git rev-parse --verify "refs/tags/$TAG^{commit}" 2>/dev/null)
+            [ -n "$TSHA" ] || continue
+            git merge-base --is-ancestor "$TSHA" "$MERGE_BASE" && continue
+            git merge-base --is-ancestor "$TSHA" "$TARGET_SHA" || continue
+            echo "release notes: $TAG"
+            {
+              echo "## $TAG"
+              echo
+              gh api "repos/NousResearch/hermes-agent/releases/tags/$TAG" --jq .body
+              echo
+            } >> notes.md
+          done < stable_tags.txt
+          echo "notes.md lines: $(wc -l < notes.md)"
+          set -e
+
+      - name: Skip when the target is already in the branch (nothing new)
+        if: env.RESULT == 'pending'
+        run: |
+          if git merge-base --is-ancestor "$TARGET_SHA" HEAD; then
+            echo "target $TARGET is already in ${PATCH_BRANCH}; nothing to do."
+            echo "RESULT=nothing" >> "$GITHUB_ENV"
+          else
+            N=$(git rev-list --count "${TARGET_SHA}..HEAD")
+            M=$(git rev-list --count "HEAD..${TARGET_SHA}")
+            echo "own commits on ${PATCH_BRANCH} = $N, new upstream commits = $M"
+          fi
+
+      - name: Merge the target into the branch (no commit yet)
+        if: env.RESULT == 'pending'
+        run: |
+          set +e
+          git merge --no-ff --no-commit "$TARGET_SHA" > merge.out 2>&1
+          RC=$?
+          tail -40 merge.out
+          if [ $RC -ne 0 ]; then
+            echo "merge conflict"
+            git diff --name-only --diff-filter=U > conflicts.txt
+            echo "--- conflicting files ---"; cat conflicts.txt
+            git merge --abort
+            echo "RESULT=conflict" >> "$GITHUB_ENV"
+          fi
+          set -e
+
+      - name: Fork-feature overlap gate
+        if: env.RESULT == 'pending'
+        run: |
+          set +e
+          python3 .github/scripts/fork_overlap.py \
+            --features FORK_FEATURES.md \
+            --base "$MERGE_BASE" \
+            --target "$TARGET_SHA" \
+            --notes notes.md > hits.txt 2>&1
+          cat hits.txt
+          N=$(sed -n 's/^OVERLAP \([0-9]*\)$/\1/p' hits.txt | tail -1)
+          [ -n "$N" ] || N=0
+          if [ "$N" -gt 0 ]; then
+            echo "overlap with $N fork feature hit(s): the Hermes resolution job takes it over"
+            git merge --abort
+            echo "RESULT=overlap" >> "$GITHUB_ENV"
+          fi
+          set -e
+
+      - name: Commit the merge
+        if: env.RESULT == 'pending'
+        run: |
+          git commit -q -m "Merge upstream ${TARGET} into ${PATCH_BRANCH}"
+          git --no-pager log -1 --format='%H parents: %P%n%s'
+          git diff --stat "$OLD_HEAD" HEAD | tail -5
+
+      # local-tests import the patched modules; aiohttp is their only third-party need.
+      - name: Set up Python (for local-tests)
+        if: env.RESULT == 'pending'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install uv
+        if: env.RESULT == 'pending'
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # 8.2.0
+        with:
+          version: "0.12.13"
+
+      - name: Install the project and aiohttp
+        if: env.RESULT == 'pending'
+        run: uv pip install --system -e . "aiohttp==3.14.5"
+
+      - name: Run local-tests on the merged tree
+        if: env.RESULT == 'pending'
+        env:
+          HERMES_DISABLE_LAZY_INSTALLS: "1"
+        run: |
+          set +e
+          python3 -m unittest discover -s local-tests -p 'test_*.py' > tests.out 2>&1
+          RC=$?
+          echo "--- local-tests tail ---"; tail -20 tests.out
+          if [ $RC -ne 0 ]; then
+            echo "RESULT=tests-red" >> "$GITHUB_ENV"
+          fi
+          set -e
+
+      - name: Push the pre-sync tag and the merge commit
+        if: env.RESULT == 'pending'
+        run: |
+          set +e
+          if [ "$PATCH_BRANCH" = "main" ]; then
+            TAG_NAME="pre-sync/${TARGET}"
+          else
+            TAG_NAME="pre-sync/${PATCH_BRANCH}/${TARGET}"
+          fi
+          echo "TAG_NAME=$TAG_NAME" >> "$GITHUB_ENV"
+          echo "pre-sync tag: $TAG_NAME -> $OLD_HEAD"
+          git tag -f "$TAG_NAME" "$OLD_HEAD"
+          git push origin "refs/tags/${TAG_NAME}"
+          if [ $? -ne 0 ]; then
+            echo "the pre-sync tag could not be pushed; no branch push"
+            echo "RESULT=push-failed" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          git push origin "HEAD:refs/heads/${PATCH_BRANCH}"
+          if [ $? -ne 0 ]; then
+            echo "the branch push was rejected"
+            echo "RESULT=push-failed" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "RESULT=merged" >> "$GITHUB_ENV"
+          set -e
+
+      - name: Write the result to the summary and to sync-result.json
+        if: always()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          echo "result=${RESULT}"
+          python3 - <<'PY'
+          import json, os, subprocess
+
+          def read(path, tail=None):
+              try:
+                  lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
+              except OSError:
+                  return []
+              return lines[-tail:] if tail else lines
+
+          env = os.environ
+          result = env.get("RESULT", "pending")
+          new_head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True,
+                                    text=True).stdout.strip()
+          hits = [l for l in read("hits.txt") if l.startswith("HIT ")]
+          overlap = [l for l in read("hits.txt") if l.startswith("OVERLAP ")]
+          test_tail = read("tests.out", tail=40)
+          data = {
+              "result": result,
+              "target": env.get("TARGET", ""),
+              "target_sha": env.get("TARGET_SHA", ""),
+              "merge_base": env.get("MERGE_BASE", ""),
+              "branch": env.get("PATCH_BRANCH", ""),
+              "old_head": env.get("OLD_HEAD", ""),
+              "new_head": new_head,
+              "pushed": result == "merged",
+              "pre_sync_tag": env.get("TAG_NAME", "") if result == "merged" else "",
+              "hits": hits,
+              "overlap": overlap[-1] if overlap else "",
+              "conflicts": read("conflicts.txt"),
+              "test_tail": test_tail,
+              "run_url": env.get("RUN_URL", ""),
+          }
+          with open("sync-result.json", "w", encoding="utf-8") as handle:
+              json.dump(data, handle, indent=2)
+              handle.write("\n")
+
+          out = [
+              "## upstream sync",
+              "",
+              f"result=`{result}`",
+              "",
+              f"- target: `{data['target']}` (`{data['target_sha']}`)",
+              f"- branch: `{data['branch']}`",
+              f"- old head: `{data['old_head']}`",
+              f"- new head: `{new_head}`",
+              f"- pushed: `{data['pushed']}`",
+          ]
+          if data["pre_sync_tag"]:
+              out.append(f"- pre-sync tag: `{data['pre_sync_tag']}`")
+          if data["conflicts"]:
+              out += ["", "### Conflicting files", "```"] + data["conflicts"] + ["```"]
+          out += ["", "### Overlap hits", "```"] + (hits + overlap or ["(none)"]) + ["```"]
+          if test_tail:
+              out += ["", "### local-tests (last 40 lines)", "```"] + test_tail + ["```"]
+          summary = env.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as handle:
+                  handle.write("\n".join(out) + "\n")
+          print("\n".join(out))
+          PY
+
+      - name: Upload the sync result
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: sync-result
+          path: sync-result.json
+          if-no-files-found: warn
