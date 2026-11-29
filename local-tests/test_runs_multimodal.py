@@ -5,11 +5,19 @@ a bad part gives 400 with the validation message, and a str stays the same str.
 """
 import json
 import unittest
+from unittest.mock import patch
 
+import gateway.platforms.api_server as api_server
+import gateway.platforms.api_server_room_grants as room_grants
 from gateway.platforms.api_server import _openai_error
 from gateway.platforms.api_server_runs import _run_user_message
 from gateway.session_api_media import _image_urls
 from session_rules.api_payloads import data_url_bytes
+
+try:
+    from aiohttp import web as _aiohttp_web
+except ImportError:
+    _aiohttp_web = None
 
 # 1x1 PNG
 PNG = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
@@ -22,6 +30,32 @@ def run_input(content):
 
 def error_body(response):
     return json.loads(response.text)["error"]
+
+
+class _StandinWeb:
+    """``web.json_response`` only, matching the ``.status``/``.text`` surface these tests read.
+
+    aiohttp is an optional extra (pyproject.toml [messaging]); without it the api_server modules
+    bind ``web = None``, so the refusal path cannot build its 400 response object.  The refusal
+    logic under test is the normalization + envelope, not aiohttp's serializer.
+    """
+
+    class Response:
+        def __init__(self, payload, status):
+            self.status = status
+            self.text = json.dumps(payload)
+
+    @staticmethod
+    def json_response(payload, status=200, headers=None):
+        return _StandinWeb.Response(payload, status)
+
+
+def refusal_web_patches():
+    """Patch ``web`` in the modules that build the refusal response, when aiohttp is absent."""
+    if _aiohttp_web is not None:
+        return []
+    return [patch.object(api_server, "web", _StandinWeb),
+            patch.object(room_grants, "web", _StandinWeb)]
 
 
 class TextTest(unittest.TestCase):
@@ -67,6 +101,11 @@ class ImageTest(unittest.TestCase):
 
 
 class BadPartTest(unittest.TestCase):
+    def setUp(self):
+        for patcher in refusal_web_patches():
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def assert_refused(self, parts, code):
         message, err = _run_user_message([{"role": "user", "content": "earlier"}, *run_input(parts)], _openai_error)
         self.assertIsNone(message)
