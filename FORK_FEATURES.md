@@ -1,0 +1,458 @@
+# FORK_FEATURES
+
+Base: v0.23.3. Head: origin/main 01b7ac9fb9. Fork commits (no merges): 86.
+Config keys are from hermes_cli/config_defaults.py on origin/main (section.key).
+A commit can be in more than 1 feature when it changes shared tests.
+decision "fork (no upstream equivalent known)" means: no upstream check was done in this draft.
+
+## Rules
+
+- Overlap: the upstream diff between the merge base and the release changes or adds a file that a fork feature added (`A` path), or a release note of a new release contains a keyword of a fork feature (case-insensitive, whole words).
+- Resolution: if upstream gives the same function, keep the upstream implementation and keep only a small fork addition for what upstream does not do; remove the fork code and adapt its tests. Else keep the fork implementation. Write the decision into the `decision:` line of the feature.
+- Only `A` paths and keywords count. Shared files (`M`) are covered by the merge itself and by the tests.
+
+## CaMeL guard
+- purpose: Opt-in trust boundary that marks untrusted tool output and monitors or blocks actions derived from it.
+- commits: 5b30cb5bc7
+- files: A agent/camel_guard.py; M agent/tool_executor.py; M agent/turn_context.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md
+- tests: local-tests/test_camel_guard.py
+- config: security.camel_guard.enabled, security.camel_guard.mode
+- keywords: camel, prompt injection, trust boundary, untrusted, tool output
+- decision: fork (no upstream equivalent known)
+
+## BM25 skill retrieval
+- purpose: Opt-in per-turn BM25 search over skills that adds a hint with the top matching skills.
+- commits: a6eaf983db
+- files: A agent/skill_retrieval.py; M agent/agent_init.py; M agent/turn_context.py; M gateway/run.py; M tools/skill_manager_tool.py; M hermes_cli/config_defaults.py; M apps/desktop/src/app/settings/config-settings.test.tsx; M apps/desktop/src/app/settings/config-subpages.ts; M apps/desktop/src/app/settings/constants.ts
+- tests: local-tests/test_skill_retrieval_bm25.py
+- config: skills.retrieval.enabled, skills.retrieval.top_k
+- keywords: bm25, skill retrieval, skill search, relevant skills, skill hint
+- decision: fork (no upstream equivalent known)
+
+## Session summary tool
+- purpose: Opt-in tool that gives a running summary of the current session.
+- commits: 860ea93940
+- files: A tools/session_summary_tool.py; M toolsets.py
+- tests: local-tests/test_session_summary_tool.py
+- config: none in config_defaults.py (toolset "session_summary" in toolsets.py, not in default toolset)
+- keywords: session summary, summary tool, recap, session_summary
+- decision: fork (no upstream equivalent known)
+
+## Execution receipts
+- purpose: Opt-in per-turn receipt that records which tools ran and their result.
+- commits: 7fccbfccbd
+- files: A agent/execution_receipt.py; M agent/conversation_loop.py; M gateway/status.py; M hermes_cli/middleware.py; M hermes_cli/oneshot.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md
+- tests: local-tests/test_execution_receipts.py
+- config: agent.execution_receipts.enabled, agent.oneshot_mcp_wait_seconds
+- keywords: execution receipt, receipts, tool audit, turn receipt, oneshot
+- decision: fork (no upstream equivalent known)
+
+## False-stop detection
+- purpose: Opt-in check after a tool round that detects a reply that stops the turn too early.
+- commits: 4dc81c2235
+- files: A agent/false_stop.py; M agent/turn_final_response.py; M agent/turn_tool_round.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md
+- tests: local-tests/test_false_stop_detection.py
+- config: agent.false_stop_detection
+- keywords: false stop, premature stop, early stop, continuation, stop detection
+- decision: fork (no upstream equivalent known)
+
+## Post-tool placeholder nudge
+- purpose: Opt-in nudge when the model gives only a placeholder reply after tool calls.
+- commits: f8ada698a7
+- files: M agent/turn_context.py; M agent/turn_final_response.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md
+- tests: local-tests/test_post_tool_placeholder_nudge.py
+- config: agent.post_tool_placeholder_nudge
+- keywords: placeholder, nudge, empty reply, after tools, continuation
+- decision: fork (no upstream equivalent known)
+
+## Repetition guard: runaway newline-free loop
+- purpose: Fix of the repetition guard so it also stops a newline-free repeated loop after distinct lines.
+- commits: c22e9a3112
+- files: M agent/repetition_guard.py
+- tests: local-tests/test_runaway_newline_free_loop.py
+- config: none
+- keywords: repetition guard, runaway, loop, newline, degenerate output
+- decision: fork (no upstream equivalent known)
+
+## Memory provider init failure handling
+- purpose: A memory provider that fails to initialize is deactivated instead of breaking the agent.
+- commits: 21e2037144
+- files: M agent/memory_manager.py
+- tests: local-tests/test_memory_provider_init_failure.py
+- config: none
+- keywords: memory provider, initialize, init failure, deactivate, memory
+- decision: fork (no upstream equivalent known)
+
+## MCP result redaction
+- purpose: Opt-in secret redaction of MCP tool, resource and prompt results.
+- commits: 7d7efc9379
+- files: M tools/mcp_tool_handlers.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md
+- tests: local-tests/test_mcp_result_redaction.py
+- config: security.redact_mcp_results
+- keywords: mcp, redaction, secrets, redact, tool result
+- decision: fork (no upstream equivalent known)
+
+## MCP progress timeout
+- purpose: MCP tool timeout is extended on progress notifications, with a hard cap of 4x.
+- commits: 767018cf1d b8e124ece1 ab7ee9ceb9 88a01f20a6 dab219b4d8 ded11a1c3f 01b7ac9fb9
+- files: M tools/mcp_tool_common.py; M tools/mcp_tool_handlers.py; M tools/mcp_tool_loop.py; M tests/tools/test_mcp_structured_content.py; M tests/tools/test_mcp_tool.py; M tests/tools/test_mcp_tool_costs.py; M tests/hermes_cli/test_mcp_security.py; M tests/tools/test_mcp_lazy_start.py; M tests/tools/test_mcp_resource_content.py; M tests/tools/test_mcp_trust_gate_rediscovery.py; M tests/tools/test_mcp_trust_gating.py; M tests/tools/test_mcp_trust_missing_record.py; M tests/tools/test_mcp_image_content.py; M tests/tools/test_mcp_initial_connect_shutdown.py
+- tests: local-tests/test_mcp_progress_timeout.py
+- config: none
+- keywords: mcp, progress, timeout, notifications, deadline
+- decision: fork (no upstream equivalent known)
+
+## MCP refresh coalesce
+- purpose: Coalesce MCP tools/list_changed refreshes and cool down after a failed refresh.
+- commits: 4f53d18e5a 3b5efd993d
+- files: M tools/mcp_tool.py; M tools/mcp_tool_health.py
+- tests: local-tests/test_mcp_refresh_coalesce.py
+- config: none
+- keywords: mcp, list_changed, refresh, coalesce, cooldown
+- decision: fork (no upstream equivalent known)
+
+## MCP outputSchema lenient
+- purpose: Serve the content when an MCP structured result does not match its outputSchema.
+- commits: 44dbd85ee7
+- files: A tools/mcp_tool_structured_output.py; M tools/mcp_tool_transport.py
+- tests: local-tests/test_mcp_outputschema_lenient.py
+- config: none
+- keywords: mcp, outputschema, structured content, schema validation, structured result
+- decision: fork (no upstream equivalent known)
+
+## MCP listing guard
+- purpose: Drop a single invalid MCP tool instead of parking the full server.
+- commits: b33aba973f
+- files: A tools/mcp_listing_guard.py; M tools/mcp_tool.py; M tools/mcp_tool_transport.py; M tests/tools/test_mcp_streamable_http_arity.py
+- tests: local-tests/test_mcp_listing_guard.py
+- config: none
+- keywords: mcp, invalid tool, tools/list, skip tool, server parked
+- decision: fork (no upstream equivalent known)
+
+## api-server image vision routing
+- purpose: Opt-in routing of inline images on the api-server through the auxiliary vision model.
+- commits: 731b25d7a2
+- files: M gateway/platforms/api_server.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/features/api-server.md
+- tests: local-tests/test_api_server_vision_routing.py
+- config: gateway.api_server.image_vision_routing
+- keywords: api server, image, vision, auxiliary, inline image
+- decision: fork (no upstream equivalent known)
+
+## api-server data-URL image persist
+- purpose: Opt-in persist of inbound data-URL images on the api-server to files.
+- commits: 1fa592c675
+- files: M gateway/platforms/api_server.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/features/api-server.md
+- tests: local-tests/test_api_server_persist_data_url.py
+- config: gateway.api_server.persist_data_url_images
+- keywords: api server, data url, image, persist, base64
+- decision: fork (no upstream equivalent known)
+
+## api-server toolset narrowing
+- purpose: Per-request toolsets on the api-server can only narrow the toolsets, never widen them.
+- commits: efd521bcf7
+- files: M gateway/platforms/api_server.py; M gateway/platforms/api_server_runs.py
+- tests: local-tests/test_api_toolset_narrowing.py
+- config: none
+- keywords: api server, toolsets, per-request, narrow, privilege
+- decision: fork (no upstream equivalent known)
+
+## api-server SSE disconnect stop
+- purpose: Stop the authority turn when the SSE client disconnects.
+- commits: d244f878ac
+- files: M gateway/platforms/api_server_authority_runs.py; M gateway/platforms/api_server_openai_routes.py; M gateway/session_api_turn.py
+- tests: local-tests/test_api_sse_disconnect.py
+- config: none
+- keywords: sse, disconnect, client, cancel, streaming
+- decision: fork (no upstream equivalent known)
+
+## Config write lock
+- purpose: Cross-process lock for config YAML read-modify-write.
+- commits: 659b4cfab8 9a85ae9d6f f74559c775 ded11a1c3f
+- files: M hermes_cli/config_backend.py; M hermes_cli/model_switch.py; M utils/files.py
+- tests: local-tests/test_config_write_lock.py
+- config: none
+- keywords: config, lock, concurrent write, yaml, race
+- decision: fork (no upstream equivalent known)
+
+## Client-side RPM/TPM throttle
+- purpose: Opt-in client-side throttle by requests and input tokens per minute.
+- commits: 498ac8782f
+- files: A agent/rate_limit_throttle.py; A hermes_cli/rate_limits.py; M agent/chat_completion_helpers.py; M agent/turn_api_call.py; M agent/turn_usage.py; M hermes_cli/cli_status_bar_mixin.py; M hermes_cli/config_providers.py; M website/docs/user-guide/configuration.md
+- tests: local-tests/test_rate_limit_throttle.py
+- config: none in config_defaults.py (provider keys requests_per_minute, input_tokens_per_minute in hermes_cli/config_providers.py)
+- keywords: rate limit, rpm, tpm, throttle, tokens per minute
+- decision: fork (no upstream equivalent known)
+
+## Retry and rate-limit backoff config
+- purpose: Configurable base and max delays for retry and rate-limit backoff.
+- commits: 74e59072cf
+- files: M agent/agent_init.py; M agent/turn_empty_response.py; M agent/turn_recovery.py; M agent/turn_response_check.py; M trajectory_compressor.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md
+- tests: local-tests/test_retry_backoff_config.py
+- config: agent.retry_base_delay, agent.retry_max_delay, agent.rate_limit_retry_base_delay, agent.rate_limit_retry_max_delay
+- keywords: retry, backoff, delay, rate limit, configurable
+- decision: fork (no upstream equivalent known)
+
+## Rate-limit tail wait
+- purpose: Opt-in single wait for a short rate-limit cooldown instead of a failure.
+- commits: acc780ad95
+- files: M agent/conversation_loop.py; M agent/turn_iteration_prep.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md
+- tests: local-tests/test_rate_limit_tail_wait.py
+- config: agent.rate_limit_tail_wait_seconds
+- keywords: rate limit, cooldown, wait, retry-after, 429
+- decision: fork (no upstream equivalent known)
+
+## Kanban parent result gate
+- purpose: Gate a child kanban task on an exact parent result.
+- commits: 10029a8733
+- files: M hermes_cli/kanban.py; M hermes_cli/kanban_db.py; M hermes_cli/kanban_db_connect.py; M hermes_cli/kanban_db_graph.py; M hermes_cli/kanban_parser.py; M tools/kanban_tools.py; M tools/kanban_tools_schemas.py
+- tests: local-tests/test_kanban_parent_result_gate.py
+- config: none
+- keywords: kanban, parent, child task, dependency, gate
+- decision: fork (no upstream equivalent known)
+
+## Cron delivery failure reason
+- purpose: Persist the delivery-failure reason per cron execution.
+- commits: 3e31db4030
+- files: M cron/executions.py; M cron/scheduler.py; M cron/scheduler_bookkeeping.py; M hermes_cli/cron.py; M tests/cron/test_run_one_job.py; M tests/cron/test_script_claim_heartbeat.py
+- tests: local-tests/test_cron_delivery_error.py
+- config: none
+- keywords: cron, delivery, failure reason, execution, error
+- decision: fork (no upstream equivalent known)
+
+## Cron bound skill index
+- purpose: Scope the skill index of a cron job to the skills the job loads.
+- commits: d1d0f73992
+- files: M agent/agent_init.py; M agent/agent_init_params.py; M agent/prompt_builder.py; M agent/system_prompt.py; M cron/scheduler.py; M cron/scheduler_prompt.py; M run_agent.py
+- tests: local-tests/test_cron_bound_skill_index.py
+- config: none
+- keywords: cron, skill index, skills, system prompt, scope
+- decision: fork (no upstream equivalent known)
+
+## Cron dispatch claim release
+- purpose: Release the cron fire claim when claim_dispatch rejects.
+- commits: 73be7fbef9
+- files: M cron/jobs.py; M cron/scheduler.py
+- tests: local-tests/test_cron_dispatch_claim_release.py
+- config: none
+- keywords: cron, claim, dispatch, release, stuck job
+- decision: fork (no upstream equivalent known)
+
+## Cron edit keeps origin delivery
+- purpose: A cron edit keeps the job's own origin delivery target.
+- commits: 2cfad32a09
+- files: M tools/cronjob_tools.py
+- tests: local-tests/test_cron_edit_keeps_origin.py
+- config: none
+- keywords: cron, edit, origin, delivery, target
+- decision: fork (no upstream equivalent known)
+
+## Tool SystemExit containment
+- purpose: A SystemExit raised in a tool becomes a tool error, not a Hermes exit.
+- commits: b5c95bf6be
+- files: M agent/memory_manager.py; M agent/tool_executor.py; M tools/registry.py
+- tests: local-tests/test_tool_systemexit.py
+- config: none
+- keywords: systemexit, tool error, exit, crash, exception
+- decision: fork (no upstream equivalent known)
+
+## Repeated tool result guard
+- purpose: Tool-loop guardrail that stops repeated identical tool results across different arguments, with metrics.
+- commits: 9f3af91633 756d206dbd
+- files: M agent/tool_guardrails.py; M cli-config.yaml.example; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md; M hermes_cli/observability/shared_metrics_harness.py; A local-tests/test_guard_metric_repeated_result.py; M local-tests/test_api_toolset_narrowing.py; M local-tests/test_busy_queue_user_priority.py; M local-tests/test_compaction_complete_coverage.py; M local-tests/test_compression_memory_evidence.py; M local-tests/test_cron_dispatch_claim_release.py; M local-tests/test_cron_edit_keeps_origin.py; M local-tests/test_gateway_loop_health.py; M local-tests/test_mcp_outputschema_lenient.py; M local-tests/test_steer_marker_tool_results.py
+- tests: local-tests/test_repeated_result_guard.py; local-tests/test_guard_metric_repeated_result.py
+- config: tool_loop_guardrails.warn_after.repeated_result, tool_loop_guardrails.hard_stop_after.repeated_result, tool_loop_guardrails.repeated_result_min_chars, tool_loop_guardrails.repeated_result_exempt_command_patterns
+- keywords: guardrails, repeated result, tool loop, identical, loop detection
+- decision: fork (no upstream equivalent known)
+
+## Malformed tool arguments streak bound
+- purpose: Bound the retry loop for non-object tool arguments.
+- commits: 292efc61e4
+- files: M agent/error_surface.py; M agent/turn_context.py; M agent/turn_failure_copy.py; M agent/turn_tool_validation.py
+- tests: local-tests/test_malformed_tool_args_streak.py
+- config: none
+- keywords: tool arguments, malformed, invalid json, retry loop, validation
+- decision: fork (no upstream equivalent known)
+
+## Rejected tool calls marked not run
+- purpose: Mark rejected or never-run tool calls as not run, with a JSON rejection result.
+- commits: a22315f128 dd2c01ce34 c725e166b0
+- files: A agent/tool_rejection.py; M agent/context_compressor.py; M agent/conversation_loop.py; M agent/replay_cleanup.py; M agent/tool_executor.py; M tools/approval_floors.py; M tools/terminal_tool.py; M tests/agent/test_deferred_tool_bare_name.py
+- tests: local-tests/test_rejected_tool_calls.py; tests/agent/test_deferred_tool_bare_name.py
+- config: none
+- keywords: rejected tool call, not run, approval, denied, unroutable
+- decision: fork (no upstream equivalent known)
+
+## Truncated reasoning not promoted
+- purpose: Truncated reasoning is not promoted to or delivered as the final answer.
+- commits: d55c37bdcf 04121380a7
+- files: M agent/reasoning_promotion.py; M agent/turn_final_response.py
+- tests: local-tests/test_truncated_reasoning_promotion.py; local-tests/test_truncated_reasoning_final_response.py
+- config: none
+- keywords: reasoning, truncated, final answer, promotion, finish_text_response
+- decision: fork (no upstream equivalent known)
+
+## Lossless JSON tool result compaction
+- purpose: Lossless whitespace compaction of valid JSON tool results before they enter the context.
+- commits: f7e33834f9 79f54e9018
+- files: A hermes_cli/config_defaults_tool_output.py; A tools/tool_result_compaction.py; M agent/tool_executor.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md
+- tests: local-tests/test_tool_result_json_compaction.py
+- config: tool_output.json_compaction.mode, tool_output.json_compaction.min_chars, tool_output.json_compaction.min_savings_ratio, tool_output.json_compaction.exclude_tools (defined in hermes_cli/config_defaults_tool_output.py)
+- keywords: json, compaction, whitespace, tool output, tokens
+- decision: fork (no upstream equivalent known)
+
+## Control-frame relabel in tool results
+- purpose: Relabel control-frame openers (steer markers) in every tool result.
+- commits: 9dbf71fab3
+- files: M agent/tool_dispatch_helpers.py
+- tests: local-tests/test_steer_marker_tool_results.py
+- config: none
+- keywords: steer, control frame, marker, injection, tool result
+- decision: fork (no upstream equivalent known)
+
+## Compression memory evidence
+- purpose: Keep injected memory evidence in the compression summary.
+- commits: 18c66efbcd
+- files: A agent/context_compressor_evidence.py; M agent/context_compressor.py
+- tests: local-tests/test_compression_memory_evidence.py
+- config: none
+- keywords: compression, memory, evidence, summary, context
+- decision: fork (no upstream equivalent known)
+
+## Compression multi-pass summary
+- purpose: Summarize long input in passes without an omitted middle.
+- commits: 2cc8e1aeea
+- files: M agent/context_compressor.py; M tests/agent/test_context_compressor.py; M tests/agent/test_lean_single_aux_call.py
+- tests: local-tests/test_compaction_complete_coverage.py
+- config: none
+- keywords: compression, summary, passes, omitted middle, long context
+- decision: fork (no upstream equivalent known)
+
+## Gateway hygiene no-op cooldown
+- purpose: Cooldown after a hygiene compression that changes nothing.
+- commits: 819930f30e
+- files: M gateway/run.py; M gateway/run_turn_hygiene.py
+- tests: local-tests/test_hygiene_noop_cooldown.py
+- config: none
+- keywords: gateway, hygiene, compression, cooldown, no-op
+- decision: fork (no upstream equivalent known)
+
+## Gateway busy queue user priority
+- purpose: Queue user input ahead of internal events in the gateway.
+- commits: ef0db27325
+- files: M gateway/run_busy.py
+- tests: local-tests/test_busy_queue_user_priority.py
+- config: none
+- keywords: gateway, queue, busy, user input, priority
+- decision: fork (no upstream equivalent known)
+
+## Gateway event-loop health metrics
+- purpose: Export event-loop probe health metrics from the gateway.
+- commits: 28f1553417
+- files: A gateway/loop_health.py; M agent/monitoring/gateway_health.py; M agent/monitoring/gateway_health_export.py; M gateway/shutdown_watchdog.py
+- tests: local-tests/test_gateway_loop_health.py
+- config: none
+- keywords: gateway, event loop, health, metrics, probe
+- decision: fork (no upstream equivalent known)
+
+## Redact linear-time credential passes
+- purpose: Possessive gutter and indent runs keep the credential-store redaction passes linear.
+- commits: d7196293a6
+- files: M agent/redact.py; M agent/redact_credential_stores.py
+- tests: tests/agent/test_redact_linear_lines.py
+- config: none
+- keywords: redact, regex, backtracking, performance, credentials
+- decision: fork (no upstream equivalent known)
+
+## Max-iterations summary through middleware
+- purpose: Run the max-iterations summary request through the llm_request middleware.
+- commits: 92885ca7e1
+- files: M agent/chat_completion_helpers.py
+- tests: tests/agent/test_iteration_summary_request_middleware.py
+- config: none
+- keywords: max iterations, summary, middleware, llm_request, hooks
+- decision: fork (no upstream equivalent known)
+
+## Turn anchor persistence
+- purpose: Keep the turn anchor off pre_stop nudges and /steer rows when the session is persisted.
+- commits: d5ceed4862 d89cdb6bbc
+- files: A tests/agent/test_stale_reanchor_override_row.py; M agent/session_persistence.py; M agent/turn_context.py; M agent/turn_context_compaction.py; M agent/turn_iteration_prep.py
+- tests: tests/agent/test_stale_reanchor_override_row.py
+- config: none
+- keywords: anchor, persist, steer, pre_stop, reanchor
+- decision: fork (no upstream equivalent known)
+
+## Goal-loop patch: aux accounting base_url
+- purpose: Send base_url=None to the usage cost estimate of auxiliary calls (offline pricing).
+- commits: 6866b7a79b 2f6dd4aec8 03c9ceabd7 5f3b210819 d89cdb6bbc
+- files: A image-patches/patch_aux_accounting.py; A image-patches/test_aux_accounting.py; A local-tests/test_aux_accounting.py; M agent/aux_accounting.py; M tests/agent/test_aux_accounting_pricing.py; M tests/hermes_cli/test_model_probe_credentials.py
+- tests: local-tests/test_aux_accounting.py; image-patches/test_aux_accounting.py
+- config: none
+- keywords: auxiliary, cost estimate, pricing, base_url, usage
+- decision: fork patch (no upstream equivalent known)
+
+## Goal-loop patch: /v1/runs tool duration
+- purpose: Carry tool.completed duration on /v1/runs SSE events.
+- commits: 9b0442f7f5 2f6dd4aec8
+- files: A image-patches/test_runs_duration.py; A local-tests/test_runs_duration.py; M gateway/platforms/api_server_runs.py
+- tests: local-tests/test_runs_duration.py; image-patches/test_runs_duration.py
+- config: none
+- keywords: runs, sse, duration, tool.completed, api server
+- decision: fork patch (no upstream equivalent known)
+
+## Goal-loop patch: /v1/runs multimodal input
+- purpose: Accept a multimodal user message on /v1/runs.
+- commits: 9f7cb4fdab 2f6dd4aec8 d89cdb6bbc e98097b725
+- files: A image-patches/patch_runs_multimodal.py; A image-patches/test_runs_multimodal.py; A local-tests/test_runs_multimodal.py; M gateway/platforms/api_server_runs.py
+- tests: local-tests/test_runs_multimodal.py; image-patches/test_runs_multimodal.py
+- config: none
+- keywords: runs, multimodal, image, user message, api server
+- decision: fork patch (no upstream equivalent known)
+
+## Goal-loop patch: compression task replay anchor
+- purpose: Keep the in-flight task replay anchor through compression.
+- commits: dff8f09a3d 2f6dd4aec8
+- files: A image-patches/patch_compression_anchor.py; A image-patches/test_compression_anchor.py; A local-tests/test_compression_anchor.py; M agent/context_compressor.py; M gateway/response_filters.py; M gateway/session_ingress.py
+- tests: local-tests/test_compression_anchor.py; image-patches/test_compression_anchor.py
+- config: none
+- keywords: compression, anchor, replay, in-flight task, context
+- decision: fork patch (no upstream equivalent known)
+
+## Goal-loop patch: pre_stop continuation gate
+- purpose: Generic pre_stop hook gate that can continue a turn, with the counter reset at each turn start.
+- commits: 7be0a33c34 9a5ee51935 2f6dd4aec8
+- files: A image-patches/patch_stop_hook.py; A image-patches/test_stop_hook.py; A local-tests/test_stop_hook.py; M agent/turn_stop_gates.py; M agent/verify_hooks.py; M hermes_cli/plugins.py; M agent/turn_context.py
+- tests: local-tests/test_stop_hook.py; image-patches/test_stop_hook.py
+- config: none
+- keywords: pre_stop, stop hook, continuation, plugin hook, gate
+- decision: fork patch (no upstream equivalent known)
+
+## Goal-loop patch: conversation_id for hooks and wake gate
+- purpose: Hand the compression-stable conversation_id to pre_stop, transform and pre_llm_call hooks, and drop the api_inbound tag on wake self-posts.
+- commits: 2abc9c3aaa 5999e6f019 99cd6cd420 2f6dd4aec8 d89cdb6bbc
+- files: A image-patches/patch_conversation_id.py; A image-patches/test_conversation_id.py; A local-tests/test_conversation_id.py; A local-tests/test_wake_gate.py; M agent/turn_finalizer.py; M agent/turn_stop_gates.py; M hermes_cli/plugins.py; M agent/turn_context.py; M gateway/platforms/api_server.py; M gateway/platforms/api_server_openai_routes.py; M gateway/platforms/api_server_runs.py; M gateway/session_api_turn.py; M gateway/session_ingress.py; M gateway/wake.py
+- tests: local-tests/test_conversation_id.py; local-tests/test_wake_gate.py; image-patches/test_conversation_id.py
+- config: none
+- keywords: conversation_id, hooks, pre_llm_call, wake, api_inbound
+- decision: fork patch (no upstream equivalent known)
+
+## Goal-loop patch: context-window trigger curve
+- purpose: Compression trigger curve and served-model context window in source, raised above the upstream 75 % small-window floor.
+- commits: 45942580ea 66b18fd001 f3e7a9b619 e967d32b14 d89cdb6bbc
+- files: A local-tests/test_context_window.py; M agent/served_model.py; M agent/turn_context_compaction.py; M gateway/run_turn_hygiene.py; M agent/context_compressor.py; M tests/agent/test_bedrock_context_cache.py; M tests/agent/test_compression_feasibility.py; M tests/agent/test_compression_small_ctx_threshold_floor.py; M tests/agent/test_model_metadata.py; M tests/agent/test_per_model_compression_threshold.py; M tests/agent/test_per_model_threshold_init_ordering.py; M tests/agent/test_turn_context_overflow_warning.py; M tests/tui_gateway/test_compression_config_hot_reload.py
+- tests: local-tests/test_context_window.py
+- config: none added (unknown which upstream compression.* keys the curve reads)
+- keywords: context window, compression threshold, trigger, small window, served model
+- decision: fork patch (no upstream equivalent known)
+
+## CI workflow upstream-rebase-check
+- purpose: Workflow that test-merges a new upstream release into a copy of main, runs local-tests and flags or closes conflict issues.
+- commits: 7e4f267ee0 028ab17273 ee51f69c52 7a7a07022d 96abbbd72a 3950d87381 a88f9f003d aabb860391 2efc60effa 613ce9c83d
+- files: A .github/workflows/upstream-rebase-check.yml
+- tests: none
+- config: none
+- keywords: ci, upstream, rebase, merge check, workflow
+- decision: fork (no upstream equivalent known)
+
+## Unassigned commits
+- cd3df90b40 merge: resolution of upstream v0.23.3 (from 353ac10202) (M session_rules/turns.py; single-parent commit)
+- 9d3392798c test(multiplex): mark test_completion_preflight_runs_in_target_profile_scope xfail, upstream issue 131279
+- 63c43c585f build(dev): add agent-client-protocol 0.9.0 to the dev group, the acp_adapter tests import acp
