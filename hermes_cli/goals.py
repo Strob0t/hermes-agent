@@ -750,6 +750,26 @@ def _goal_judge_setting(key: str, default, cast):
     return default
 
 
+def _goal_setting(group: str, key: str, default, cast):
+    """Resolve ``goals.<group>.<key>``; garbage falls back to ``default``."""
+    try:
+        from hermes_cli.config import load_config
+
+        section = (load_config().get("goals") or {}).get(group) or {}
+        return cast(section.get(key, default))
+    except Exception:
+        return default
+
+
+def _judge_response_window(text: str) -> str:
+    """Judge sees a head-only window by default; head_tail keeps the tail as well."""
+    mode = _goal_setting("judge", "response_window", "head", str)
+    if mode == "head_tail" and len(text) > _JUDGE_RESPONSE_SNIPPET_CHARS:
+        half = _JUDGE_RESPONSE_SNIPPET_CHARS // 2
+        return text[:half] + "\n…[middle truncated]…\n" + text[-half:]
+    return _truncate(text, _JUDGE_RESPONSE_SNIPPET_CHARS)
+
+
 def _goal_judge_max_tokens() -> int:
     return _goal_judge_setting("max_tokens", DEFAULT_JUDGE_MAX_TOKENS, int)
 
@@ -912,7 +932,7 @@ def judge_goal(
     clean_subgoals = [s.strip() for s in (subgoals or []) if s and s.strip()]
     common = dict(
         goal=_truncate(goal, 2000),
-        response=_truncate(last_response, _JUDGE_RESPONSE_SNIPPET_CHARS),
+        response=_judge_response_window(last_response),
         background_block=_render_background_block(background_processes)
         + (JUDGE_DELEGATIONS_BLOCK_TEMPLATE.format(count=active_delegations) if active_delegations > 0 else ""),
         current_time=safe_strftime(datetime.now(tz=UTC).astimezone(), "%Y-%m-%d %H:%M:%S %Z"),
