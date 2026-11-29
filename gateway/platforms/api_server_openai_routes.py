@@ -958,6 +958,9 @@ class OpenAICompatRoutesMixin:
             # there — the wake would hard-fail or land in history that client never reloads.
             session_history_delivery=("1" if provided_session_id else ""))
         run_kwargs.update(self._authority_chat_kwargs(request, provided_session_id))
+        # Opt-in goals.api_server: inline — /goal and goal continuations run inside this request.
+        from gateway.platforms.api_server_goals import make_goal_run_agent
+        goal_run_agent = make_goal_run_agent(self)
         # This is presentation only. The ordinary API-key/session authorization
         # above still applies; it grants no internal ingress or control authority.
         if provided_session_id and body.get("hermes_notification_category") == "diagnostic":
@@ -1003,7 +1006,7 @@ class OpenAICompatRoutesMixin:
             future_token = api_admission_future.set(admission_future)
             try:
                 agent_task, agent_ref = self._spawn_stream_agent(
-                    _stream_q, on_done=end_stream_run, tool_start_callback=_on_tool_start,
+                    _stream_q, on_done=end_stream_run, run_agent=goal_run_agent, tool_start_callback=_on_tool_start,
                     tool_complete_callback=_on_tool_complete, approval_notify_callback=approval_notify,
                     approval_session_key=completion_id, **run_kwargs)
             finally:
@@ -1019,7 +1022,7 @@ class OpenAICompatRoutesMixin:
                 gateway_session_key=gateway_session_key, admission_future=admission_future)
 
         async def _compute_completion():
-            return await self._run_agent(**run_kwargs)
+            return await (goal_run_agent or self._run_agent)(**run_kwargs)
         outcome, err = await self._run_idempotent(
             request, body, _compute_completion, log_label="chat completions",
             fingerprint_keys=["model", "provider", "model_options", "messages", "tools", "tool_choice", "stream",

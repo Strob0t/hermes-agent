@@ -1394,6 +1394,9 @@ DEFAULT_CONFIG = {
         },
         # Opt-in: add the judge's last continue reason (max 2000 chars) to the continuation prompt.
         "relay_judge_feedback": False,
+        # API server (Open WebUI): "off" (default) passes /goal to the model as text; "inline" runs
+        # /goal and the goal loop inside the chat-completions request, bounded by the turn budget.
+        "api_server": "off",
     },
     # Loops — /loop re-runs a prompt or slash command on a cadence in-session. Fixed interval fires
     # on the user's clock; self-paced (no interval) starts at the floor and backs off exponentially
