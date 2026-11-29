@@ -11,7 +11,6 @@ on ``<file>.lock``) around every round-trip YAML load-mutate-dump, adds
  - ``drop_other_access`` behavior is unchanged: world bits are stripped, group bits stay.
 """
 import multiprocessing
-import time
 import os
 import stat
 import tempfile
@@ -21,14 +20,13 @@ from unittest.mock import patch
 
 import hermes_yaml as yaml
 
-PER_PROCESS = 10
+PER_PROCESS = 50
 
 
 def _writer(home, config_path, prefix, start):
     os.environ["HERMES_HOME"] = home
     from hermes_cli.config_backend import Changes, FileBackend
     start.wait(30)
-    time.sleep(0.05)
     for i in range(PER_PROCESS):
         FileBackend.write_path(Path(config_path), Changes(set={f"{prefix}.k{i}": i}))
 
