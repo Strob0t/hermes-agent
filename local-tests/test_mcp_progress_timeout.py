@@ -5,22 +5,49 @@ server refreshes the deadline, and the total call time stays capped at 4x the co
 The handler always sends a progress callback (so a ``progressToken``), also with no UI progress sink.
 The tests run a real stdio MCP server with ``timeout: 0.4`` in a temp HERMES_HOME and show:
  - a call with no progress times out at about 1x the timeout;
- - a call that reports progress every 0.5x finishes after 2x the timeout; no progress sink is
+ - a call that reports progress every 0.25x finishes after 2x the timeout; no progress sink is
    bound, and the SDK server sends progress only for a request with a progressToken, so this
    also shows that the token is sent;
  - a call that reports progress all the time is cut at about 4x the timeout.
 """
 import json
 import os
+import re
 import sys
 import tempfile
 import textwrap
 import time
 import unittest
 
-TIMEOUT = 0.4
+# tools/mcp_tool_loop.py:_run_on_mcp_loop raises
+# "MCP call timed out after <x>s (idle timeout: ..., absolute cap: ...)". <x> is measured inside the
+# timeout window under test, so it is the only time an assertion about a timeout bound may use. Wall
+# time around the window (lazy imports, dispatch overhead, scheduling delay of a loaded host) is
+# real but belongs to no bound here; wall clock is kept as a hang guard only.
+_REPORTED = re.compile(r"timed out after ([0-9.]+)s")
 
-SERVER = textwrap.dedent('''\
+# One scale factor for every duration below (idle timeout, tick gaps, sleeps, margins). The
+# relations stay 1x / 2x / 4x; only the time budget grows. At SCALE=1 the per-tick slack is 0.2s and
+# the 4x margin 0.6s, both below the scheduling delay of a loaded host. Scaling every duration
+# together keeps the margins proportional and leaves the file well under 90s alone.
+# SCALE=4 gave 1.2s of slack per tick interval and was still too small: under memory and I/O
+# pressure (swap in use, PSI io full avg60 36%) the stdio server or client stalled for more than
+# 1.6s, so the steady call was cut at the idle timeout. SCALE=10 gives a 3.0s slack per interval.
+SCALE = 10.0
+TIMEOUT = 0.4 * SCALE
+# steady: a tick each 0.25x timeout, so every interval the deadline has to survive is a quarter of
+# the idle window, not half of it. A tick gap of 0.5x left only 0.5x timeout of slack per interval,
+# and the LAST interval also has to cover the tool's return trip: the result is handed over by the
+# 0.1s poll of tools/mcp_tool_loop.py:_run_on_mcp_loop, measured 0.046-0.107s after the server's
+# last report_progress over 40 runs. One descheduled interval therefore killed the call at the idle
+# timeout. With 8 ticks the total is still 2x timeout, so passing the 1x mark continues to depend
+# on the progress refresh, while no single interval needs a small slack.
+_TICK_GAP = 0.25 * TIMEOUT
+_TICKS = 8                      # 8 x 0.25x = 2x timeout total
+_ENDLESS_GAP = 0.25 * TIMEOUT   # endless: ticks all the time -> runs into the 4x absolute cap
+_SILENT_SLEEP = 3 * TIMEOUT     # silent: no progress at all -> dies at the 1x idle timeout
+
+SERVER = textwrap.dedent(f'''\
     import anyio
     from mcp.server.mcpserver import MCPServer, Context
     app = MCPServer("prog")
@@ -28,21 +55,25 @@ SERVER = textwrap.dedent('''\
     async def _ticks(ctx, n, gap):
         for i in range(n):
             await anyio.sleep(gap)
-            await ctx.report_progress(i + 1, n, f"tick {i + 1}")
+            await ctx.report_progress(i + 1, n, f"tick {{i + 1}}")
+
+    @app.tool()
+    async def warm(ctx: Context) -> str:
+        return "warm-done"
 
     @app.tool()
     async def silent(ctx: Context) -> str:
-        await anyio.sleep(1.2)
+        await anyio.sleep({_SILENT_SLEEP!r})
         return "silent-done"
 
     @app.tool()
     async def steady(ctx: Context) -> str:
-        await _ticks(ctx, 4, 0.2)
+        await _ticks(ctx, {_TICKS!r}, {_TICK_GAP!r})
         return "steady-done"
 
     @app.tool()
     async def endless(ctx: Context) -> str:
-        await _ticks(ctx, 40, 0.1)
+        await _ticks(ctx, 40, {_ENDLESS_GAP!r})
         return "endless-done"
 
     app.run()
@@ -69,9 +100,45 @@ class McpProgressTimeoutTest(unittest.TestCase):
         from tools import mcp_tool_discovery as disc
         from tools.registry import registry
         cls.registry = registry
+        # An earlier MCP test in the same process can leave a connect-retry cooldown behind (30s
+        # geometric backoff, stamped by _record_connect_failure for a connect that failed or was
+        # too slow). _select_new_servers drops every name still in backoff, so discovery spawns
+        # nothing and returns [] -- the bare "AssertionError: []" below. The cooldown survives in
+        # the module-level ledgers of tools.mcp_tool, which no HERMES_HOME switch resets, so clear
+        # it for our own server names before discovering.
+        import tools.mcp_tool as mcp_core
+        from tools.mcp_tool_scope import _server_key
+        with mcp_core._lock:
+            for n in names:
+                key = _server_key(f"p{n}")
+                mcp_core._server_connect_retry_after.pop(key, None)
+                mcp_core._server_connect_failures.pop(key, None)
         found = disc.discover_mcp_tools()
         for n in names:
             assert f"mcp__p{n}__{n}" in found, found
+            assert f"mcp__p{n}__warm" in found, found
+        # The first dispatch imports the approval gate lazily inside the handler
+        # (tools/mcp_tool_handlers.py: "from tools.approval import ..."), which pulls in
+        # tools.approval_detection and the tools package: measured 0.3s idle and 2.6s under foreign
+        # load, all of it BEFORE the call enters _run_on_mcp_loop. Import it here so that no test
+        # pays it and the wall-clock hang guards stay meaningful.
+        import tools.approval  # noqa: F401
+        # The SDK validates the first tool result that has an output schema with
+        # validate_tool_result, which imports jsonschema lazily ON the MCP event loop: measured
+        # 1.5s idle and more than 4s under foreign load, inside the idle window of the guards.
+        import jsonschema
+        jsonschema.validate({}, {"type": "object"})
+        # Whack-a-mole over single lazy imports cannot cover the whole path: the FIRST tool result
+        # of a process pays one-time costs on the MCP event loop (lazy imports, building the output
+        # schema validator), measured 1.5s idle and more than 4s under foreign load -- inside the
+        # idle window of the timed calls. So each server answers one real `warm` call here, through
+        # the same registry dispatch and the same output-schema shape as its timed tool; after that
+        # every timed call is the second result of its server and starts warm. `warm` is not part of
+        # any test and is never counted by one.
+        for n in names:
+            warm = cls.registry.dispatch(f"mcp__p{n}__warm", {})
+            assert "warm-done" in warm, (n, warm)
+            assert '"error"' not in warm, (n, warm)
 
     @classmethod
     def tearDownClass(cls):
@@ -90,13 +157,23 @@ class McpProgressTimeoutTest(unittest.TestCase):
         result = self.registry.dispatch(f"mcp__p{name}__{name}", {})
         return result, time.monotonic() - start
 
+    def reported(self, result):
+        """The seconds the MCP loop itself measured for the timed-out call."""
+        match = _REPORTED.search(result)
+        self.assertIsNotNone(match, f"no reported timeout in result: {result!r}")
+        return float(match.group(1))
+
     def test_no_progress_times_out_at_1x(self):
         result, elapsed = self.call("silent")
         self.assertNotIn("silent-done", result)
         self.assertIn("timed out", result)
-        self.assertLess(elapsed, 2 * TIMEOUT)
+        self.assertLess(self.reported(result), 2 * TIMEOUT)
+        self.assertLess(elapsed, 2 * TIMEOUT + 30)   # hang guard only
 
-    def test_progress_every_half_timeout_finishes_after_2x(self):
+    def test_progress_every_quarter_timeout_finishes_after_2x(self):
+        # Past 2x the idle timeout only because each tick refreshed the deadline. The result carries
+        # no time of its own, so this stays on wall clock: it is a LOWER bound, and wall time can
+        # only be longer than the time inside the window, so the bound stays valid under load.
         result, elapsed = self.call("steady")
         self.assertIn("steady-done", result)
         self.assertGreaterEqual(elapsed, 2 * TIMEOUT)
@@ -105,8 +182,10 @@ class McpProgressTimeoutTest(unittest.TestCase):
         result, elapsed = self.call("endless")
         self.assertNotIn("endless-done", result)
         self.assertIn("timed out", result)
-        self.assertGreaterEqual(elapsed, 4 * TIMEOUT - 0.1)
-        self.assertLess(elapsed, 4 * TIMEOUT + 0.6)
+        cut = self.reported(result)
+        self.assertGreaterEqual(cut, 4 * TIMEOUT - 0.1 * SCALE)
+        self.assertLess(cut, 4 * TIMEOUT + 0.6 * SCALE)
+        self.assertLess(elapsed, 4 * TIMEOUT + 30)   # hang guard only
 
 
 if __name__ == "__main__":

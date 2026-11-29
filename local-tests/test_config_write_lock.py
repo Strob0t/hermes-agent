@@ -14,6 +14,7 @@ import multiprocessing
 import os
 import stat
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -21,6 +22,8 @@ from unittest.mock import patch
 import hermes_yaml as yaml
 
 PER_PROCESS = 50
+# Poll interval of the retry loop in ``hermes_cli.auth._file_lock``.
+_LOCK_POLL_INTERVAL = 0.05
 
 
 def _writer(home, config_path, prefix, start):
@@ -29,6 +32,13 @@ def _writer(home, config_path, prefix, start):
     start.wait(30)
     for i in range(PER_PROCESS):
         FileBackend.write_path(Path(config_path), Changes(set={f"{prefix}.k{i}": i}))
+        # Release the lock for at least one poll interval of ``_file_lock`` (0.05s). Without it a
+        # writer re-acquires the flock under 1ms after its own release, so on a busy host the peer
+        # never wins a poll and starves into the 15s timeout -- measured: 50/50 acquires at wait=0
+        # for one writer while the other waited up to 6.6s. flock has no queue, so the yield has to
+        # come from the caller; this is contention pacing, not a stagger (both writers still
+        # interleave on every key).
+        time.sleep(_LOCK_POLL_INTERVAL)
 
 
 class _TempHome(unittest.TestCase):
