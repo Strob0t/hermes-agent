@@ -1391,6 +1391,10 @@ DEFAULT_CONFIG = {
         "judge": {
             # head keeps the first 4000 characters; head_tail keeps the first 2000 and last 2000.
             "response_window": "head",
+            # How the after-turn judge decides: "llm" rates the worker's last message;
+            # "verifier" launches a fresh-context child with read-only tools that re-runs the
+            # goal's check against the real state, and falls back to "llm" when it cannot run.
+            "mode": "llm",
         },
         # Opt-in: add the judge's last continue reason (max 2000 chars) to the continuation prompt.
         "relay_judge_feedback": False,

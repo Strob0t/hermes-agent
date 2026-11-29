@@ -1,0 +1,156 @@
+"""Read-only verifier judge for the goal loop (opt-in via ``goals.judge.mode: verifier``).
+
+The LLM judge in :mod:`hermes_cli.goals` rates the worker's own last message. A worker that
+reports success convincingly is therefore rated done even when nothing landed on disk. The
+verifier instead launches a fresh-context leaf child with read toolsets only, so it re-runs the
+goal's check against the real state.
+
+``run_verifier`` returns the same 5-tuple as :func:`hermes_cli.goals.judge_goal`, or ``None`` when
+no verdict could be obtained (no bound parent, launch error, timeout, unparsable answer). ``None``
+means the caller keeps the existing LLM judge; a verifier failure never yields ``done``.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any, Optional
+
+logger = logging.getLogger(__name__)
+
+VERIFIER_TOOLSETS: tuple[str, ...] = ("file", "terminal")
+VERIFIER_READ_TOOLS: set[str] = {"read_file", "search_files", "terminal"}
+
+DEFAULT_VERIFIER_TIMEOUT = 300.0
+
+VERIFIER_SYSTEM = (
+    "You are the independent completion verifier for an autonomous agent's goal loop. You have a "
+    "fresh context: the worker's conversation is not yours, and you have read-only tools.\n\n"
+    "Your job is to decide whether the goal is ACTUALLY satisfied in the real state of the system, "
+    "not whether the worker says so.\n\n"
+    "Rules:\n"
+    "1. Run the goal's own check yourself. Read the files, list the directories, run the test or "
+    "command the goal names, and look at the exit code and the output.\n"
+    "2. Use read-only commands only. Do not create, edit, move or delete anything. Do not install, "
+    "start, stop or restart anything. Do not commit or push.\n"
+    "3. Never treat the worker's report as proof. A claim without observed evidence is not done.\n"
+    "4. If you cannot observe the evidence, answer 'continue' and name what is missing.\n"
+    "5. Answer 'blocked' only when the goal cannot be satisfied as stated.\n\n"
+    "Answer with exactly one JSON object and nothing else:\n"
+    '{"verdict": "done|continue|blocked", "reason": "what you observed, with the evidence"}'
+)
+
+VERIFIER_GOAL_TEMPLATE = """Verify whether this goal is satisfied in the real state of the system.
+
+GOAL:
+{goal}
+{contract_block}
+The worker's last message is claimed, unverified context. Check the state yourself:
+
+WORKER CLAIM:
+{last_response}
+
+Inspect the system with your read-only tools, then answer with the single JSON object."""
+
+_MAX_GOAL_CHARS = 16_000
+_MAX_CLAIM_CHARS = 4_000
+
+
+def judge_mode() -> str:
+    """Resolve ``goals.judge.mode``; anything but ``"verifier"`` means the LLM judge."""
+    try:
+        from hermes_cli.config import load_config
+
+        mode = ((load_config().get("goals") or {}).get("judge") or {}).get("mode")
+        if isinstance(mode, str) and mode.strip().lower() == "verifier":
+            return "verifier"
+    except Exception as exc:
+        logger.debug("goal verifier: config read failed (%s) — using the llm judge", exc)
+    return "llm"
+
+
+def _verifier_toolsets(parent: Any) -> tuple[str, ...]:
+    """``VERIFIER_TOOLSETS`` narrowed to what the parent has; a child may never gain reach."""
+    enabled = getattr(parent, "enabled_toolsets", None)
+    if not isinstance(enabled, (list, tuple, set, frozenset)):
+        return VERIFIER_TOOLSETS
+    return tuple(name for name in VERIFIER_TOOLSETS if name in set(enabled))
+
+
+def _truncate(text: str, limit: int) -> str:
+    text = text or ""
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+def run_verifier(
+    goal: str,
+    last_response: str,
+    *,
+    contract_text: str = "",
+    timeout: Optional[float] = None,
+    service: Any = None,
+) -> Optional[tuple[str, str, bool, Optional[dict[str, Any]], bool]]:
+    """Judge the goal with a fresh-context read-only child.
+
+    Returns ``judge_goal``'s ``(verdict, reason, parse_failed, wait_directive, transport_failed)``,
+    or ``None`` when the verifier produced no usable verdict and the caller should fall back.
+    """
+    if not goal.strip() or not last_response.strip():
+        return None
+    if timeout is None:
+        timeout = DEFAULT_VERIFIER_TIMEOUT
+
+    from agent.subagent_lifecycle import (
+        SubagentLaunchRequest,
+        SubagentLifecycleService,
+        get_active_subagent_parent,
+    )
+
+    parent = get_active_subagent_parent()
+    if service is None:
+        if parent is None:
+            logger.debug("goal verifier: no bound parent session — falling back to the llm judge")
+            return None
+        service = SubagentLifecycleService(get_active_subagent_parent)
+
+    toolsets = _verifier_toolsets(parent)
+    if not toolsets:
+        logger.debug("goal verifier: parent grants no read toolsets — falling back to the llm judge")
+        return None
+
+    contract_block = f"\nCOMPLETION CRITERIA:\n{_truncate(contract_text, 2500)}\n" if contract_text.strip() else ""
+    request = SubagentLaunchRequest(
+        goal=_truncate(
+            VERIFIER_GOAL_TEMPLATE.format(
+                goal=_truncate(goal, 2000),
+                contract_block=contract_block,
+                last_response=_truncate(last_response, _MAX_CLAIM_CHARS),
+            ),
+            _MAX_GOAL_CHARS,
+        ),
+        context=VERIFIER_SYSTEM,
+        role="leaf",
+        allowed_toolsets=toolsets,
+    )
+
+    try:
+        handle = service.launch(request)
+        terminal = service.wait(handle, timeout_seconds=timeout)
+        if not getattr(terminal, "completed", False):
+            logger.info("goal verifier: child did not finish within %ss — falling back", timeout)
+            return None
+        summary = getattr(service.result(handle), "summary", None) or ""
+    except Exception as exc:
+        logger.info("goal verifier: run failed (%s: %s) — falling back", type(exc).__name__, exc)
+        return None
+
+    from hermes_cli.goals import _parse_judge_response
+
+    verdict, reason, parse_failed, wait_directive = _parse_judge_response(summary)
+    if parse_failed:
+        logger.info("goal verifier: child gave no parsable verdict — falling back")
+        return None
+    # A read-only verifier cannot own a wait barrier (it holds no session or pid of its own).
+    if verdict == "wait":
+        verdict, wait_directive = "continue", None
+    logger.info("goal verifier: verdict=%s reason=%s", verdict, _truncate(reason, 120))
+    return verdict, f"verifier: {reason}", False, wait_directive, False

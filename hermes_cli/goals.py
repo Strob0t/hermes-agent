@@ -1549,10 +1549,22 @@ class GoalManager:
                 return self._budget_pause(state, "gate_failed", gate_decision.get("reason", ""), note=" (a quality gate is still failing)")
             return gate_decision
 
-        verdict, reason, parse_failed, wait_directive, transport_failed = judge_goal(
-            state.goal, last_response, subgoals=state.subgoals or None, background_processes=background_processes,
-            contract=state.contract if state.has_contract() else None, active_delegations=active_delegations,
-        )
+        judged = None
+        # Opt-in (goals.judge.mode: verifier): a fresh-context read-only child re-checks the real
+        # state instead of rating the worker's own claim. No verdict from it means the LLM judge
+        # below decides exactly as before, so the default path is unchanged.
+        from hermes_cli import goal_verifier
+        if goal_verifier.judge_mode() == "verifier":
+            judged = goal_verifier.run_verifier(
+                state.goal, last_response,
+                contract_text=state.contract.render_block() if state.has_contract() else "",
+            )
+        if judged is None:
+            judged = judge_goal(
+                state.goal, last_response, subgoals=state.subgoals or None, background_processes=background_processes,
+                contract=state.contract if state.has_contract() else None, active_delegations=active_delegations,
+            )
+        verdict, reason, parse_failed, wait_directive, transport_failed = judged
         state.last_verdict = verdict
         state.last_reason = reason
         # Parse failures reset on any usable reply INCLUDING transport errors, so a flaky network
