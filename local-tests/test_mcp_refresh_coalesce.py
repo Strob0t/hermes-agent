@@ -12,6 +12,7 @@ The intervals are patched to small values so the tests run fast.
 import asyncio
 import os
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -92,8 +93,9 @@ class CoalesceTest(_Base):
 
 class FailureCooldownTest(_Base):
     async def _fail_into_cooldown(self, server, calls, state):
+        """Drive the server to the failure threshold; ``calls`` collects refresh start times."""
         async def fake_refresh():
-            calls.append(1)
+            calls.append(time.monotonic())
             if state["fail"]:
                 raise RuntimeError("server down")
 
@@ -113,17 +115,22 @@ class FailureCooldownTest(_Base):
                 await self._fail_into_cooldown(server, calls, state)
                 await asyncio.sleep(MIN_INTERVAL * 3)
                 after_failures = len(calls)
-                for _ in range(10):
+                # The cooldown runs from the last failed refresh.  Notify only while that
+                # window is provably still open: a refresh started after it has elapsed is
+                # the contractual post-cooldown probe, not a refusal to cool down.
+                cooldown_ends_at = calls[-1] + COOLDOWN
+                while time.monotonic() < cooldown_ends_at - COOLDOWN / 10:
                     server._schedule_tools_refresh()
                     await asyncio.sleep(COOLDOWN / 40)
-                during_cooldown = len(calls)
+                # Only refreshes that actually began inside the window may break the guard.
+                during_cooldown = [t for t in calls[after_failures:] if t < cooldown_ends_at]
                 server._refresh_task.cancel()
                 await self._drain(server)
             return after_failures, during_cooldown
 
         after_failures, during_cooldown = asyncio.run(scenario())
         self.assertEqual(after_failures, 3)
-        self.assertEqual(during_cooldown, 3)
+        self.assertEqual(during_cooldown, [])
 
     def test_notification_after_cooldown_refreshes_again(self):
         async def scenario():
