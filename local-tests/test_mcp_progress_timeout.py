@@ -18,7 +18,7 @@ import textwrap
 import time
 import unittest
 
-TIMEOUT = 2.0
+TIMEOUT = 0.4
 
 SERVER = textwrap.dedent('''\
     import anyio
@@ -32,17 +32,17 @@ SERVER = textwrap.dedent('''\
 
     @app.tool()
     async def silent(ctx: Context) -> str:
-        await anyio.sleep(6.0)
+        await anyio.sleep(1.2)
         return "silent-done"
 
     @app.tool()
     async def steady(ctx: Context) -> str:
-        await _ticks(ctx, 4, 1.0)
+        await _ticks(ctx, 4, 0.2)
         return "steady-done"
 
     @app.tool()
     async def endless(ctx: Context) -> str:
-        await _ticks(ctx, 40, 0.5)
+        await _ticks(ctx, 40, 0.1)
         return "endless-done"
 
     app.run()
