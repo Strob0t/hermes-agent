@@ -47,6 +47,14 @@ _TICKS = 8                      # 8 x 0.25x = 2x timeout total
 _ENDLESS_GAP = 0.25 * TIMEOUT   # endless: ticks all the time -> runs into the 4x absolute cap
 _SILENT_SLEEP = 3 * TIMEOUT     # silent: no progress at all -> dies at the 1x idle timeout
 
+# Connect budget for the 3 test servers in setUpClass only (config key per server, so no
+# production default changes). The default 60s is bounded by the discovery pass budget of
+# min(120 * waves, 300)s (tools/mcp_tool_discovery.py:495); with 3 servers under the default
+# concurrency cap of 4 that is ONE wave of 120s, which a loaded host can exhaust. 100s keeps every
+# connect inside that single wave while giving each one far more room than a local spawn needs.
+_CONNECT_TIMEOUT = 100.0
+_DISCOVERY_ATTEMPTS = 2         # one retry: a cancelled first pass leaves nothing registered
+
 SERVER = textwrap.dedent(f'''\
     import anyio
     from mcp.server.mcpserver import MCPServer, Context
@@ -89,13 +97,25 @@ class McpProgressTimeoutTest(unittest.TestCase):
         with open(server, "w", encoding="utf-8") as f:
             f.write(SERVER)
         names = ("silent", "steady", "endless")
+        # connect_timeout per server (default 60s, tools/mcp_tool.py:319). The connect only has to
+        # spawn a local python and finish the MCP handshake, but a loaded host deschedules both;
+        # a connect that overruns is cancelled and the server is dropped from this pass.
         cfg = "mcp_servers:\n" + "".join(
             f"  p{n}:\n    command: {json.dumps(sys.executable)}\n    args: [{json.dumps(server)}]\n"
-            f"    timeout: {TIMEOUT}\n" for n in names)
+            f"    timeout: {TIMEOUT}\n    connect_timeout: {_CONNECT_TIMEOUT}\n" for n in names)
         with open(os.path.join(home, "config.yaml"), "w", encoding="utf-8") as f:
             f.write(cfg)
         cls._old_home = os.environ.get("HERMES_HOME")
         os.environ["HERMES_HOME"] = home
+        # Bundled backend plugins auto-load eagerly (hermes_cli/plugins_discovery.py:313), 32 of
+        # them in-tree, each bounded by plugins.load_timeout_seconds (10s default,
+        # hermes_cli/plugins_loader.py:44). Under load two of them hit that deadline and burned 20s
+        # of this setUpClass before the MCP connects even started, which is what pushed the
+        # discovery pass over its own budget. This test needs no plugin: point the bundled dir at an
+        # empty directory for this process only, so discovery finds no manifest to load.
+        cls._old_bundled = os.environ.get("HERMES_BUNDLED_PLUGINS")
+        cls._empty_plugins = tempfile.TemporaryDirectory()
+        os.environ["HERMES_BUNDLED_PLUGINS"] = cls._empty_plugins.name
 
         from tools import mcp_tool_discovery as disc
         from tools.registry import registry
@@ -108,12 +128,30 @@ class McpProgressTimeoutTest(unittest.TestCase):
         # it for our own server names before discovering.
         import tools.mcp_tool as mcp_core
         from tools.mcp_tool_scope import _server_key
-        with mcp_core._lock:
-            for n in names:
-                key = _server_key(f"p{n}")
-                mcp_core._server_connect_retry_after.pop(key, None)
-                mcp_core._server_connect_failures.pop(key, None)
-        found = disc.discover_mcp_tools()
+
+        def _clear_connect_cooldown():
+            with mcp_core._lock:
+                for n in names:
+                    key = _server_key(f"p{n}")
+                    mcp_core._server_connect_retry_after.pop(key, None)
+                    mcp_core._server_connect_failures.pop(key, None)
+
+        def _all_registered(found):
+            return all(f"mcp__p{n}__{n}" in found and f"mcp__p{n}__warm" in found for n in names)
+
+        # One retry: under heavy load a connect can be cancelled mid-handshake, which registers
+        # nothing and stamps the same backoff cleared above, so the first pass returns [] and every
+        # test of the class errors in setUpClass. The retry clears that fresh cooldown and connects
+        # again -- discovery is idempotent and only retries servers missing from the previous call.
+        found = []
+        for attempt in range(_DISCOVERY_ATTEMPTS):
+            _clear_connect_cooldown()
+            found = disc.discover_mcp_tools()
+            if _all_registered(found):
+                break
+            if attempt + 1 < _DISCOVERY_ATTEMPTS:
+                print(f"MCP discovery attempt {attempt + 1} registered {found}; retrying",
+                      file=sys.stderr)
         for n in names:
             assert f"mcp__p{n}__{n}" in found, found
             assert f"mcp__p{n}__warm" in found, found
@@ -150,6 +188,11 @@ class McpProgressTimeoutTest(unittest.TestCase):
             os.environ.pop("HERMES_HOME", None)
         else:
             os.environ["HERMES_HOME"] = cls._old_home
+        if cls._old_bundled is None:
+            os.environ.pop("HERMES_BUNDLED_PLUGINS", None)
+        else:
+            os.environ["HERMES_BUNDLED_PLUGINS"] = cls._old_bundled
+        cls._empty_plugins.cleanup()
         cls._tmp.cleanup()
 
     def call(self, name):
