@@ -1392,6 +1392,8 @@ DEFAULT_CONFIG = {
             # head keeps the first 4000 characters; head_tail keeps the first 2000 and last 2000.
             "response_window": "head",
         },
+        # Opt-in: add the judge's last continue reason (max 2000 chars) to the continuation prompt.
+        "relay_judge_feedback": False,
     },
     # Loops — /loop re-runs a prompt or slash command on a cadence in-session. Fixed interval fires
     # on the user's clock; self-paced (no interval) starts at the floor and backs off exponentially

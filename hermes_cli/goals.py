@@ -427,6 +427,7 @@ class GoalState:
     last_turn_at: float = 0.0
     last_verdict: Optional[str] = None        # "done" | "blocked" | "continue" | "wait" | "skipped"
     last_reason: Optional[str] = None
+    last_judge_reason: str = ""              # last usable continue reason (goals.relay_judge_feedback)
     paused_reason: Optional[str] = None       # why we auto-paused (budget, etc.)
     consecutive_parse_failures: int = 0       # judge-output parse failures in a row
     # Tracked separately from parse failures: a broken API key returns 401 every call and must
@@ -467,6 +468,7 @@ class GoalState:
             max_turns=int(data.get("max_turns") or DEFAULT_MAX_TURNS),
             last_verdict=data.get("last_verdict"),
             last_reason=data.get("last_reason"),
+            last_judge_reason=str(data.get("last_judge_reason") or ""),
             paused_reason=data.get("paused_reason"),
             subgoals=[str(s).strip() for s in raw_subgoals if str(s).strip()] if isinstance(raw_subgoals, list) else [],
             waiting_on_pid=(int(data["waiting_on_pid"]) if data.get("waiting_on_pid") else None),
@@ -761,6 +763,23 @@ def _goal_setting(group: str, key: str, default, cast):
         return default
 
 
+_RELAYED_JUDGE_FEEDBACK_CHARS = 2000
+_UNRELAYABLE_REASON_PREFIXES = (
+    "judge error", "judge did not run", "auxiliary client unavailable",
+    "goal_judge auxiliary client unavailable", "empty response",
+)
+
+
+def _goals_option(key: str, default, cast):
+    """Resolve a top-level ``goals.<key>``; garbage falls back to ``default``."""
+    try:
+        from hermes_cli.config import load_config
+
+        return cast((load_config().get("goals") or {}).get(key, default))
+    except Exception:
+        return default
+
+
 def _judge_response_window(text: str) -> str:
     """Judge sees a head-only window by default; head_tail keeps the tail as well."""
     mode = _goal_setting("judge", "response_window", "head", str)
@@ -768,6 +787,20 @@ def _judge_response_window(text: str) -> str:
         half = _JUDGE_RESPONSE_SNIPPET_CHARS // 2
         return text[:half] + "\n…[middle truncated]…\n" + text[-half:]
     return _truncate(text, _JUDGE_RESPONSE_SNIPPET_CHARS)
+
+
+def _as_bool(value) -> bool:
+    return value is True or str(value).strip().lower() in ("1", "true", "yes", "on")
+
+
+def _relayable_reason(reason: Optional[str], *, parse_failed: bool = False, transport_failed: bool = False) -> str:
+    """A judge reason that is real feedback, capped; empty for judge failures and placeholders."""
+    if parse_failed or transport_failed:
+        return ""
+    text = (reason or "").strip()
+    if not text or text.lower().startswith(_UNRELAYABLE_REASON_PREFIXES):
+        return ""
+    return text[:_RELAYED_JUDGE_FEEDBACK_CHARS]
 
 
 def _goal_judge_max_tokens() -> int:
@@ -1569,6 +1602,7 @@ class GoalManager:
         if state.turns_used >= state.max_turns:
             return self._budget_pause(state, "continue", reason)
 
+        state.last_judge_reason = _relayable_reason(reason, parse_failed=parse_failed, transport_failed=transport_failed)
         self._save()
         return _decision(
             "active", True, self.next_continuation_prompt(), "continue", reason,
@@ -1584,10 +1618,14 @@ class GoalManager:
             contract_block = s.contract.render_block()
             if s.subgoals:
                 contract_block = f"{contract_block}\n{_render_extra_criteria(s.subgoals)}"
-            return CONTINUATION_PROMPT_WITH_CONTRACT_TEMPLATE.format(goal=s.goal, contract_block=contract_block)
-        if s.subgoals:
-            return CONTINUATION_PROMPT_WITH_SUBGOALS_TEMPLATE.format(goal=s.goal, subgoals_block=s.render_subgoals_block())
-        return CONTINUATION_PROMPT_TEMPLATE.format(goal=s.goal)
+            prompt = CONTINUATION_PROMPT_WITH_CONTRACT_TEMPLATE.format(goal=s.goal, contract_block=contract_block)
+        elif s.subgoals:
+            prompt = CONTINUATION_PROMPT_WITH_SUBGOALS_TEMPLATE.format(goal=s.goal, subgoals_block=s.render_subgoals_block())
+        else:
+            prompt = CONTINUATION_PROMPT_TEMPLATE.format(goal=s.goal)
+        if _goals_option("relay_judge_feedback", False, _as_bool) and s.last_judge_reason:
+            prompt += f"\n\nJudge feedback on your last turn (address it with evidence):\n{s.last_judge_reason}"
+        return prompt
 
     def render_contract(self) -> str:
         """Public helper for the /goal show + /goal draft slash commands."""
