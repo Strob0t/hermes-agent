@@ -1395,6 +1395,10 @@ DEFAULT_CONFIG = {
             # "verifier" launches a fresh-context child with read-only tools that re-runs the
             # goal's check against the real state, and falls back to "llm" when it cannot run.
             "mode": "llm",
+            # Judge failures (API errors, unparseable replies). "continue" keeps looping; "pause"
+            # stops the goal after max_errors failures in a row. A failure never marks the goal done.
+            "on_error": "continue",
+            "max_errors": 3,
         },
         # Opt-in: add the judge's last continue reason (max 2000 chars) to the continuation prompt.
         "relay_judge_feedback": False,

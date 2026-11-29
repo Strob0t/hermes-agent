@@ -433,6 +433,7 @@ class GoalState:
     # Tracked separately from parse failures: a broken API key returns 401 every call and must
     # auto-pause instead of burning the budget on an unreachable judge.
     consecutive_transport_failures: int = 0   # judge API/transport errors in a row
+    consecutive_judge_failures: int = 0       # parse or transport failures in a row (goals.judge.on_error)
     # User-added criteria (/subgoal). Both the judge and continuation prompts include them.
     subgoals: list[str] = field(default_factory=list)
     # Wait barrier (judge ``wait`` verdict or ``/goal wait``): parks the loop instead of re-poking the
@@ -460,7 +461,7 @@ class GoalState:
     def from_json(cls, raw: str) -> GoalState:
         data = json.loads(raw)
         raw_subgoals = data.get("subgoals") or []
-        ints = {k: int(data.get(k) or 0) for k in ("turns_used", "consecutive_parse_failures", "consecutive_transport_failures", "waiting_on_delegations")}
+        ints = {k: int(data.get(k) or 0) for k in ("turns_used", "consecutive_parse_failures", "consecutive_transport_failures", "consecutive_judge_failures", "waiting_on_delegations")}
         floats = {k: float(data.get(k) or 0.0) for k in ("created_at", "last_turn_at", "waiting_until", "waiting_since")}
         return cls(
             goal=data.get("goal", ""),
@@ -801,6 +802,21 @@ def _relayable_reason(reason: Optional[str], *, parse_failed: bool = False, tran
     if not text or text.lower().startswith(_UNRELAYABLE_REASON_PREFIXES):
         return ""
     return text[:_RELAYED_JUDGE_FEEDBACK_CHARS]
+
+
+def _goal_judge_error_config() -> tuple[str, int]:
+    """Resolve ``goals.judge.on_error`` and ``goals.judge.max_errors``; garbage falls back to defaults."""
+    try:
+        from hermes_cli.config import load_config
+
+        judge = (load_config().get("goals") or {}).get("judge") or {}
+        on_error = str(judge.get("on_error", "continue")).strip().lower()
+        max_errors = int(judge.get("max_errors", 3))
+        if on_error not in ("continue", "pause") or max_errors <= 0:
+            return "continue", 3
+        return on_error, max_errors
+    except Exception:
+        return "continue", 3
 
 
 def _goal_judge_max_tokens() -> int:
@@ -1572,6 +1588,7 @@ class GoalManager:
         # separately because persistent API errors (401, DNS) mean a broken config.
         state.consecutive_parse_failures = state.consecutive_parse_failures + 1 if parse_failed else 0
         state.consecutive_transport_failures = state.consecutive_transport_failures + 1 if transport_failed else 0
+        state.consecutive_judge_failures = state.consecutive_judge_failures + 1 if (parse_failed or transport_failed) else 0
 
         if verdict == "wait" and wait_directive:
             parked = self._apply_wait_directive(wait_directive, reason, active_delegations=active_delegations)
@@ -1596,6 +1613,14 @@ class GoalManager:
         # Persistent judge failures (API unreachable / unparseable output) auto-pause and point at the
         # goal_judge config so a broken judge can't burn the whole turn budget.
         n_tx, n_parse = state.consecutive_transport_failures, state.consecutive_parse_failures
+        on_error, max_errors = _goal_judge_error_config()
+        n_judge = state.consecutive_judge_failures
+        if on_error == "pause" and n_judge >= max_errors:
+            return self._pause_decision(
+                f"judge failed {n_judge} turns in a row: {reason}", "continue", reason,
+                f"⏸ Goal paused — the judge failed {n_judge} turns in a row (goals.judge.on_error=pause). "
+                "Check auxiliary.goal_judge in config.yaml, then /goal resume.",
+            )
         if n_tx >= DEFAULT_MAX_CONSECUTIVE_TRANSPORT_FAILURES:
             return self._pause_decision(
                 f"judge API unreachable {n_tx} turns in a row (check auxiliary.goal_judge provider/key in config.yaml)",
