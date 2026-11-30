@@ -20,7 +20,8 @@ import pytest
 
 DONE = ("done", "the check passed", False, None, False)
 
-GOAL_TOOL_NAMES = ("goal_set", "goal_status", "goal_progress")
+GOAL_TOOL_NAMES = ("goal_set", "goal_status", "goal_progress", "goal_claim",
+                   "goal_decision", "goal_block")
 
 
 @pytest.fixture

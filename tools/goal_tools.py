@@ -236,6 +236,78 @@ def goal_progress(goal_id: str, step: str, next_step: str, evidence: str = "",
             "until you report the next step. Only a judged claim makes the item done.")
 
 
+GOAL_DECISION_SCHEMA = {
+    "name": "goal_decision",
+    "description": (
+        "Record an owner decision a goal is waiting for, with the options and your recommendation, "
+        "so the loop keeps going with the other goals while this one waits. The goal_id is the item "
+        "that waits for the decision; an owner decision is never judged and is listed as waiting."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "goal_id": {"type": "string", "description": "the item id from goal_set that waits"},
+            "question": {"type": "string", "description": "the decision, in the owner's language"},
+            "options": {"type": "array", "items": {"type": "string"},
+                        "description": "the options the owner can pick from"},
+            "recommendation": {"type": "string",
+                              "description": "your recommendation, with the evidence you found"},
+        },
+        "required": ["goal_id", "question"],
+    },
+}
+
+GOAL_BLOCK_SCHEMA = {
+    "name": "goal_block",
+    "description": (
+        "Mark a goal blocked by an obstacle that stays: the reason and what you tried. Accepted only "
+        "when the same obstacle stays for several rounds; hard work is no blocker. A blocked goal is "
+        "not judged and is listed as waiting, so the loop keeps going with the others."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "goal_id": {"type": "string", "description": "the item id from goal_set"},
+            "reason": {"type": "string",
+                       "description": "the obstacle and what you tried (required)"},
+        },
+        "required": ["goal_id", "reason"],
+    },
+}
+
+
+def goal_decision(goal_id: str, question: str, options: Any = None, recommendation: str = "",
+                  session_id: Optional[str] = None) -> str:
+    mgr, refusal = _manager(session_id)
+    if refusal is not None:
+        return tool_error(refusal)
+    try:
+        item = mgr.set_item_decision(goal_id, question,
+                                     [str(o) for o in (options or []) if isinstance(o, str)],
+                                     recommendation)
+    except (KeyError, ValueError, RuntimeError) as exc:
+        return tool_error(str(exc))
+    opts = ", ".join(item.decision.get("options") or [])
+    return (f"Decision recorded on {item.id}: {item.decision.get('question', '')}"
+            + (f" (options: {opts})" if opts else "")
+            + (f", recommendation: {item.decision.get('recommendation', '')}"
+               if item.decision.get("recommendation") else "")
+            + ". It is shown in goal_status as an open decision and the loop keeps going with the "
+            "other goals.")
+
+
+def goal_block(goal_id: str, reason: str, session_id: Optional[str] = None) -> str:
+    mgr, refusal = _manager(session_id)
+    if refusal is not None:
+        return tool_error(refusal)
+    try:
+        item = mgr.set_item_blocked(goal_id, reason)
+    except (KeyError, ValueError, RuntimeError) as exc:
+        return tool_error(str(exc))
+    return (f"Goal {item.id} marked blocked: {reason}. It is listed as waiting and the loop keeps "
+            "going with the other goals.")
+
+
 def goal_claim(goal_id: str, claim: Any, session_id: Optional[str] = None,
                parent_agent: Any = None) -> str:
     """Validate the claim, then judge the item against its own check with the claim as evidence."""
@@ -291,3 +363,20 @@ registry.register(
         str(args.get("goal_id") or ""), args.get("claim"),
         session_id=kw.get("session_id"), parent_agent=kw.get("parent_agent")),
     emoji="✅")
+
+registry.register(
+    name="goal_decision", toolset="goals", schema=GOAL_DECISION_SCHEMA,
+    check_fn=check_goal_tools_enabled,
+    handler=lambda args, **kw: goal_decision(
+        str(args.get("goal_id") or ""), str(args.get("question") or ""),
+        options=args.get("options"), recommendation=str(args.get("recommendation") or ""),
+        session_id=kw.get("session_id")),
+    emoji="🤔")
+
+registry.register(
+    name="goal_block", toolset="goals", schema=GOAL_BLOCK_SCHEMA,
+    check_fn=check_goal_tools_enabled,
+    handler=lambda args, **kw: goal_block(
+        str(args.get("goal_id") or ""), str(args.get("reason") or ""),
+        session_id=kw.get("session_id")),
+    emoji="🚧")

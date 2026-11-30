@@ -463,6 +463,9 @@ class GoalItem:
     # goals.agent_tools: the worker's own last step/evidence/next report (goal_progress). Not a
     # verdict — only the judge sets ``done``. Empty by default so old state_meta rows load.
     last_progress: dict[str, str] = field(default_factory=dict)
+    # goals.agent_tools: a decision the owner must make (goal_decision), stored on the item so
+    # goal_status shows it as an open decision while the loop keeps going with the other items.
+    decision: dict[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -477,6 +480,7 @@ class GoalItem:
             return None
         status = str(data.get("status") or "open").strip().lower()
         raw_progress = data.get("last_progress")
+        raw_decision = data.get("decision")
         return cls(
             id=item_id,
             text=text,
@@ -487,6 +491,7 @@ class GoalItem:
             done_at=float(data.get("done_at") or 0.0),
             last_progress=({str(k): str(v) for k, v in raw_progress.items()}
                            if isinstance(raw_progress, dict) else {}),
+            decision=(raw_decision if isinstance(raw_decision, dict) else {}),
         )
 
     def is_open(self) -> bool:
@@ -495,7 +500,15 @@ class GoalItem:
     def render_line(self) -> str:
         check = f" — check: {self.check}" if self.check else ""
         reason = f" ({self.last_reason})" if self.last_reason and self.status != "done" else ""
-        return f"- [{self.status}] {self.id}: {self.text}{check}{reason}"
+        decision = ""
+        if self.decision and self.status == "owner":
+            opts = ", ".join(self.decision.get("options") or [])
+            decision = (f" [decision: {self.decision.get('question', '')}"
+                        + (f" (options: {opts})" if opts else "")
+                        + (f" recommendation: {self.decision.get('recommendation', '')}"
+                           if self.decision.get("recommendation") else "")
+                        + "]")
+        return f"- [{self.status}] {self.id}: {self.text}{check}{reason}{decision}"
 
 
 @dataclass
@@ -1846,6 +1859,41 @@ class GoalManager:
             stop_when=base.stop_when,
         )
 
+    def set_item_decision(self, item_id: str, question: str, options: list[str] = None,
+                          recommendation: str = "") -> GoalItem:
+        """Mark an item as waiting on an owner decision, storing the decision on it (goals.agent_tools)."""
+        self._require_goal()
+        item = self.item(item_id)
+        if item is None:
+            raise KeyError(f"no goal item {str(item_id).strip()}")
+        if item.status == "done":
+            raise ValueError(f"goal item {item.id} is already done (judge-confirmed)")
+        item.status = "owner"
+        item.last_reason = (question or "").strip()
+        item.decision = {
+            "question": (question or "").strip(),
+            "options": [str(o).strip() for o in (options or []) if str(o).strip()],
+            "recommendation": (recommendation or "").strip(),
+        }
+        self._save()
+        return item
+
+    def set_item_blocked(self, item_id: str, reason: str) -> GoalItem:
+        """Mark an item blocked by an obstacle that stays (goals.agent_tools)."""
+        self._require_goal()
+        item = self.item(item_id)
+        if item is None:
+            raise KeyError(f"no goal item {str(item_id).strip()}")
+        if item.status == "done":
+            raise ValueError(f"goal item {item.id} is already done (judge-confirmed)")
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValueError("goal item block reason is empty")
+        item.status = "blocked"
+        item.last_reason = reason
+        self._save()
+        return item
+
     def _evaluate_items(
         self, state: GoalState, last_response: str, *,
         background_processes: Optional[list[dict[str, Any]]] = None,
@@ -1861,6 +1909,11 @@ class GoalManager:
         last_reason = ""
         parse_failed = transport_failed = False
         for item in open_before:
+            # goal_decision / goal_block items are not the agent's to work on: they wait for the owner
+            # or for an external obstacle, so the judge is not asked and they are not named as work in
+            # the continuation prompt. The session pauses only once no item is left open.
+            if item.status != "open":
+                continue
             verdict, reason, item_parse_failed, _wait, item_transport_failed = self._judge_target(
                 f"{item.text}\n\n(Part of the session goal: {state.goal})", last_response,
                 contract=self._item_contract(state, item),
@@ -1886,16 +1939,15 @@ class GoalManager:
         open_items, owner_items = state.open_items(), state.owner_items()
         state.last_reason = last_reason
 
-        if owner_items:
-            ids = ", ".join(i.id for i in owner_items)
-            state.last_verdict = "blocked"
-            return self._pause_decision(
-                f"goal items need the owner: {ids}", "blocked", last_reason,
-                f"🚫 Goal paused — item(s) {ids} need the owner: {last_reason} "
-                "Re-scope with /goal item, or override with /goal resume.",
-            )
-
         if not open_items:
+            if owner_items:
+                ids = ", ".join(i.id for i in owner_items)
+                state.last_verdict = "blocked"
+                return self._pause_decision(
+                    f"goal items need the owner: {ids}", "blocked", last_reason,
+                    f"🚫 Goal paused — item(s) {ids} need the owner: {last_reason} "
+                    "Re-scope with /goal item, or override with /goal resume.",
+                )
             state.last_verdict = "done"
             state.status = "done"
             self._save()
