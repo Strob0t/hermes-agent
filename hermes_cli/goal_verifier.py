@@ -13,6 +13,7 @@ means the caller keeps the existing LLM judge; a verifier failure never yields `
 from __future__ import annotations
 
 import logging
+from contextlib import nullcontext
 from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
@@ -88,11 +89,17 @@ def run_verifier(
     contract_text: str = "",
     timeout: Optional[float] = None,
     service: Any = None,
+    parent_agent: Any = None,
 ) -> Optional[tuple[str, str, bool, Optional[dict[str, Any]], bool]]:
     """Judge the goal with a fresh-context read-only child.
 
     Returns ``judge_goal``'s ``(verdict, reason, parse_failed, wait_directive, transport_failed)``,
     or ``None`` when the verifier produced no usable verdict and the caller should fall back.
+
+    ``parent_agent`` is the agent of the finished turn. Every goal loop judges AFTER the turn, so
+    the contextvar ``bind_subagent_parent`` sets around ``run_conversation`` is already unwound and
+    the bound parent is None there; the caller therefore hands its turn agent in and the child is
+    launched inside a fresh binding of it.
     """
     if not goal.strip() or not last_response.strip():
         return None
@@ -102,19 +109,24 @@ def run_verifier(
     from agent.subagent_lifecycle import (
         SubagentLaunchRequest,
         SubagentLifecycleService,
+        bind_subagent_parent,
         get_active_subagent_parent,
     )
 
-    parent = get_active_subagent_parent()
+    parent = parent_agent if parent_agent is not None else get_active_subagent_parent()
+    # The service resolves the parent through the contextvar, so a handed-in parent only reaches it
+    # inside this binding; with the bound parent (old behavior) the scope is already correct.
+    launch_scope = (bind_subagent_parent(parent_agent) if parent_agent is not None
+                    else nullcontext())
     if service is None:
         if parent is None:
-            logger.debug("goal verifier: no bound parent session — falling back to the llm judge")
+            logger.info("goal verifier: no bound parent session — falling back to the llm judge")
             return None
         service = SubagentLifecycleService(get_active_subagent_parent)
 
     toolsets = _verifier_toolsets(parent)
     if not toolsets:
-        logger.debug("goal verifier: parent grants no read toolsets — falling back to the llm judge")
+        logger.info("goal verifier: parent grants no read toolsets — falling back to the llm judge")
         return None
 
     contract_block = f"\nCOMPLETION CRITERIA:\n{_truncate(contract_text, 2500)}\n" if contract_text.strip() else ""
@@ -137,12 +149,13 @@ def run_verifier(
     )
 
     try:
-        handle = service.launch(request)
-        terminal = service.wait(handle, timeout_seconds=timeout)
-        if not getattr(terminal, "completed", False):
-            logger.info("goal verifier: child did not finish within %ss — falling back", timeout)
-            return None
-        summary = getattr(service.result(handle), "summary", None) or ""
+        with launch_scope:
+            handle = service.launch(request)
+            terminal = service.wait(handle, timeout_seconds=timeout)
+            if not getattr(terminal, "completed", False):
+                logger.info("goal verifier: child did not finish within %ss — falling back", timeout)
+                return None
+            summary = getattr(service.result(handle), "summary", None) or ""
     except Exception as exc:
         logger.info("goal verifier: run failed (%s: %s) — falling back", type(exc).__name__, exc)
         return None

@@ -1542,10 +1542,14 @@ class GoalManager:
         self, last_response: str, *, user_initiated: bool = True,
         background_processes: Optional[list[dict[str, Any]]] = None,
         active_delegations: int = 0,
+        parent_agent: Any = None,
     ) -> dict[str, Any]:
         """Run gates + judge and update state. Return a decision dict (``status``, ``should_continue``,
         ``continuation_prompt``, ``verdict``, ``reason``, ``message``). Both real user prompts and our
-        own continuations increment ``turns_used`` — both consume model budget."""
+        own continuations increment ``turns_used`` — both consume model budget.
+
+        ``parent_agent`` is the agent of the finished turn; only ``goals.judge.mode: verifier`` uses
+        it (to launch the read-only verifier child), so the default judge path is unaffected."""
         state = self._state
         if state is None or state.status != "active":
             return _decision(state.status if state else None, False, None, "inactive", "no active goal", "")
@@ -1574,6 +1578,7 @@ class GoalManager:
             judged = goal_verifier.run_verifier(
                 state.goal, last_response,
                 contract_text=state.contract.render_block() if state.has_contract() else "",
+                parent_agent=parent_agent,
             )
         if judged is None:
             judged = judge_goal(

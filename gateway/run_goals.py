@@ -309,6 +309,20 @@ class GatewayGoalsMixin:
         # The manager loads its state from state.db on construction: off the loop, in this scope.
         return await asyncio.to_thread(factory, sid)
 
+    def _turn_agent_for_source(self, source: Any) -> Any:
+        """The agent of the just-finished turn, for the verifier judge's child launch.
+
+        The post-turn hooks still run inside ``_handle_message_with_agent``, so the turn's slot is
+        not released yet and the registry still holds its agent. None once it is gone (the verifier
+        then falls back to the LLM judge).
+        """
+        try:
+            session_key = self._session_key_for_source(source)
+            return self._snapshot_running_agents().get(session_key) if session_key else None
+        except Exception as exc:
+            logger.debug("goal continuation: turn agent lookup failed: %s", exc)
+            return None
+
     async def _post_turn_goal_continuation(
         self, *, session_entry: Any, source: Any, final_response: str,
         run_generation: int | None = None,
@@ -335,10 +349,11 @@ class GatewayGoalsMixin:
         # judge_goal() is a synchronous aux-LLM HTTP call (10-40 s; would block Discord heartbeats).
         # _run_in_executor_with_context carries the profile secret scope / aux runtime contextvars
         # without which aux credential resolution fails under multiplexing.
+        _turn_agent = self._turn_agent_for_source(source)
         decision = await self._run_in_executor_with_context(
             lambda: mgr.evaluate_after_turn(
                 final_response or "", user_initiated=True, background_processes=_bg_procs,
-                active_delegations=_active_deleg,
+                active_delegations=_active_deleg, parent_agent=_turn_agent,
             ),
         )
         msg = decision.get("message") or ""

@@ -103,7 +103,12 @@ def make_goal_run_agent(adapter: Any) -> Optional[Callable[..., Awaitable[tuple]
             mgr = goals.GoalManager(session_id=session_id)
             if not mgr.is_active():
                 break
-            decision = await _in_executor(lambda: mgr.evaluate_after_turn(final, user_initiated=True))
+            # ``agent_ref[0]`` is the agent the just-finished turn ran on (the streaming door passes
+            # the list so it can interrupt); the verifier judge needs it as the child's parent.
+            _ref = run_kwargs.get("agent_ref")
+            _turn_agent = _ref[0] if isinstance(_ref, list) and _ref else None
+            decision = await _in_executor(lambda: mgr.evaluate_after_turn(
+                final, user_initiated=True, parent_agent=_turn_agent))
             message = decision.get("message") or ""
             if message:
                 notes.append(message)
