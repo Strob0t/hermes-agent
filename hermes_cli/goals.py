@@ -44,6 +44,9 @@ DEFAULT_MAX_CONSECUTIVE_PARSE_FAILURES = 3
 # Consecutive transport failures (401, timeout, DNS) before auto-pause: a broken API key returns
 # 401 every call and must not spend every turn on an unreachable judge.
 DEFAULT_MAX_CONSECUTIVE_TRANSPORT_FAILURES = 5
+# goals.judge.verifier_fallback: none — the verifier could not run and the LLM judge must not stand
+# in for it. Counted like a transport failure, so on_error/max_errors pause the goal.
+VERIFIER_UNAVAILABLE_REASON = "judge did not run: verifier unavailable and no llm fallback"
 
 # Quality gates: deterministic shell commands that must pass before the judge may declare DONE. A
 # failed gate short-circuits the judge — its output IS the continuation prompt, so the agent works
@@ -1715,6 +1718,10 @@ class GoalManager:
         Opt-in (``goals.judge.mode: verifier``): a fresh-context read-only child re-checks the real
         state instead of rating the worker's own claim. No verdict from it means the LLM judge
         decides exactly as before, so the default path is unchanged.
+
+        With ``goals.judge.verifier_fallback: none`` the LLM judge is NOT asked when the verifier
+        cannot run: an unavailable verifier counts as a judge failure and the verdict is
+        ``continue``, never ``done``. The default ``llm`` keeps today's behavior.
         """
         from hermes_cli import goal_verifier
 
@@ -1725,6 +1732,9 @@ class GoalManager:
                 contract_text=contract.render_block() if contract is not None and not contract.is_empty() else "",
                 parent_agent=parent_agent,
             )
+            if judged is None and goal_verifier.verifier_fallback() == "none":
+                logger.info("goal verifier: unavailable, fail-closed (no llm fallback)")
+                return "continue", VERIFIER_UNAVAILABLE_REASON, False, None, True
         if judged is None:
             judged = judge_goal(
                 goal_text, last_response, subgoals=subgoals, background_processes=background_processes,

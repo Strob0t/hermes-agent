@@ -8,6 +8,10 @@ goal's check against the real state.
 ``run_verifier`` returns the same 5-tuple as :func:`hermes_cli.goals.judge_goal`, or ``None`` when
 no verdict could be obtained (no bound parent, launch error, timeout, unparsable answer). ``None``
 means the caller keeps the existing LLM judge; a verifier failure never yields ``done``.
+
+``goals.judge.verifier_fallback: none`` turns that fallback off: the caller then treats ``None`` as
+a judge failure and continues, so an unavailable verifier can never be waved through by a judge
+that only reads the worker's claim.
 """
 
 from __future__ import annotations
@@ -66,6 +70,19 @@ def judge_mode() -> str:
             return "verifier"
     except Exception as exc:
         logger.debug("goal verifier: config read failed (%s) — using the llm judge", exc)
+    return "llm"
+
+
+def verifier_fallback() -> str:
+    """Resolve ``goals.judge.verifier_fallback``; ``none`` fails closed instead of asking the LLM."""
+    try:
+        from hermes_cli.config import load_config
+
+        value = ((load_config().get("goals") or {}).get("judge") or {}).get("verifier_fallback")
+        if isinstance(value, str) and value.strip().lower() == "none":
+            return "none"
+    except Exception as exc:
+        logger.debug("goal verifier: config read failed (%s) — using the llm fallback", exc)
     return "llm"
 
 

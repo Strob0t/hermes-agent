@@ -1393,8 +1393,12 @@ DEFAULT_CONFIG = {
             "response_window": "head",
             # How the after-turn judge decides: "llm" rates the worker's last message;
             # "verifier" launches a fresh-context child with read-only tools that re-runs the
-            # goal's check against the real state, and falls back to "llm" when it cannot run.
+            # goal's check against the real state, and falls back per verifier_fallback below.
             "mode": "llm",
+            # What happens with mode "verifier" when the verifier cannot run. "llm" (default)
+            # asks the llm judge, as before. "none" fails closed: no llm judge, the verdict is
+            # "continue" (never "done") and it counts as a judge failure for on_error/max_errors.
+            "verifier_fallback": "llm",
             # Judge failures (API errors, unparseable replies). "continue" keeps looping; "pause"
             # stops the goal after max_errors failures in a row. A failure never marks the goal done.
             "on_error": "continue",
