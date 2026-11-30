@@ -80,6 +80,20 @@ CONTINUATION_PROMPT_WITH_CONTRACT_TEMPLATE = (
     "user input, say so clearly and stop."
 )
 
+# With goals.multi: the session goal holds several goal items, each with its own check. Only the
+# open ones are the agent's task; the judge already confirmed the rest.
+CONTINUATION_PROMPT_WITH_ITEMS_TEMPLATE = (
+    "[Continuing toward your standing goal — open goal items remain]\n"
+    "Goal: {goal}\n\n"
+    "Open items (every one has its own check, and all of them must pass):\n"
+    "{items_block}\n\n"
+    "Work on the open items above. Take the next concrete step. Run each "
+    "item's own check and show the concrete evidence (command output, file "
+    "contents, test result) before you call that item complete. Items that "
+    "are already done are not your task any more. If you are blocked on an "
+    "item and need input from the user, say so clearly and stop."
+)
+
 # With /subgoal criteria: surfaced verbatim to the agent and to the judge.
 CONTINUATION_PROMPT_WITH_SUBGOALS_TEMPLATE = (
     "[Continuing toward your standing goal]\n"
@@ -416,6 +430,57 @@ def run_gate(gate: GoalGate, *, cwd: Optional[str] = None) -> tuple[bool, int, s
 
 # ── Goal state ────────────────────────────────────────────────────────
 
+ITEM_STATUSES = ("open", "done", "blocked", "owner")
+# Item statuses that stop the session goal from completing but are not the agent's to work on.
+ITEM_OWNER_STATUSES = ("blocked", "owner")
+
+
+@dataclass
+class GoalItem:
+    """One goal item with its own falsifiable check (opt-in ``goals.multi``).
+
+    ``status`` is open | done | blocked | owner. Only the judge sets ``done``; the worker reports
+    progress. A done item is never re-judged and never reopened.
+    """
+    id: str
+    text: str
+    check: str = ""
+    status: str = "open"
+    last_verdict: Optional[str] = None
+    last_reason: str = ""
+    done_at: float = 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: Optional[dict[str, Any]]) -> Optional[GoalItem]:
+        if not isinstance(data, dict):
+            return None
+        item_id = str(data.get("id") or "").strip()
+        text = str(data.get("text") or "").strip()
+        if not item_id or not text:
+            return None
+        status = str(data.get("status") or "open").strip().lower()
+        return cls(
+            id=item_id,
+            text=text,
+            check=str(data.get("check") or "").strip(),
+            status=status if status in ITEM_STATUSES else "open",
+            last_verdict=data.get("last_verdict"),
+            last_reason=str(data.get("last_reason") or ""),
+            done_at=float(data.get("done_at") or 0.0),
+        )
+
+    def is_open(self) -> bool:
+        return self.status == "open"
+
+    def render_line(self) -> str:
+        check = f" — check: {self.check}" if self.check else ""
+        reason = f" ({self.last_reason})" if self.last_reason and self.status != "done" else ""
+        return f"- [{self.status}] {self.id}: {self.text}{check}{reason}"
+
+
 @dataclass
 class GoalState:
     """Serializable goal state stored per session."""
@@ -453,6 +518,9 @@ class GoalState:
     contract: GoalContract = field(default_factory=GoalContract)
     # /goal gate add <cmd>: ALL must pass before the judge may declare done.
     gates: list[GoalGate] = field(default_factory=list)
+    # goals.multi: several goal items under one session goal, each judged against its own check.
+    # Defaults empty so old state_meta rows load unchanged and the single-goal path is untouched.
+    items: list[GoalItem] = field(default_factory=list)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)
@@ -480,6 +548,10 @@ class GoalState:
                 GoalGate.from_dict(g) for g in (data.get("gates") or [])
                 if isinstance(g, dict) and str(g.get("command") or "").strip()
             ],
+            items=[
+                item for item in (GoalItem.from_dict(i) for i in (data.get("items") or []))
+                if item is not None
+            ],
             **ints, **floats,
         )
 
@@ -489,6 +561,16 @@ class GoalState:
     def render_subgoals_block(self) -> str:
         """Numbered ``- N. text`` block; empty when there are no subgoals."""
         return "\n".join(f"- {i}. {text}" for i, text in enumerate(self.subgoals, start=1))
+
+    def open_items(self) -> list[GoalItem]:
+        return [i for i in self.items if i.is_open()]
+
+    def owner_items(self) -> list[GoalItem]:
+        return [i for i in self.items if i.status in ITEM_OWNER_STATUSES]
+
+    def render_items_block(self) -> str:
+        """One line per item; empty string when there are no items."""
+        return "\n".join(i.render_line() for i in self.items)
 
     def clear_wait(self) -> None:
         self.waiting_on_pid = None
@@ -779,6 +861,11 @@ def _goals_option(key: str, default, cast):
         return cast((load_config().get("goals") or {}).get(key, default))
     except Exception:
         return default
+
+
+def multi_enabled() -> bool:
+    """``goals.multi``: several goal items under one session goal, each with its own check."""
+    return _goals_option("multi", False, _as_bool)
 
 
 def _judge_response_window(text: str) -> str:
@@ -1183,7 +1270,8 @@ class GoalManager:
         sub = f", {len(s.subgoals)} subgoal{'s' if len(s.subgoals) != 1 else ''}" if s.subgoals else ""
         con = ", contract" if self.has_contract() else ""
         gat = f", {len(s.gates)} gate{'s' if len(s.gates) != 1 else ''}" if s.gates else ""
-        meta = f"{turns}{sub}{con}{gat}"
+        itm = f", {len(s.open_items())}/{len(s.items)} items open" if s.items else ""
+        meta = f"{turns}{sub}{con}{gat}{itm}"
         if s.status == "active":
             if s.waiting_on_session and _session_waiting(s.waiting_on_session):
                 return f"⏳ Goal (parked on {s.waiting_reason or f'session {s.waiting_on_session}'}, {meta}): {s.goal}"
@@ -1318,6 +1406,68 @@ class GoalManager:
         if self._state is None:
             return "(no active goal)"
         return self._state.render_subgoals_block() or "(no subgoals — use /subgoal <text> to add criteria)"
+
+    # --- goals.multi goal items ---------------------------------------
+    # Small, stable surface: the model-facing tools call exactly these.
+
+    def add_item(self, item_id: str, text: str, check: str = "") -> GoalItem:
+        """Append a goal item; raises ``ValueError`` on a duplicate id or empty id/text."""
+        state = self._require_goal()
+        item_id = (item_id or "").strip()
+        text = (text or "").strip()
+        if not item_id:
+            raise ValueError("goal item id is empty")
+        if not text:
+            raise ValueError("goal item text is empty")
+        if self.item(item_id) is not None:
+            raise ValueError(f"goal item {item_id} already exists")
+        item = GoalItem(id=item_id, text=text, check=(check or "").strip())
+        state.items.append(item)
+        self._save()
+        return item
+
+    def remove_item(self, item_id: str) -> GoalItem:
+        """Remove a goal item by id. Returns it; raises ``KeyError`` when it is unknown."""
+        state = self._require_goal()
+        item = self.item(item_id)
+        if item is None:
+            raise KeyError(f"no goal item {str(item_id).strip()}")
+        state.items.remove(item)
+        self._save()
+        return item
+
+    def item(self, item_id: str) -> Optional[GoalItem]:
+        if self._state is None:
+            return None
+        item_id = str(item_id or "").strip()
+        return next((i for i in self._state.items if i.id == item_id), None)
+
+    def open_items(self) -> list[GoalItem]:
+        return self._state.open_items() if self._state is not None else []
+
+    def set_item_status(self, item_id: str, status: str, reason: str = "") -> GoalItem:
+        """Set an item's status; raises ``KeyError``/``ValueError`` on an unknown id or status."""
+        self._require_goal()
+        item = self.item(item_id)
+        if item is None:
+            raise KeyError(f"no goal item {str(item_id).strip()}")
+        status = str(status or "").strip().lower()
+        if status not in ITEM_STATUSES:
+            raise ValueError(f"unknown goal item status {status!r} (use {'|'.join(ITEM_STATUSES)})")
+        item.status = status
+        item.last_reason = (reason or "").strip()
+        if status == "done":
+            item.last_verdict = "done"
+            item.done_at = item.done_at or time.time()
+        self._save()
+        return item
+
+    def render_items(self) -> str:
+        """Public helper for the /goal item slash command."""
+        if self._state is None:
+            return "(no active goal)"
+        return self._state.render_items_block() or (
+            "(no goal items — use /goal item add <id> <text> -- check: <check> to add one)")
 
     # --- /goal gate quality gates ---------------------------------------
 
@@ -1538,6 +1688,156 @@ class GoalManager:
             "Use /goal resume to keep going, or /goal clear to stop.",
         )
 
+    def _judge_target(
+        self, goal_text: str, last_response: str, *,
+        contract: Optional[GoalContract] = None, subgoals: Optional[list[str]] = None,
+        background_processes: Optional[list[dict[str, Any]]] = None,
+        active_delegations: int = 0, parent_agent: Any = None,
+    ) -> tuple[str, str, bool, Optional[dict[str, Any]], bool]:
+        """One verdict for one judged target (the session goal, or one goal item).
+
+        Opt-in (``goals.judge.mode: verifier``): a fresh-context read-only child re-checks the real
+        state instead of rating the worker's own claim. No verdict from it means the LLM judge
+        decides exactly as before, so the default path is unchanged.
+        """
+        from hermes_cli import goal_verifier
+
+        judged = None
+        if goal_verifier.judge_mode() == "verifier":
+            judged = goal_verifier.run_verifier(
+                goal_text, last_response,
+                contract_text=contract.render_block() if contract is not None and not contract.is_empty() else "",
+                parent_agent=parent_agent,
+            )
+        if judged is None:
+            judged = judge_goal(
+                goal_text, last_response, subgoals=subgoals, background_processes=background_processes,
+                contract=contract, active_delegations=active_delegations,
+            )
+        return judged
+
+    @staticmethod
+    def _record_judge_failures(state: GoalState, parse_failed: bool, transport_failed: bool) -> None:
+        """Parse failures reset on any usable reply INCLUDING transport errors, so a flaky network
+        doesn't trip the auto-pause meant for bad judge models; transport failures are counted
+        separately because persistent API errors (401, DNS) mean a broken config."""
+        state.consecutive_parse_failures = state.consecutive_parse_failures + 1 if parse_failed else 0
+        state.consecutive_transport_failures = state.consecutive_transport_failures + 1 if transport_failed else 0
+        state.consecutive_judge_failures = state.consecutive_judge_failures + 1 if (parse_failed or transport_failed) else 0
+
+    def _judge_failure_pause(self, state: GoalState, reason: str) -> Optional[dict[str, Any]]:
+        """Persistent judge failures (API unreachable / unparseable output) auto-pause and point at
+        the goal_judge config so a broken judge can't burn the whole turn budget."""
+        n_tx, n_parse = state.consecutive_transport_failures, state.consecutive_parse_failures
+        on_error, max_errors = _goal_judge_error_config()
+        n_judge = state.consecutive_judge_failures
+        if on_error == "pause" and n_judge >= max_errors:
+            return self._pause_decision(
+                f"judge failed {n_judge} turns in a row: {reason}", "continue", reason,
+                f"⏸ Goal paused — the judge failed {n_judge} turns in a row (goals.judge.on_error=pause). "
+                "Check auxiliary.goal_judge in config.yaml, then /goal resume.",
+            )
+        if n_tx >= DEFAULT_MAX_CONSECUTIVE_TRANSPORT_FAILURES:
+            return self._pause_decision(
+                f"judge API unreachable {n_tx} turns in a row (check auxiliary.goal_judge provider/key in config.yaml)",
+                "continue", reason,
+                f"⏸ Goal paused — judge API returned errors ({n_tx} turns). Check the goal_judge provider/key in "
+                + _JUDGE_CONFIG_HINT.format(provider="deepseek", model="deepseek-flash"),
+            )
+        if n_parse >= DEFAULT_MAX_CONSECUTIVE_PARSE_FAILURES:
+            return self._pause_decision(
+                f"judge model returned unparseable output {n_parse} turns in a row", "continue", reason,
+                f"⏸ Goal paused — the judge model ({n_parse} turns) isn't returning the required JSON verdict. "
+                "Route the judge to a stricter model in "
+                + _JUDGE_CONFIG_HINT.format(provider="openrouter", model="google/gemini-3-flash-preview"),
+            )
+        return None
+
+    def _item_contract(self, state: GoalState, item: GoalItem) -> GoalContract:
+        """The judged contract for one item: its own check is the verification surface, the session
+        goal is context only, so a done item cannot be carried by the goal's other evidence."""
+        base = state.contract if state.has_contract() else GoalContract()
+        return GoalContract(
+            outcome=item.text,
+            verification=item.check or base.verification,
+            constraints=base.constraints,
+            boundaries=base.boundaries,
+            stop_when=base.stop_when,
+        )
+
+    def _evaluate_items(
+        self, state: GoalState, last_response: str, *,
+        background_processes: Optional[list[dict[str, Any]]] = None,
+        active_delegations: int = 0, parent_agent: Any = None,
+    ) -> dict[str, Any]:
+        """goals.multi: judge every OPEN item against its own check, then decide for the session.
+
+        Done items are skipped — the judge already confirmed them and they are never re-judged.
+        The session goal completes only when no item is open and none needs the owner. The one turn
+        of budget was already counted by the caller; several items do not cost several turns.
+        """
+        open_before = state.open_items()
+        last_reason = ""
+        parse_failed = transport_failed = False
+        for item in open_before:
+            verdict, reason, item_parse_failed, _wait, item_transport_failed = self._judge_target(
+                f"{item.text}\n\n(Part of the session goal: {state.goal})", last_response,
+                contract=self._item_contract(state, item),
+                background_processes=background_processes,
+                active_delegations=active_delegations, parent_agent=parent_agent,
+            )
+            # A read-only item judge owns no session or pid, so a wait verdict cannot park the loop
+            # for it; it is simply "not done yet".
+            if verdict == "wait":
+                verdict = "continue"
+            item.last_verdict = verdict
+            item.last_reason = reason
+            if verdict == "done":
+                item.status = "done"
+                item.done_at = time.time()
+            elif verdict == "blocked":
+                item.status = "blocked"
+            last_reason = reason or last_reason
+            parse_failed = parse_failed or item_parse_failed
+            transport_failed = transport_failed or item_transport_failed
+
+        self._record_judge_failures(state, parse_failed, transport_failed)
+        open_items, owner_items = state.open_items(), state.owner_items()
+        state.last_reason = last_reason
+
+        if owner_items:
+            ids = ", ".join(i.id for i in owner_items)
+            state.last_verdict = "blocked"
+            return self._pause_decision(
+                f"goal items need the owner: {ids}", "blocked", last_reason,
+                f"🚫 Goal paused — item(s) {ids} need the owner: {last_reason} "
+                "Re-scope with /goal item, or override with /goal resume.",
+            )
+
+        if not open_items:
+            state.last_verdict = "done"
+            state.status = "done"
+            self._save()
+            done_ids = ", ".join(i.id for i in state.items)
+            return _decision("done", False, None, "done", last_reason,
+                             f"✓ Goal achieved — every item done ({done_ids}): {last_reason}")
+
+        state.last_verdict = "continue"
+        if (failure_pause := self._judge_failure_pause(state, last_reason)) is not None:
+            return failure_pause
+        if state.turns_used >= state.max_turns:
+            return self._budget_pause(state, "continue", last_reason)
+
+        state.last_judge_reason = _relayable_reason(
+            last_reason, parse_failed=parse_failed, transport_failed=transport_failed)
+        self._save()
+        open_ids = ", ".join(i.id for i in open_items)
+        return _decision(
+            "active", True, self.next_continuation_prompt(), "continue", last_reason,
+            f"↻ Continuing toward goal ({state.turns_used}/{state.max_turns}) — "
+            f"{len(open_items)} item(s) open ({open_ids}): {last_reason}",
+        )
+
     def evaluate_after_turn(
         self, last_response: str, *, user_initiated: bool = True,
         background_processes: Optional[list[dict[str, Any]]] = None,
@@ -1569,31 +1869,23 @@ class GoalManager:
                 return self._budget_pause(state, "gate_failed", gate_decision.get("reason", ""), note=" (a quality gate is still failing)")
             return gate_decision
 
-        judged = None
-        # Opt-in (goals.judge.mode: verifier): a fresh-context read-only child re-checks the real
-        # state instead of rating the worker's own claim. No verdict from it means the LLM judge
-        # below decides exactly as before, so the default path is unchanged.
-        from hermes_cli import goal_verifier
-        if goal_verifier.judge_mode() == "verifier":
-            judged = goal_verifier.run_verifier(
-                state.goal, last_response,
-                contract_text=state.contract.render_block() if state.has_contract() else "",
-                parent_agent=parent_agent,
+        # goals.multi: every open item is judged against its own check, within this one turn of
+        # budget. Without the key, or without items, the single-goal path below runs unchanged.
+        if multi_enabled() and state.items:
+            return self._evaluate_items(
+                state, last_response, background_processes=background_processes,
+                active_delegations=active_delegations, parent_agent=parent_agent,
             )
-        if judged is None:
-            judged = judge_goal(
-                state.goal, last_response, subgoals=state.subgoals or None, background_processes=background_processes,
-                contract=state.contract if state.has_contract() else None, active_delegations=active_delegations,
-            )
-        verdict, reason, parse_failed, wait_directive, transport_failed = judged
+
+        verdict, reason, parse_failed, wait_directive, transport_failed = self._judge_target(
+            state.goal, last_response,
+            contract=state.contract if state.has_contract() else None,
+            subgoals=state.subgoals or None, background_processes=background_processes,
+            active_delegations=active_delegations, parent_agent=parent_agent,
+        )
         state.last_verdict = verdict
         state.last_reason = reason
-        # Parse failures reset on any usable reply INCLUDING transport errors, so a flaky network
-        # doesn't trip the auto-pause meant for bad judge models; transport failures are counted
-        # separately because persistent API errors (401, DNS) mean a broken config.
-        state.consecutive_parse_failures = state.consecutive_parse_failures + 1 if parse_failed else 0
-        state.consecutive_transport_failures = state.consecutive_transport_failures + 1 if transport_failed else 0
-        state.consecutive_judge_failures = state.consecutive_judge_failures + 1 if (parse_failed or transport_failed) else 0
+        self._record_judge_failures(state, parse_failed, transport_failed)
 
         if verdict == "wait" and wait_directive:
             parked = self._apply_wait_directive(wait_directive, reason, active_delegations=active_delegations)
@@ -1615,31 +1907,8 @@ class GoalManager:
             self._save()
             return _decision("done", False, None, "done", reason, f"✓ Goal achieved: {reason}")
 
-        # Persistent judge failures (API unreachable / unparseable output) auto-pause and point at the
-        # goal_judge config so a broken judge can't burn the whole turn budget.
-        n_tx, n_parse = state.consecutive_transport_failures, state.consecutive_parse_failures
-        on_error, max_errors = _goal_judge_error_config()
-        n_judge = state.consecutive_judge_failures
-        if on_error == "pause" and n_judge >= max_errors:
-            return self._pause_decision(
-                f"judge failed {n_judge} turns in a row: {reason}", "continue", reason,
-                f"⏸ Goal paused — the judge failed {n_judge} turns in a row (goals.judge.on_error=pause). "
-                "Check auxiliary.goal_judge in config.yaml, then /goal resume.",
-            )
-        if n_tx >= DEFAULT_MAX_CONSECUTIVE_TRANSPORT_FAILURES:
-            return self._pause_decision(
-                f"judge API unreachable {n_tx} turns in a row (check auxiliary.goal_judge provider/key in config.yaml)",
-                "continue", reason,
-                f"⏸ Goal paused — judge API returned errors ({n_tx} turns). Check the goal_judge provider/key in "
-                + _JUDGE_CONFIG_HINT.format(provider="deepseek", model="deepseek-flash"),
-            )
-        if n_parse >= DEFAULT_MAX_CONSECUTIVE_PARSE_FAILURES:
-            return self._pause_decision(
-                f"judge model returned unparseable output {n_parse} turns in a row", "continue", reason,
-                f"⏸ Goal paused — the judge model ({n_parse} turns) isn't returning the required JSON verdict. "
-                "Route the judge to a stricter model in "
-                + _JUDGE_CONFIG_HINT.format(provider="openrouter", model="google/gemini-3-flash-preview"),
-            )
+        if (failure_pause := self._judge_failure_pause(state, reason)) is not None:
+            return failure_pause
 
         if state.turns_used >= state.max_turns:
             return self._budget_pause(state, "continue", reason)
@@ -1655,6 +1924,13 @@ class GoalManager:
         s = self._state
         if not s or s.status != "active":
             return None
+        # goals.multi: the open items with their own checks and last reasons ARE the next task.
+        if (open_items := s.open_items()) and multi_enabled():
+            prompt = CONTINUATION_PROMPT_WITH_ITEMS_TEMPLATE.format(
+                goal=s.goal, items_block="\n".join(i.render_line() for i in open_items))
+            if _goals_option("relay_judge_feedback", False, _as_bool) and s.last_judge_reason:
+                prompt += f"\n\nJudge feedback on your last turn (address it with evidence):\n{s.last_judge_reason}"
+            return prompt
         # Contract first (it carries the verification surface); subgoals fold in as extra criteria.
         if s.has_contract():
             contract_block = s.contract.render_block()
@@ -1844,6 +2120,7 @@ def run_kanban_goal_loop(
 __all__ = [
     "CONTINUATION_PROMPT_TEMPLATE",
     "CONTINUATION_PROMPT_WITH_CONTRACT_TEMPLATE",
+    "CONTINUATION_PROMPT_WITH_ITEMS_TEMPLATE",
     "CONTINUATION_PROMPT_WITH_SUBGOALS_TEMPLATE",
     "DEFAULT_MAX_TURNS",
     "DRAFT_CONTRACT_SYSTEM_PROMPT",
@@ -1854,13 +2131,16 @@ __all__ = [
     "KANBAN_GOAL_FINALIZE_TEMPLATE",
     "GoalContract",
     "GoalGate",
+    "GoalItem",
     "GoalManager",
     "GoalState",
+    "ITEM_STATUSES",
     "clear_goal",
     "draft_contract",
     "judge_goal",
     "load_goal",
     "migrate_goal_to_session",
+    "multi_enabled",
     "parse_contract",
     "run_gate",
     "run_kanban_goal_loop",

@@ -95,6 +95,59 @@ def _gate_clear(mgr, arg):
 
 
 _GATE_HANDLERS = {"add": _gate_add, "remove": _gate_remove, "rm": _gate_remove, "clear": _gate_clear}
+
+# `/goal item add <id> <text> -- check: <check>`: the separator keeps a check that itself contains
+# a colon intact, and the colon-prefixed form matches the inline contract syntax of /goal.
+_ITEM_CHECK_SEPARATOR = "--"
+_ITEM_CHECK_PREFIX = "check:"
+
+
+def _parse_item_add(rest: str) -> tuple[str, str, str]:
+    body, sep, tail = rest.partition(f" {_ITEM_CHECK_SEPARATOR} ")
+    check = ""
+    if sep:
+        tail = tail.strip()
+        if not tail.lower().startswith(_ITEM_CHECK_PREFIX):
+            raise ValueError("the part after -- must start with 'check:'")
+        check = tail[len(_ITEM_CHECK_PREFIX):].strip()
+        if not check:
+            raise ValueError("check is empty")
+    tokens = body.strip().split(None, 1)
+    if len(tokens) < 2:
+        raise ValueError("need an id and the item text")
+    return tokens[0], tokens[1].strip(), check
+
+
+def _item_add(mgr, arg):
+    item_id, text, check = _parse_item_add(arg)
+    item = mgr.add_item(item_id, text, check)
+    suffix = f" — check: {item.check}" if item.check else " (no own check — the goal's contract applies)"
+    return GoalCommandResult(f"⊙ Goal item added: {item.id}: {item.text}{suffix}\n{mgr.render_items()}")
+
+
+def _item_remove(mgr, arg):
+    item = mgr.remove_item(arg.strip())
+    return GoalCommandResult(f"✓ Goal item removed: {item.id}: {item.text}")
+
+
+_ITEM_HANDLERS = {"add": _item_add, "remove": _item_remove, "rm": _item_remove}
+
+
+def _item(mgr, arg):
+    if not arg or arg.lower() == "list":
+        return GoalCommandResult(mgr.render_items())
+    tokens = arg.split(None, 1)
+    verb, rest = tokens[0].lower(), tokens[1].strip() if len(tokens) > 1 else ""
+    handler = _ITEM_HANDLERS.get(verb)
+    if handler is None or not rest:
+        return GoalCommandResult(
+            "Usage: /goal item [list | add <id> <text> -- check: <check> | rm <id>]", error=True)
+    try:
+        return handler(mgr, rest)
+    except KeyError as exc:
+        return GoalCommandResult(f"/goal item {verb}: {exc.args[0] if exc.args else exc}", error=True)
+
+
 _EXACT_HANDLERS = {
     "": _status, "status": _status, "show": _show, "pause": _pause,
     "resume": _resume, "continue": _resume, "unpause": _resume,
@@ -106,6 +159,8 @@ _EXACT_HANDLERS = {
 _BARE_CONTROL_VERBS = frozenset({"resume", "continue", "unpause", "pause", "status", "show", "unwait"})
 # First words that make a command goal control (the gateway busy path dispatches these).
 _CONTROL_FIRST_WORDS = _BARE_CONTROL_VERBS | {"wait", "gate"}
+# Only live while goals.multi is on; without the key they stay plain goal text, as before.
+_MULTI_FIRST_WORDS = frozenset({"item", "items"})
 
 
 def _bare_control(mgr, verb, rest, render):
@@ -176,7 +231,9 @@ def is_goal_control(arg: str) -> bool:
     """Whether this command controls an existing goal rather than replacing it."""
     normalized = arg.strip().lower()
     first = normalized.split(None, 1)[0] if normalized else ""
-    return normalized in _EXACT_HANDLERS or first in _CONTROL_FIRST_WORDS
+    if normalized in _EXACT_HANDLERS or first in _CONTROL_FIRST_WORDS:
+        return True
+    return first in _MULTI_FIRST_WORDS and goals.multi_enabled()
 
 
 def dispatch_goal_command(
@@ -209,6 +266,11 @@ def dispatch_goal_command(
         if verb == "gate":
             prefix = "/goal gate"
             return _gate(mgr, rest, authorize_gate)
+        # Without goals.multi the item verbs are not verbs at all: they fall through to _set and
+        # behave exactly as before the key existed.
+        if verb in _MULTI_FIRST_WORDS and goals.multi_enabled():
+            prefix = "/goal item"
+            return _item(mgr, "list" if verb == "items" else rest)
         return _set(mgr, rest if verb == "draft" else arg,
                     drafting=verb == "draft", last_user_message=last_user_message,
                     render=render, progress=progress)
