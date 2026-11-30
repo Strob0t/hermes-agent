@@ -478,7 +478,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 
 ## Goal loop on the API server
 - purpose: Opt-in inline run of /goal and its continuations inside a chat-completions request of the api_server and the webapp, bounded by the turn budget.
-- commits: 07d2d630ca 0806de91ec f3e5a0a317
+- commits: 07d2d630ca 0806de91ec f3e5a0a317 4d0a03712e bfa9e8d510
 - files: A gateway/platforms/api_server_goals.py; A local-tests/test_goal_api_server.py; A local-tests/test_goal_api_server_single_loop.py; M gateway/platforms/api_server_openai_routes.py; M gateway/run_goals.py; M hermes_cli/config_defaults.py
 - tests: local-tests/test_goal_api_server.py local-tests/test_goal_api_server_single_loop.py
 - config: goals.api_server
