@@ -163,7 +163,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_api_sse_disconnect.py
 - config: none
 - keywords: sse, disconnect, client, cancel, streaming
-- decision: fork (no upstream equivalent known)
+- decision: fork (v0.23.5: keyword overlap `client`, `streaming` only; upstream has no SSE-disconnect stop for the authority turn; fork kept, no conflict)
 
 ## Config write lock
 - purpose: Cross-process lock for config YAML read-modify-write.
@@ -172,7 +172,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_config_write_lock.py
 - config: none
 - keywords: config, lock, concurrent write, yaml, race
-- decision: fork (no upstream equivalent known)
+- decision: fork (v0.23.5: keyword overlap `config` only; upstream has no cross-process config YAML write lock; fork kept, no conflict)
 
 ## Client-side RPM/TPM throttle
 - purpose: Opt-in client-side throttle by requests and input tokens per minute.
@@ -190,7 +190,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_retry_backoff_config.py
 - config: agent.retry_base_delay, agent.retry_max_delay, agent.rate_limit_retry_base_delay, agent.rate_limit_retry_max_delay
 - keywords: retry, backoff, delay, rate limit, configurable
-- decision: fork (no upstream equivalent known)
+- decision: fork (v0.23.5: keyword overlap `configurable` only; upstream backoff delays stay hard-coded; fork kept, no conflict)
 
 ## Rate-limit tail wait
 - purpose: Opt-in single wait for a short rate-limit cooldown instead of a failure.
@@ -217,7 +217,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_cron_delivery_error.py
 - config: none
 - keywords: cron, delivery, failure reason, execution, error
-- decision: fork (no upstream equivalent known)
+- decision: fork plus upstream (v0.23.5 adds job-level `last_delivery_error` in cron/delivery_outcome.py; kept upstream for the job record and kept the fork per-execution `delivery_error` column, which upstream does not have)
 
 ## Cron bound skill index
 - purpose: Scope the skill index of a cron job to the skills the job loads.
@@ -226,7 +226,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_cron_bound_skill_index.py
 - config: none
 - keywords: cron, skill index, skills, system prompt, scope
-- decision: fork (no upstream equivalent known)
+- decision: fork plus upstream (v0.23.5 moved the _prepare_job_prompt call into the run_job try block and added skills.index_desc_limit; kept the upstream placement and cache-key member and kept the fork bound_skills_out scoping as the small addition)
 
 ## Cron dispatch claim release
 - purpose: Release the cron fire claim when claim_dispatch rejects.
@@ -235,7 +235,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_cron_dispatch_claim_release.py
 - config: none
 - keywords: cron, claim, dispatch, release, stuck job
-- decision: fork (no upstream equivalent known)
+- decision: fork (v0.23.5: keyword overlap `cron`, `release` only; upstream has no release_fire_claim on a rejected claim_dispatch; fork kept, no conflict)
 
 ## Cron edit keeps origin delivery
 - purpose: A cron edit keeps the job's own origin delivery target.
@@ -244,7 +244,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_cron_edit_keeps_origin.py
 - config: none
 - keywords: cron, edit, origin, delivery, target
-- decision: fork (no upstream equivalent known)
+- decision: fork (v0.23.5: keyword overlap `cron`, `edit`, `origin` only; upstream resolves `origin` on edit as on create; fork kept, no conflict)
 
 ## Tool SystemExit containment
 - purpose: A SystemExit raised in a tool becomes a tool error, not a Hermes exit.
@@ -280,7 +280,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_rejected_tool_calls.py; tests/agent/test_deferred_tool_bare_name.py
 - config: none
 - keywords: rejected tool call, not run, approval, denied, unroutable
-- decision: fork (no upstream equivalent known)
+- decision: fork (v0.23.5: keyword overlap `approval` only; upstream has no agent/tool_rejection.py equivalent; fork kept, no conflict)
 
 ## Truncated reasoning not promoted
 - purpose: Truncated reasoning is not promoted to or delivered as the final answer.
@@ -334,7 +334,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_hygiene_noop_cooldown.py
 - config: none
 - keywords: gateway, hygiene, compression, cooldown, no-op
-- decision: fork (no upstream equivalent known)
+- decision: fork (v0.23.5: keyword overlap `gateway` only; background compaction is not a no-op cooldown and upstream has no hygiene_noop_should_cool; fork kept, no conflict)
 
 ## Gateway busy queue user priority
 - purpose: Queue user input ahead of internal events in the gateway.
@@ -343,7 +343,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_busy_queue_user_priority.py
 - config: none
 - keywords: gateway, queue, busy, user input, priority
-- decision: fork (no upstream equivalent known)
+- decision: fork (v0.23.5: keyword overlap `gateway` only; upstream has no user-input priority in the busy queue; fork kept, no conflict)
 
 ## Gateway event-loop health metrics
 - purpose: Export event-loop probe health metrics from the gateway.
@@ -352,7 +352,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_gateway_loop_health.py
 - config: none
 - keywords: gateway, event loop, health, metrics, probe
-- decision: fork (no upstream equivalent known)
+- decision: fork plus upstream (v0.23.5 added memory-health gauges and the lifecycle_ledger imports in the same hunks; kept both upstream blocks and kept the fork loop-health gauges as the small addition)
 
 ## Redact linear-time credential passes
 - purpose: Possessive gutter and indent runs keep the credential-store redaction passes linear.
@@ -361,7 +361,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: tests/agent/test_redact_linear_lines.py
 - config: none
 - keywords: redact, regex, backtracking, performance, credentials
-- decision: fork (no upstream equivalent known)
+- decision: fork (v0.23.5: keyword overlap `performance` only; upstream regexes are still backtracking; fork possessive-quantifier passes kept, no conflict)
 
 ## Max-iterations summary through middleware
 - purpose: Run the max-iterations summary request through the llm_request middleware.
