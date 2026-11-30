@@ -457,3 +457,48 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - cd3df90b40 merge: resolution of upstream v0.23.3 (from 353ac10202) (M session_rules/turns.py; single-parent commit)
 - 9d3392798c test(multiplex): mark test_completion_preflight_runs_in_target_profile_scope xfail, upstream issue 131279
 - 63c43c585f build(dev): add agent-client-protocol 0.9.0 to the dev group, the acp_adapter tests import acp
+
+## Goal judge response window
+- purpose: Opt-in head+tail window of the worker's last message for the goal judge, so a long reply keeps its tail.
+- commits: 48b83a2b1d
+- files: A local-tests/test_goal_judge_window.py; M hermes_cli/config_defaults.py; M hermes_cli/goals.py
+- tests: local-tests/test_goal_judge_window.py
+- config: goals.judge.response_window
+- keywords: goal judge, response window, head tail, truncation, snippet
+- decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
+
+## Goal judge feedback relay
+- purpose: Opt-in relay of the judge's last continue reason into the next continuation prompt, capped at 2000 characters.
+- commits: a40934ce6a
+- files: A local-tests/test_goal_feedback.py; M hermes_cli/config_defaults.py; M hermes_cli/goals.py
+- tests: local-tests/test_goal_feedback.py
+- config: goals.relay_judge_feedback
+- keywords: goal judge, continue reason, feedback relay, continuation prompt, opt-in
+- decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
+
+## Goal loop on the API server
+- purpose: Opt-in inline run of /goal and its continuations inside a chat-completions request of the api_server and the webapp, bounded by the turn budget.
+- commits: 07d2d630ca
+- files: A gateway/platforms/api_server_goals.py; A local-tests/test_goal_api_server.py; M gateway/platforms/api_server_openai_routes.py; M hermes_cli/config_defaults.py
+- tests: local-tests/test_goal_api_server.py
+- config: goals.api_server
+- keywords: api server, chat completions, goal loop, open webui, inline
+- decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
+
+## Goal verifier judge
+- purpose: Opt-in verifier judge that checks the goal in a fresh-context child with read-only tools, enforced at dispatch, and falls back to the llm judge when it cannot run.
+- commits: f9d4156c9a c311f9e128
+- files: A hermes_cli/goal_verifier.py; A local-tests/test_goal_verifier.py; A local-tests/test_goal_verifier_readonly.py; M agent/subagent_lifecycle.py; M hermes_cli/config_defaults.py; M hermes_cli/goals.py
+- tests: local-tests/test_goal_verifier.py local-tests/test_goal_verifier_readonly.py
+- config: goals.judge.mode
+- keywords: goal verifier, fresh context, read-only tools, subagent, judge mode
+- decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
+
+## Goal judge error pause
+- purpose: Opt-in pause of the goal after a configurable number of judge failures in a row, instead of looping on fail-open.
+- commits: cbb54081df
+- files: A local-tests/test_goal_judge_error.py; M hermes_cli/config_defaults.py; M hermes_cli/goals.py
+- tests: local-tests/test_goal_judge_error.py
+- config: goals.judge.on_error goals.judge.max_errors
+- keywords: goal judge, judge failure, pause, error counter, fail open
+- decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
