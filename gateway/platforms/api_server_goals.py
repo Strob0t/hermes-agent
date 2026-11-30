@@ -158,8 +158,10 @@ def make_goal_run_agent(adapter: Any) -> Optional[Callable[..., Awaitable[tuple]
             if _turn_agent is None:
                 _ref = run_kwargs.get("agent_ref")
                 _turn_agent = _ref[0] if isinstance(_ref, list) and _ref else None
+            # goals.limits: ``result`` is the envelope of the turn just finished above.
+            _tool_calls = goals.count_turn_tool_calls(result)
             decision = await _in_executor(lambda: mgr.evaluate_after_turn(
-                final, user_initiated=True, parent_agent=_turn_agent))
+                final, user_initiated=True, parent_agent=_turn_agent, tool_calls=_tool_calls))
             message = decision.get("message") or ""
             if message:
                 notes.append(message)

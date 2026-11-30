@@ -1422,6 +1422,16 @@ DEFAULT_CONFIG = {
         # so the agent answers the person first ("go" releases it again, budget intact).
         # Off = a goal starts its loop as soon as it is set.
         "owner_gate": False,
+        # Opt-in loop limits beside max_turns, each 0 = off. They pause the goal where a
+        # continuation would be issued, so /goal resume overrides them with the budget intact.
+        "limits": {
+            # Pause after N continuations in a row that made no tool call at all: the loop is
+            # talking, not working. A turn whose tool count cannot be proven never counts.
+            "idle_pause_after": 0,
+            # Pause after the judge named the same obstacle N times in a row (a reword counts as
+            # the same reason): more turns will not move a goal the judge keeps rejecting alike.
+            "stall_pause_after": 0,
+        },
     },
     # Loops — /loop re-runs a prompt or slash command on a cadence in-session. Fixed interval fires
     # on the user's clock; self-paced (no interval) starts at the floor and backs off exponentially

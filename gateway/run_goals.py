@@ -363,7 +363,7 @@ class GatewayGoalsMixin:
 
     async def _post_turn_goal_continuation(
         self, *, session_entry: Any, source: Any, final_response: str,
-        run_generation: int | None = None,
+        run_generation: int | None = None, agent_result: Any = None,
     ) -> None:
         """Run the goal judge after a gateway turn (AFTER delivery) and, if still active, enqueue a
         continuation through the adapter FIFO so a simultaneous real user message takes priority."""
@@ -391,10 +391,13 @@ class GatewayGoalsMixin:
         # _run_in_executor_with_context carries the profile secret scope / aux runtime contextvars
         # without which aux credential resolution fails under multiplexing.
         _turn_agent = self._turn_agent_for_source(source)
+        # goals.limits: ``agent_result`` is the envelope _run_post_turn_hooks was handed.
+        from hermes_cli.goals import count_turn_tool_calls
+        _tool_calls = count_turn_tool_calls(agent_result)
         decision = await self._run_in_executor_with_context(
             lambda: mgr.evaluate_after_turn(
                 final_response or "", user_initiated=True, background_processes=_bg_procs,
-                active_delegations=_active_deleg, parent_agent=_turn_agent,
+                active_delegations=_active_deleg, parent_agent=_turn_agent, tool_calls=_tool_calls,
             ),
         )
         msg = decision.get("message") or ""
@@ -445,16 +448,18 @@ class GatewayGoalsMixin:
         # folder is gone) is no evidence either (the TUI's hook skips it the same way): the tick is
         # released with no text, so a --until judge never grades it.
         failed = self._turn_failed()
-        hooks = [("loop completion", self._post_turn_loop_completion)]
+        hooks: list[tuple[str, Any, dict]] = [("loop completion", self._post_turn_loop_completion, {})]
         if final_text.strip() and not failed:
-            hooks.insert(0, ("goal continuation", self._post_turn_goal_continuation))
-        for label, hook in hooks:
+            # goals.limits needs the turn's tool calls, which only the result envelope proves.
+            hooks.insert(0, ("goal continuation", self._post_turn_goal_continuation,
+                             {"agent_result": agent_result}))
+        for label, hook, extra in hooks:
             try:
                 # Both hooks may defer a notice into this turn's post-delivery slot: each needs
                 # the turn's generation or the chained bubble cleanup loses it.
                 await hook(session_entry=session_entry, source=source,
                            final_response="" if failed else final_text,
-                           run_generation=turn_run_generation(event))
+                           run_generation=turn_run_generation(event), **extra)
             except Exception as exc:
                 logger.debug("%s hook failed: %s", label, exc)
         await self._publish_local_control(source, only_if_present=True)

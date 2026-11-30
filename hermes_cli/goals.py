@@ -554,6 +554,12 @@ class GoalState:
     # goals.owner_gate: the goal is set but no loop may run until an owner message says "go".
     # Defaults False so old state_meta rows load unchanged and the ungated path is untouched.
     awaiting_go: bool = False
+    # goals.limits: continuations in a row that made no tool call, and how often the judge gave the
+    # same continue reason in a row (with that reason). All default 0/"" so old state_meta rows load
+    # unchanged; without the keys they are counted but nothing pauses on them.
+    idle_turns: int = 0
+    similar_rejects: int = 0
+    last_reject: str = ""
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)
@@ -562,7 +568,7 @@ class GoalState:
     def from_json(cls, raw: str) -> GoalState:
         data = json.loads(raw)
         raw_subgoals = data.get("subgoals") or []
-        ints = {k: int(data.get(k) or 0) for k in ("turns_used", "consecutive_parse_failures", "consecutive_transport_failures", "consecutive_judge_failures", "waiting_on_delegations")}
+        ints = {k: int(data.get(k) or 0) for k in ("turns_used", "consecutive_parse_failures", "consecutive_transport_failures", "consecutive_judge_failures", "waiting_on_delegations", "idle_turns", "similar_rejects")}
         floats = {k: float(data.get(k) or 0.0) for k in ("created_at", "last_turn_at", "waiting_until", "waiting_since")}
         return cls(
             goal=data.get("goal", ""),
@@ -586,6 +592,7 @@ class GoalState:
                 if item is not None
             ],
             awaiting_go=bool(data.get("awaiting_go")),
+            last_reject=str(data.get("last_reject") or ""),
             **ints, **floats,
         )
 
@@ -911,6 +918,53 @@ def owner_gate_enabled() -> bool:
     """``goals.owner_gate``: a new goal waits for an owner message with "go", and every other
     owner message pauses the running loop."""
     return _goals_option("owner_gate", False, _as_bool)
+
+
+def _goal_limit(key: str) -> int:
+    """``goals.limits.<key>`` as a non-negative int; 0 (the default) turns the limit off."""
+    value = _goal_setting("limits", key, 0, int)
+    return value if value > 0 else 0
+
+
+# Overlap of the smaller word set at which two judge reasons name the same obstacle. Mirrors the
+# plugin's ``_similar`` shape (word tokens of 3+ characters), at the stricter ratio the fork uses so
+# only a genuine reword counts as a repeat.
+_STALL_SIMILARITY = 0.8
+_REASON_WORD_RE = re.compile(r"[\w./-]{3,}")
+
+
+def _similar_reason(a: str, b: str) -> bool:
+    """Two judge reasons name the same obstacle: at least ``_STALL_SIMILARITY`` of the smaller
+    word set is in the other. Empty on either side is never similar (nothing to repeat yet)."""
+    wa = set(_REASON_WORD_RE.findall((a or "").lower()))
+    wb = set(_REASON_WORD_RE.findall((b or "").lower()))
+    if not wa or not wb:
+        return False
+    return len(wa & wb) / min(len(wa), len(wb)) >= _STALL_SIMILARITY
+
+
+def count_turn_tool_calls(result: Any) -> Optional[int]:
+    """Tool calls the finished turn made, or None when the result cannot prove it.
+
+    ``goals.limits.idle_pause_after`` counts turns that made no tool call at all, so an unknown
+    count must stay unknown: None never counts as idle. A ``run_conversation`` result carries the
+    whole working set in ``messages`` and this turn's user row in ``current_turn_user_idx``
+    (agent/turn_context.py ``stamp_turn_anchor``), so the scan is scoped to this turn when the
+    anchor is proven and to the whole list otherwise — over-counting tool calls only ever clears
+    the idle counter, never pauses a goal that was working.
+    """
+    if not isinstance(result, dict):
+        return None
+    messages = result.get("messages")
+    if not isinstance(messages, list):
+        return None
+    start = result.get("current_turn_user_idx")
+    turn = messages[start:] if isinstance(start, int) and 0 <= start < len(messages) else messages
+    return sum(
+        len(m.get("tool_calls") or [])
+        for m in turn
+        if isinstance(m, dict) and m.get("role") == "assistant"
+    )
 
 
 # "go" as a whole word anywhere in the message, so "4B 5C go" and "list ok, go" both count.
@@ -1401,6 +1455,53 @@ class GoalManager:
         self._pause_state(paused_reason)
         return _decision("paused", False, None, verdict, reason, message)
 
+    # --- goals.limits -------------------------------------------------
+
+    @staticmethod
+    def _count_idle_turn(state: GoalState, tool_calls: Optional[int]) -> None:
+        """Fold this turn's tool-call count into ``idle_turns``.
+
+        An unknown count (None) leaves the counter where it is: a caller that cannot prove what the
+        turn did must never make the loop look idle.
+        """
+        if not isinstance(tool_calls, int):
+            return
+        state.idle_turns = state.idle_turns + 1 if tool_calls == 0 else 0
+
+    @staticmethod
+    def _count_reject(state: GoalState, reason: str) -> None:
+        """Fold a ``continue`` reason into the stall counter: a reword of the last rejection counts
+        as the same obstacle again, anything else starts over at 1."""
+        text = (reason or "").strip()
+        state.similar_rejects = state.similar_rejects + 1 if _similar_reason(text, state.last_reject) else 1
+        state.last_reject = text
+
+    def _limit_pause(
+        self, state: GoalState, verdict: str, reason: str, tool_calls: Optional[int],
+    ) -> Optional[dict[str, Any]]:
+        """``goals.limits``: count this loop turn, then pause instead of continuing when the loop is
+        idle (no tool call) or stalled (the judge keeps naming the same obstacle).
+
+        Called only where a continuation would be issued, so a ``done`` or ``blocked`` verdict
+        settles the goal normally and is never counted. Both keys default to 0 (off): the counters
+        still move, nothing pauses on them.
+        """
+        self._count_idle_turn(state, tool_calls)
+        self._count_reject(state, reason)
+        if (idle_limit := _goal_limit("idle_pause_after")) and state.idle_turns >= idle_limit:
+            return self._pause_decision(
+                f"idle: {state.idle_turns} continuations without a tool call", verdict, reason,
+                f"⏸ Goal paused — {state.idle_turns} continuation(s) in a row made no tool call: "
+                f"{reason} Re-scope with /goal set, or override with /goal resume.",
+            )
+        if (stall_limit := _goal_limit("stall_pause_after")) and state.similar_rejects >= stall_limit:
+            return self._pause_decision(
+                f"stall: same judge reason {state.similar_rejects} times", verdict, reason,
+                f"⏸ Goal paused — the judge gave the same reason {state.similar_rejects} times in a "
+                f"row: {reason} Re-scope with /goal set, or override with /goal resume.",
+            )
+        return None
+
     def set(self, goal: str, *, max_turns: Optional[int] = None, contract: Optional[GoalContract] = None) -> GoalState:
         goal = (goal or "").strip()
         if not goal:
@@ -1490,6 +1591,11 @@ class GoalManager:
         # loop must not fall straight back onto it. Without the key the field is already False.
         self._state.awaiting_go = False
         self._state.clear_wait()   # resuming starts fresh
+        # goals.limits: the counters that paused the loop are what /goal resume overrides; left
+        # standing they would re-trip on the very next evaluation. Without the keys they are 0.
+        self._state.idle_turns = 0
+        self._state.similar_rejects = 0
+        self._state.last_reject = ""
         if reset_budget:
             self._state.turns_used = 0
         return self._save()
@@ -2000,6 +2106,7 @@ class GoalManager:
         self, state: GoalState, last_response: str, *,
         background_processes: Optional[list[dict[str, Any]]] = None,
         active_delegations: int = 0, parent_agent: Any = None,
+        tool_calls: Optional[int] = None,
     ) -> dict[str, Any]:
         """goals.multi: judge every OPEN item against its own check, then decide for the session.
 
@@ -2062,6 +2169,10 @@ class GoalManager:
             return failure_pause
         if state.turns_used >= state.max_turns:
             return self._budget_pause(state, "continue", last_reason)
+        # goals.limits: the item reason is this turn's rejection, so one stalled item list pauses
+        # the session the same way a stalled single goal does.
+        if (limit_pause := self._limit_pause(state, "continue", last_reason, tool_calls)) is not None:
+            return limit_pause
 
         state.last_judge_reason = _relayable_reason(
             last_reason, parse_failed=parse_failed, transport_failed=transport_failed)
@@ -2118,13 +2229,18 @@ class GoalManager:
         background_processes: Optional[list[dict[str, Any]]] = None,
         active_delegations: int = 0,
         parent_agent: Any = None,
+        tool_calls: Optional[int] = None,
     ) -> dict[str, Any]:
         """Run gates + judge and update state. Return a decision dict (``status``, ``should_continue``,
         ``continuation_prompt``, ``verdict``, ``reason``, ``message``). Both real user prompts and our
         own continuations increment ``turns_used`` — both consume model budget.
 
         ``parent_agent`` is the agent of the finished turn; only ``goals.judge.mode: verifier`` uses
-        it (to launch the read-only verifier child), so the default judge path is unaffected."""
+        it (to launch the read-only verifier child), so the default judge path is unaffected.
+
+        ``tool_calls`` is how many tool calls the finished turn made, for
+        ``goals.limits.idle_pause_after``. The default None means "unknown" and is never counted as
+        idle, so a caller that cannot prove the count leaves the limit inert."""
         state = self._state
         # goals.owner_gate: the owner holds the loop. Quiesce without a judge call and without
         # burning a turn — the next owner "go" releases it with the budget intact. Checked before
@@ -2156,6 +2272,7 @@ class GoalManager:
             return self._evaluate_items(
                 state, last_response, background_processes=background_processes,
                 active_delegations=active_delegations, parent_agent=parent_agent,
+                tool_calls=tool_calls,
             )
 
         verdict, reason, parse_failed, wait_directive, transport_failed = self._judge_target(
@@ -2193,6 +2310,10 @@ class GoalManager:
 
         if state.turns_used >= state.max_turns:
             return self._budget_pause(state, "continue", reason)
+        # goals.limits: the loop is about to issue a continuation, so this is where an idle or
+        # stalled loop must stop instead of poking the agent again.
+        if (limit_pause := self._limit_pause(state, "continue", reason, tool_calls)) is not None:
+            return limit_pause
 
         state.last_judge_reason = _relayable_reason(reason, parse_failed=parse_failed, transport_failed=transport_failed)
         self._save()

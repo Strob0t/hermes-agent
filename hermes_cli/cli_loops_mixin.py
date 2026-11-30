@@ -898,9 +898,12 @@ class CLILoopsMixin:
             _active_deleg = count_active_delegations(getattr(self.agent, "session_id", None))
         except Exception:
             _bg_procs = None
+        # goals.limits: the turn's own result envelope, settled by _chat_settle_turn.
+        from hermes_cli.goals import count_turn_tool_calls
+        _tool_calls = count_turn_tool_calls(getattr(self, "_last_turn_result", None))
         decision = mgr.evaluate_after_turn(
             last_response, user_initiated=True, background_processes=_bg_procs, active_delegations=_active_deleg,
-            parent_agent=getattr(self, "agent", None))
+            parent_agent=getattr(self, "agent", None), tool_calls=_tool_calls)
         _print_decision_message(decision)
         if decision.get("should_continue"):
             prompt = decision.get("continuation_prompt")
