@@ -1218,6 +1218,11 @@ def _run_prompt_submit(
             receipt_committed=terminal_callback is None)
         st.marker_key = _record_turn_marker(session, text, auto_continue=terminal_callback is None,
             notification_category=(display_metadata or {}).get("notification_category"))
+        # goals.resume_on_start: mark the turn as running while an active goal drives it, so a
+        # process that dies here leaves the marker the next gateway start resumes from.
+        from hermes_cli.goal_restart import note_goal_turn_end, note_goal_turn_start
+        _goal_turn_sid = session.get("session_key") or ""
+        note_goal_turn_start(_goal_turn_sid, "tui")
         goal_followup = None
         try:
             prepared = _prepare_turn_input(sid, session, st, text, images)
@@ -1249,6 +1254,7 @@ def _run_prompt_submit(
         except Exception as e:
             _recover_turn_exception(sid, session, st, e)
         finally:
+            note_goal_turn_end(_goal_turn_sid)
             _release_turn_scopes(sid, session, st)
             try:  # a raising settle step must not skip the trim / HERMES_HOME reset
                 _current_runtime_session_record.reset(runtime_session_token)

@@ -1567,6 +1567,12 @@ class GatewayStartupMixin:
         await self._finish_startup_restore()
         from gateway.run_runtime import recover_gateway_native_sessions
         await recover_gateway_native_sessions(self)
+        # goals.resume_on_start: a goal turn the restart cut off gets one continuation. After
+        # _schedule_resume_pending_sessions, so a session that path already resumes is skipped
+        # instead of getting a second turn, and after the adapters are published so the
+        # continuation has a route (api_server included).
+        with _log_suppressed(logging.WARNING, "Goal restart resume failed: %s"):
+            await self._resume_interrupted_goals()
         # Surface state.db init failures to messaging platforms before the user loses data.
         # See #88235.
         await self._send_session_db_warning_notifications()

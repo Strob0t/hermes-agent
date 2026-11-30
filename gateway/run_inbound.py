@@ -1444,25 +1444,36 @@ class GatewayInboundMixin(
                 _consumed, _consumer_reply = await self._hm_post_admission_consume(event, source, _quick_key)
                 if _consumed:
                     return _consumer_reply
+            # goals.resume_on_start: mark the turn as running while an active goal drives it, so a
+            # process that dies here leaves the marker the next gateway start resumes from.
+            from hermes_cli.goal_restart import note_goal_turn_end, note_goal_turn_start
+            _goal_turn_sid = await self._goal_turn_session_id(event, source)
+            await asyncio.to_thread(
+                note_goal_turn_start, _goal_turn_sid, getattr(source.platform, "value", source.platform))
             try:
-                _agent_result = await self._handle_message_with_agent(event, source, _quick_key, _run_generation)
-            except TurnLeaseTimeoutError as exc:
-                # A rejected message, not a completed turn: return before the /goal judge so it
-                # cannot consume the resend notice and enqueue a synthetic continuation loop.
-                logger.error(
-                    "Rejecting turn for routing key %s on session %s after "
-                    "turn-lease timeout; transcript load was not started and "
-                    "the user must resend",
-                    _quick_key, exc.session_id,
-                )
-                return t("gateway.busy.another_turn_running")
-            try:
-                await self._run_post_turn_hooks(
-                    agent_result=_agent_result, source=source, is_internal=is_internal, event=event,
-                )
-            except Exception as _goal_exc:
-                logger.debug("post-turn hook failed: %s", _goal_exc)
-            return _agent_result
+                try:
+                    _agent_result = await self._handle_message_with_agent(event, source, _quick_key, _run_generation)
+                except TurnLeaseTimeoutError as exc:
+                    # A rejected message, not a completed turn: return before the /goal judge so it
+                    # cannot consume the resend notice and enqueue a synthetic continuation loop.
+                    logger.error(
+                        "Rejecting turn for routing key %s on session %s after "
+                        "turn-lease timeout; transcript load was not started and "
+                        "the user must resend",
+                        _quick_key, exc.session_id,
+                    )
+                    return t("gateway.busy.another_turn_running")
+                try:
+                    await self._run_post_turn_hooks(
+                        agent_result=_agent_result, source=source, is_internal=is_internal, event=event,
+                    )
+                except Exception as _goal_exc:
+                    logger.debug("post-turn hook failed: %s", _goal_exc)
+                return _agent_result
+            finally:
+                # Also on an exception after the turn: only a process that DIED mid-turn may leave
+                # a marker behind.
+                await asyncio.to_thread(note_goal_turn_end, _goal_turn_sid)
         finally:
             # One-shot restore (/moa, /model --once) must run on EVERY exit path (success,
             # exception, interrupt); the generation guard makes a displaced turn's finalizer a no-op.

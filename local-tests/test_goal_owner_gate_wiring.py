@@ -297,8 +297,8 @@ class TestApiServerInline:
         call = 'mgr.on_owner_message(run_kwargs.get("user_message"))'
         assert call in src
         assert "goals.owner_gate_enabled() and mgr.has_goal()" in src
-        # Before the first turn of the request.
-        assert src.index(call) < src.index("result, usage = await adapter._run_agent(**run_kwargs)")
+        # Before the first turn of the request (goals.resume_on_start wraps it in run_marked_turn).
+        assert src.index(call) < src.index("result, usage = await run_marked_turn(**run_kwargs)")
 
     def test_owner_go_reaches_the_manager(self, home):
         run = _inline_runner(home, True)

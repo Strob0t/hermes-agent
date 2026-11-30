@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from gateway.config import Platform
 from gateway.delivery import prime_revived_egress
 from gateway.platforms.event import MessageEvent, MessageType
+from hermes_cli.goal_restart import resume_on_start_enabled
 
 if TYPE_CHECKING:  # string annotations only; never imported at runtime (cycle)
     from gateway.run import GatewayRunner
@@ -425,6 +426,100 @@ class GatewayGoalsMixin:
                 self._enqueue_fifo(_quick_key, self._synthetic_prompt_event(source, prompt), adapter)
         except Exception as exc:
             logger.debug("goal continuation: enqueue failed: %s", exc)
+
+    # ── goals.resume_on_start — restart-interrupted goal turns ─────────
+    async def _goal_turn_session_id(self, event: Any, source: Any) -> str:
+        """The persisted session id a starting gateway turn writes its goal marker under.
+
+        Resolved without creating a session row and without touching the activity clock: a turn
+        with no row yet has no goal either, so there is nothing to mark.
+        """
+        if not resume_on_start_enabled():
+            return ""
+        try:
+            entry = self.session_store.lookup_by_session_key(self._session_key_for_source(source))
+        except Exception as exc:
+            logger.debug("goal restart: session key lookup failed: %s", exc)
+            return ""
+        return str(getattr(entry, "session_id", "") or "")
+
+    def _goal_restart_resume_pending(self, session_id: str) -> bool:
+        """True when the existing resume_pending path already owns this session's next turn.
+
+        ``_schedule_resume_pending_sessions`` (gateway/run_startup.py) resumes a push-platform
+        session the shutdown marked; a goal continuation on top of it would be a second turn.
+        """
+        try:
+            entry = self.session_store.lookup_by_session_id(str(session_id))
+        except Exception as exc:
+            logger.debug("goal restart: session lookup failed for %s: %s", session_id, exc)
+            return True  # unknown: let the existing path own it rather than risk a double turn
+        return bool(entry is not None and getattr(entry, "resume_pending", False))
+
+    async def _queue_goal_restart_continuation(
+        self, session_id: str, platform: str, prompt: str,
+    ) -> bool:
+        """Queue exactly one goal continuation for a restart-interrupted session.
+
+        Gateway sessions take the same FIFO / local-admission path as a normal post-turn
+        continuation; an ``api_server`` session has no reader on that FIFO (its adapter cannot
+        push), so its continuation runs inline through the adapter. False when nothing could
+        carry it.
+        """
+        try:
+            entry = self.session_store.lookup_by_session_id(str(session_id))
+        except Exception as exc:
+            logger.debug("goal restart: session lookup failed for %s: %s", session_id, exc)
+            return False
+        if entry is None:
+            return False
+        if str(platform) == Platform.API_SERVER.value:
+            return await self._run_inline_api_goal_continuation(str(session_id), prompt)
+        source = self._restored_source(entry)
+        if source is None:
+            return False
+        adapter = self._delivery_adapter_for(source)
+        if adapter is None:
+            logger.debug("goal restart: no adapter for session %s", session_id)
+            return False
+        if getattr(source, "platform", None) == Platform.LOCAL:
+            from gateway.session_automation import admit_route_wake
+            try:
+                return bool(await admit_route_wake(
+                    self, adapter, source, prompt, "goal-restart-resume"))
+            except Exception:  # health: allow BLE001 -- best-effort like the post-turn hook
+                logger.debug("goal restart: local admission failed", exc_info=True)
+                return False
+        session_key = self._session_key_for_source(source)
+        if not session_key:
+            return False
+        self._enqueue_fifo(session_key, self._synthetic_prompt_event(source, prompt), adapter)
+        return True
+
+    async def _run_inline_api_goal_continuation(self, session_id: str, prompt: str) -> bool:
+        """Run one goal continuation turn for an api_server session through its adapter.
+
+        The API server answers an HTTP request; there is no request to resume into, so the turn
+        runs without a stream and its result is saved to the session like any other turn of it.
+        """
+        adapter = self._primary_adapters().get(Platform.API_SERVER)
+        if adapter is None:
+            logger.debug("goal restart: api_server adapter not published")
+            return False
+        try:
+            history = await adapter._conversation_history_for_session(session_id)
+            await adapter._run_agent(
+                user_message=prompt, conversation_history=history, session_id=session_id)
+        except Exception as exc:
+            logger.warning("goal restart: inline api_server continuation failed: %s", exc)
+            return False
+        return True
+
+    async def _resume_interrupted_goals(self) -> int:
+        """``goals.resume_on_start``: one startup pass over the restart-interrupted goal turns."""
+        from hermes_cli.goal_restart import boot_id, resume_interrupted_goals
+
+        return await resume_interrupted_goals(boot_id(), self)
 
     async def _run_post_turn_hooks(
         self, *, agent_result: Any, source: Any, is_internal: bool, event: Any = None,

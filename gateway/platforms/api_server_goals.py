@@ -140,8 +140,21 @@ def make_goal_run_agent(adapter: Any) -> Optional[Callable[..., Awaitable[tuple]
             turn_agent_ref = [None]
             run_kwargs = dict(run_kwargs, turn_agent_ref=turn_agent_ref)
 
+        # goals.resume_on_start: each turn of this request is marked as running while an active
+        # goal drives it, so a process that dies mid-turn leaves the marker the next gateway start
+        # resumes from — this platform's runs are outside the gateway's own resume_pending path.
+        from hermes_cli.goal_restart import note_goal_turn_end, note_goal_turn_start
+
+        async def run_marked_turn(**kwargs: Any) -> tuple:
+            sid = kwargs.get("session_id") or session_id
+            await _in_executor(lambda: note_goal_turn_start(sid, "api_server"))
+            try:
+                return await adapter._run_agent(**kwargs)
+            finally:
+                await _in_executor(lambda: note_goal_turn_end(sid))
+
         responses: list[str] = []
-        result, usage = await adapter._run_agent(**run_kwargs)
+        result, usage = await run_marked_turn(**run_kwargs)
         while True:
             final = (result.get("final_response") if isinstance(result, dict) else "") or ""
             responses.append(final)
@@ -172,7 +185,7 @@ def make_goal_run_agent(adapter: Any) -> Optional[Callable[..., Awaitable[tuple]
             history = await adapter._conversation_history_for_session(session_id)
             run_kwargs = dict(run_kwargs, user_message=prompt, conversation_history=history,
                               session_id=session_id)
-            result, usage = await adapter._run_agent(**run_kwargs)
+            result, usage = await run_marked_turn(**run_kwargs)
 
         if isinstance(result, dict):
             result = dict(result)

@@ -1432,6 +1432,13 @@ DEFAULT_CONFIG = {
             # the same reason): more turns will not move a goal the judge keeps rejecting alike.
             "stall_pause_after": 0,
         },
+        # Opt-in: a goal turn a restart cut off gets exactly one continuation after the next
+        # gateway start. Covers the api_server platform too, whose runs the gateway's own
+        # resume_pending path does not see. Off = such a turn simply stops, as before.
+        "resume_on_start": False,
+        # How often one goal may be resumed that way before it is paused instead, so a turn that
+        # keeps killing the process cannot restart-loop. Only read with resume_on_start on.
+        "max_restart_resumes": 3,
     },
     # Loops — /loop re-runs a prompt or slash command on a cadence in-session. Fixed interval fires
     # on the user's clock; self-paced (no interval) starts at the floor and backs off exponentially

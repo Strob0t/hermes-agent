@@ -170,9 +170,15 @@ class CLITuiRuntimeMixin:
         self._pet_turn_error = self._pet_reasoning = False
         self._turn_summary_begin()
         self._app.invalidate()
+        # goals.resume_on_start: mark the turn as running while an active goal drives it, so a
+        # process that dies here leaves the marker the next gateway start resumes from.
+        from hermes_cli.goal_restart import note_goal_turn_end, note_goal_turn_start
+        _goal_turn_sid = getattr(self.agent, "session_id", None) or getattr(self, "session_id", None)
+        note_goal_turn_start(_goal_turn_sid, "local")
         try:
             self.chat(notification_preview or user_input, images=submit_images or None, voice_input=is_voice_input)
         finally:
+            note_goal_turn_end(_goal_turn_sid)
             self._tui_after_turn()
 
     def _tui_run_slash_input(self, user_input: str):
