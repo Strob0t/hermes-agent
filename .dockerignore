@@ -40,6 +40,8 @@ ui-tui/packages/hermes-ink/dist/
 
 # CI/CD
 .github
+# local-tests/test_fork_overlap.py runs this script inside the image
+!.github/scripts/
 # written into the workspace by useblacksmith/setup-docker-builder
 /buildkitd.toml
 /docker-container-buildkitd.toml
