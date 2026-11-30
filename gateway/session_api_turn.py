@@ -25,6 +25,11 @@ _SETTINGS_PREFIX = 'gateway.api.settings.v1.'
 _OBSERVER_KEYS = ('stream_delta_callback', 'tool_start_callback', 'tool_complete_callback',
                   'reasoning_callback', 'status_callback', 'interim_assistant_callback')
 _TOOL_SINKS = {'tool_start_callback', 'tool_complete_callback'}
+# A request-owned 1-item list that receives the canonical turn's agent (``wire_api_observers``).
+# Read-only identity for callers that need the turn's agent itself, never used to interrupt it:
+# the request's ``agent_ref`` stays empty on this path so a disconnect cannot stop the shielded
+# canonical turn.
+_TURN_AGENT_KEY = 'turn_agent_ref'
 _SETTING_KEYS = ('ephemeral_system_prompt', 'requested_model', 'requested_provider',
                  'model_options', 'route', 'session_model', 'confirmed_runtime_lock',
                  'requested_runtime', 'route_source', 'room_dispatch', 'room_execution_policy',
@@ -361,6 +366,8 @@ async def observe_api_turn(admitted, **kwargs):
     if observers is None:
         observers = authority.api_observers = {}
     observer = {key: kwargs[key] for key in _OBSERVER_KEYS if kwargs.get(key) is not None}
+    if isinstance(kwargs.get(_TURN_AGENT_KEY), list):
+        observer[_TURN_AGENT_KEY] = kwargs[_TURN_AGENT_KEY]
     if kwargs.get('tool_progress_callback') is not None and not observer.keys() & _TOOL_SINKS:
         # Progress-only (the session chat stream): the producer's own tool.started / tool.completed
         # events with its preview and failure verdict. Structured observers keep only theirs.
@@ -491,6 +498,20 @@ def wire_api_observers(agent, owner, want_interim):
             except AuthorityRefusal:
                 return False
             return _notify_observers(authority, session_id, key, *args, **kwargs)
+
+    # The canonical turn's agent for the observers that asked for it. Identity only: the request's
+    # own ``agent_ref`` stays None here on purpose, so nothing reached through this can interrupt
+    # the shielded canonical turn.
+    with authority.sessions[session_id].event_stream.lock:
+        try:
+            authority.check_approval_generation(session_id, generation)
+        except AuthorityRefusal:
+            pass
+        else:
+            for observer in _api_observers(authority, session_id):
+                ref = observer.get(_TURN_AGENT_KEY)
+                if isinstance(ref, list) and ref:
+                    ref[0] = agent
 
     status, interim = agent.status_callback, agent.interim_assistant_callback
 

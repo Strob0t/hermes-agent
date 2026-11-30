@@ -83,7 +83,7 @@ def make_goal_run_agent(adapter: Any) -> Optional[Callable[..., Awaitable[tuple]
         return None
 
     async def run_agent(**run_kwargs: Any) -> tuple:
-        from hermes_cli import goals
+        from hermes_cli import goal_verifier, goals
         from hermes_cli.goal_command import dispatch_goal_command
 
         session_id = run_kwargs.get("session_id")
@@ -124,6 +124,15 @@ def make_goal_run_agent(adapter: Any) -> Optional[Callable[..., Awaitable[tuple]
         # ``parent_agent=None`` and fell back to the LLM judge on every turn.
         if not isinstance(run_kwargs.get("agent_ref"), list):
             run_kwargs = dict(run_kwargs, agent_ref=[None])
+        # With a session authority the turn runs as the canonical gateway turn and the request only
+        # observes it, so ``agent_ref`` is never filled (it must stay empty: a disconnect uses it to
+        # interrupt, and the canonical turn deliberately outlives the request). ``turn_agent_ref`` is
+        # the observer-side identity of that agent. Only the verifier judge needs it, so the default
+        # judge path passes no new kwarg at all.
+        turn_agent_ref: Optional[list] = None
+        if goal_verifier.judge_mode() == "verifier":
+            turn_agent_ref = [None]
+            run_kwargs = dict(run_kwargs, turn_agent_ref=turn_agent_ref)
 
         responses: list[str] = []
         result, usage = await adapter._run_agent(**run_kwargs)
@@ -136,10 +145,13 @@ def make_goal_run_agent(adapter: Any) -> Optional[Callable[..., Awaitable[tuple]
             mgr = goals.GoalManager(session_id=session_id, default_max_turns=max_turns)
             if not mgr.is_active():
                 break
-            # ``agent_ref[0]`` is the agent the just-finished turn ran on (the streaming door passes
-            # the list so it can interrupt); the verifier judge needs it as the child's parent.
-            _ref = run_kwargs.get("agent_ref")
-            _turn_agent = _ref[0] if isinstance(_ref, list) and _ref else None
+            # The agent the just-finished turn ran on, which the verifier judge needs as the child's
+            # parent: ``turn_agent_ref`` on the authority path, else ``agent_ref[0]`` (the direct
+            # path fills both).
+            _turn_agent = turn_agent_ref[0] if turn_agent_ref else None
+            if _turn_agent is None:
+                _ref = run_kwargs.get("agent_ref")
+                _turn_agent = _ref[0] if isinstance(_ref, list) and _ref else None
             decision = await _in_executor(lambda: mgr.evaluate_after_turn(
                 final, user_initiated=True, parent_agent=_turn_agent))
             message = decision.get("message") or ""

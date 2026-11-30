@@ -3830,12 +3830,16 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         relay_metadata: Optional[dict[str, Any]] = None, notification_category: str = "result",
         resume_unanswered_turn: bool = False, approval_notify_callback=None,
         approval_session_key: Optional[str] = None, walked_from: Optional[str] = None,
-        wake_turn: bool = False, enabled_toolsets_override: Optional[list[str]] = None) -> tuple:
+        wake_turn: bool = False, enabled_toolsets_override: Optional[list[str]] = None,
+        turn_agent_ref: Optional[list] = None) -> tuple:
         """Create an agent and run one turn in a thread executor -> ``(result, usage)``.
         ``approval_notify_callback`` (with ``approval_session_key``) routes dangerous-command
         approval requests to the caller's stream, keyed like ``/v1/runs`` approvals (#51871).
         ``agent_ref[0]`` receives the agent so SSE writers can interrupt it; ``active_run_id``
-        registers it in ``_active_run_agents``. Under a confirmed model lock the actual
+        registers it in ``_active_run_agents``. ``turn_agent_ref[0]`` also receives the agent, on
+        the authority path too (where ``agent_ref`` stays empty because the canonical turn outlives
+        the request): identity for a caller that needs the finished turn's agent, never an interrupt
+        handle. Under a confirmed model lock the actual
         provider/model must match or the turn fails; ``runtime`` metadata is attached.
         ``session_history_delivery`` declares #98619 session-id provenance and default-denies: only audited
         producers whose client can address the id again pass "1" (see
@@ -3863,7 +3867,8 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
                 history_from_session=history_from_session, session_history_delivery=session_history_delivery,
                 turn_author=turn_author, resume_unanswered_turn=resume_unanswered_turn, relay_metadata=relay_metadata,
                 approval_notify_callback=approval_notify_callback, approval_session_key=approval_session_key,
-                wake_turn=wake_turn)
+                wake_turn=wake_turn,
+                **({} if turn_agent_ref is None else {"turn_agent_ref": turn_agent_ref}))
         loop = asyncio.get_running_loop()
         # ContextVars do not follow run_in_executor threads: capture here, re-enter in _run().
         request_profile = _api_request_profile.get()
@@ -3893,6 +3898,8 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
                            else {"enabled_toolsets_override": enabled_toolsets_override}))
                     if agent_ref is not None:
                         agent_ref[0] = agent
+                    if turn_agent_ref is not None:
+                        turn_agent_ref[0] = agent
                     if resume_unanswered_turn:
                         # A dispatcher's re-run of a failed delivery turn: the DM's own row is already
                         # in the store (the failed attempt persisted it at turn start), so continue THAT
