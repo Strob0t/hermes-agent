@@ -68,9 +68,11 @@ class _CLI:
     def _get_goal_manager(self):
         return self._mgr
 
-    from hermes_cli.cli_loops_mixin import CLILoopsMixin as _Mixin
-    _apply_owner_message_to_goal = _Mixin._apply_owner_message_to_goal
-    del _Mixin
+    def _apply_owner_message_to_goal(self, text):
+        # Resolved per call, not at class creation: without the hook the file must still collect,
+        # so the red side reports each wiring test instead of one collection error.
+        from hermes_cli.cli_loops_mixin import CLILoopsMixin
+        return CLILoopsMixin._apply_owner_message_to_goal(self, text)
 
 
 class TestCLI:
@@ -205,9 +207,10 @@ class _Runner:
     async def _run_in_executor_with_context(self, func, *args):
         return func(*args)
 
-    from gateway.run_goals import GatewayGoalsMixin as _Mixin
-    _apply_owner_message_to_goal = _Mixin._apply_owner_message_to_goal
-    del _Mixin
+    async def _apply_owner_message_to_goal(self, event):
+        # Resolved per call; see _CLI above.
+        from gateway.run_goals import GatewayGoalsMixin
+        return await GatewayGoalsMixin._apply_owner_message_to_goal(self, event)
 
 
 class TestGatewayInbound:
