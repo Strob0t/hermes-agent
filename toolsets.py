@@ -126,6 +126,11 @@ TOOLSETS = {
     "context_engine": _ts("Runtime tools exposed by the active context engine"),
     "session_search": _ts("Search and recall past conversations with summarization", ["session_search"]),
     "session_summary": _ts("Running summary of the current session (opt-in, not in default toolset)", ["session_summary"]),
+    "goals": _ts(
+        "Model-facing goal loop: record goals with their own checks, report progress, submit a "
+        "judged completion claim (opt-in goals.agent_tools, not in any default toolset)",
+        ["goal_set", "goal_status", "goal_progress"],
+    ),
     "connections": _ts("Remote connector discovery, execution, and account authorization", ["manage_connections"]),
     "project": _ts("Desktop Projects — create/switch named workspaces (GUI sessions only)", ["desktop_project"]),
     "bot_room": _ts("Verified text-only Group Chat turn capabilities"),

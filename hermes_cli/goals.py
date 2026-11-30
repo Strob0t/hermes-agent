@@ -434,6 +434,14 @@ def run_gate(gate: GoalGate, *, cwd: Optional[str] = None) -> tuple[bool, int, s
 # ── Goal state ────────────────────────────────────────────────────────
 
 ITEM_STATUSES = ("open", "done", "blocked", "owner")
+# goals.agent_tools: cap on one stored goal_progress field, so a verbose worker report cannot
+# grow state_meta without bound.
+_ITEM_PROGRESS_FIELD_CHARS = 500
+# goals.agent_tools: the session goal goal_set derives from the item texts when none is set.
+_DERIVED_GOAL_CHARS = 200
+# Every goal tool refuses without goals.multi: the tools act on goal ITEMS, which only
+# goals.multi judges and carries into the continuation prompt.
+AGENT_TOOLS_NEED_MULTI = "goal tools need goals.multi: true"
 # Item statuses that stop the session goal from completing but are not the agent's to work on.
 ITEM_OWNER_STATUSES = ("blocked", "owner")
 
@@ -452,6 +460,9 @@ class GoalItem:
     last_verdict: Optional[str] = None
     last_reason: str = ""
     done_at: float = 0.0
+    # goals.agent_tools: the worker's own last step/evidence/next report (goal_progress). Not a
+    # verdict — only the judge sets ``done``. Empty by default so old state_meta rows load.
+    last_progress: dict[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -465,6 +476,7 @@ class GoalItem:
         if not item_id or not text:
             return None
         status = str(data.get("status") or "open").strip().lower()
+        raw_progress = data.get("last_progress")
         return cls(
             id=item_id,
             text=text,
@@ -473,6 +485,8 @@ class GoalItem:
             last_verdict=data.get("last_verdict"),
             last_reason=str(data.get("last_reason") or ""),
             done_at=float(data.get("done_at") or 0.0),
+            last_progress=({str(k): str(v) for k, v in raw_progress.items()}
+                           if isinstance(raw_progress, dict) else {}),
         )
 
     def is_open(self) -> bool:
@@ -869,6 +883,11 @@ def _goals_option(key: str, default, cast):
 def multi_enabled() -> bool:
     """``goals.multi``: several goal items under one session goal, each with its own check."""
     return _goals_option("multi", False, _as_bool)
+
+
+def agent_tools_enabled() -> bool:
+    """``goals.agent_tools``: the model-facing goal tools (goal_set, goal_status, ...)."""
+    return _goals_option("agent_tools", False, _as_bool)
 
 
 def _judge_response_window(text: str) -> str:
@@ -1478,6 +1497,42 @@ class GoalManager:
         if status == "done":
             item.last_verdict = "done"
             item.done_at = item.done_at or time.time()
+        self._save()
+        return item
+
+    def set_item_progress(self, item_id: str, step: str, evidence: str = "", next_step: str = "") -> GoalItem:
+        """Store the worker's own progress report on an item (``goals.agent_tools``).
+
+        This is a report, not a verdict: the status is untouched, so only the judge marks done.
+        """
+        self._require_goal()
+        item = self.item(item_id)
+        if item is None:
+            raise KeyError(f"no goal item {str(item_id).strip()}")
+        step = (step or "").strip()
+        if not step:
+            raise ValueError("goal item progress step is empty")
+        item.last_progress = {
+            "step": _truncate(step, _ITEM_PROGRESS_FIELD_CHARS),
+            "evidence": _truncate((evidence or "").strip(), _ITEM_PROGRESS_FIELD_CHARS),
+            "next": _truncate((next_step or "").strip(), _ITEM_PROGRESS_FIELD_CHARS),
+            "at": safe_strftime(datetime.now(tz=UTC).astimezone(), "%Y-%m-%d %H:%M:%S %Z"),
+        }
+        self._save()
+        return item
+
+    def update_item(self, item_id: str, text: str = "", check: str = "") -> GoalItem:
+        """Re-scope an OPEN item's text and/or check; a done item is refused like ``add_item``."""
+        self._require_goal()
+        item = self.item(item_id)
+        if item is None:
+            raise KeyError(f"no goal item {str(item_id).strip()}")
+        if item.status == "done":
+            raise ValueError(f"goal item {item.id} is already done (judge-confirmed) — use a different id")
+        if text := (text or "").strip():
+            item.text = text
+        if check := (check or "").strip():
+            item.check = check
         self._save()
         return item
 
@@ -2144,6 +2199,7 @@ def run_kanban_goal_loop(
 
 
 __all__ = [
+    "AGENT_TOOLS_NEED_MULTI",
     "CONTINUATION_PROMPT_TEMPLATE",
     "CONTINUATION_PROMPT_WITH_CONTRACT_TEMPLATE",
     "CONTINUATION_PROMPT_WITH_ITEMS_TEMPLATE",
@@ -2161,6 +2217,7 @@ __all__ = [
     "GoalManager",
     "GoalState",
     "ITEM_STATUSES",
+    "agent_tools_enabled",
     "clear_goal",
     "draft_contract",
     "judge_goal",

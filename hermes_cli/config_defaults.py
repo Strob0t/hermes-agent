@@ -1410,6 +1410,10 @@ DEFAULT_CONFIG = {
         # check: <check>). Each OPEN item is judged against its own check within one turn of
         # budget; the session goal is done only when no item is open. Off = one goal per session.
         "multi": False,
+        # Opt-in: model-facing goal tools (toolset ``goals``) so the worker records its goals with
+        # their own checks, reports progress and submits a judged completion claim itself. They act
+        # on the same goal items as /goal and need ``multi: true``. Off = /goal is the only surface.
+        "agent_tools": False,
         # API server (Open WebUI): "off" (default) passes /goal to the model as text; "inline" runs
         # /goal and the goal loop inside the chat-completions request, bounded by the turn budget.
         "api_server": "off",
