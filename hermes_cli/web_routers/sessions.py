@@ -812,7 +812,7 @@ async def get_session_messages(
         sid = _resolve_session_id(store, session_id)
         if not sid:
             return None
-        sid = store.lineage.resolve_resume_target(sid)
+        sid = _current_read_segment(store, sid)
         # Always page (an omitted limit used to load whole transcripts). Explicit
         # pagination anchors at the start; the default view is the latest page.
         default_page = limit is None
@@ -848,6 +848,16 @@ async def get_session_messages(
             "returned": len(projected_messages)}}
 
 
+def _current_read_segment(store, sid: str) -> str:
+    """The physical segment a transcript read serves: a local chat's receipt segment (auto-reset
+    children are skipped by ``resolve_resume_target``), then the compression tip."""
+    try:
+        sid = store.lineage.current_segments([sid]).get(sid, sid)
+    except Exception:
+        _log.debug("current_segments failed for %s; resolving without the receipt", sid, exc_info=True)
+    return store.lineage.resolve_resume_target(sid)
+
+
 def _timeline_session_id(store, session_id: str, owner: str) -> str:
     # Durable jump addresses are exact ids, never title/prefix guesses. A NULL
     # legacy owner belongs to this profile's store, just like /messages pages.
@@ -857,7 +867,7 @@ def _timeline_session_id(store, session_id: str, owner: str) -> str:
 
     if not owned(session_id):
         raise HTTPException(status_code=404, detail=_NOT_FOUND)
-    sid = store.lineage.resolve_resume_target(session_id)
+    sid = _current_read_segment(store, session_id)
     if not owned(sid):
         raise HTTPException(status_code=404, detail=_NOT_FOUND)
     return sid
