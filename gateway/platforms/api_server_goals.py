@@ -31,6 +31,28 @@ def api_server_goal_mode() -> str:
     return "inline" if value == "inline" else "off"
 
 
+def goal_max_turns(adapter: Any = None) -> int:
+    """``goals.max_turns`` for an inline goal, matching the gateway's own turn budget.
+
+    Prefers ``GatewayRunner._goal_max_turns_from_config`` (gateway/run_goals.py) so a profile's
+    override resolves exactly as it does for a gateway turn; falls back to reading the config.
+    """
+    from hermes_cli.goals import DEFAULT_MAX_TURNS
+
+    runner_helper = getattr(getattr(adapter, "gateway_runner", None), "_goal_max_turns_from_config", None)
+    if runner_helper is not None:
+        try:
+            return int(runner_helper() or DEFAULT_MAX_TURNS)
+        except Exception:
+            logger.debug("goal inline: runner max_turns lookup failed", exc_info=True)
+    try:
+        from hermes_cli.config import load_config
+
+        return int((load_config().get("goals") or {}).get("max_turns", DEFAULT_MAX_TURNS) or DEFAULT_MAX_TURNS)
+    except Exception:
+        return DEFAULT_MAX_TURNS
+
+
 def _goal_command_arg(message: Any) -> Optional[str]:
     """The argument of a ``/goal`` command message, else None (also for multimodal content)."""
     if not isinstance(message, str):
@@ -76,7 +98,8 @@ def make_goal_run_agent(adapter: Any) -> Optional[Callable[..., Awaitable[tuple]
                 except Exception:
                     logger.debug("goal inline: stream callback failed", exc_info=True)
 
-        mgr = goals.GoalManager(session_id=session_id)
+        max_turns = goal_max_turns(adapter)
+        mgr = goals.GoalManager(session_id=session_id, default_max_turns=max_turns)
         notes: list[str] = []
         arg = _goal_command_arg(run_kwargs.get("user_message"))
         if arg is not None:
@@ -100,7 +123,7 @@ def make_goal_run_agent(adapter: Any) -> Optional[Callable[..., Awaitable[tuple]
             session_id = (result.get("session_id") if isinstance(result, dict) else None) or session_id
             if _turn_failed(result):
                 break
-            mgr = goals.GoalManager(session_id=session_id)
+            mgr = goals.GoalManager(session_id=session_id, default_max_turns=max_turns)
             if not mgr.is_active():
                 break
             # ``agent_ref[0]`` is the agent the just-finished turn ran on (the streaming door passes

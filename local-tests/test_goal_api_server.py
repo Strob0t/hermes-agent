@@ -94,6 +94,42 @@ def test_inline_status_command_runs_no_turn(home):
     assert result["final_response"]
 
 
+def test_inline_goal_honours_configured_max_turns(home):
+    """goals.max_turns is the inline goal's turn budget, as it is for a gateway turn."""
+    with open(os.path.join(home, "config.yaml"), "w", encoding="utf-8") as fh:
+        fh.write("goals:\n  api_server: inline\n  max_turns: 6\n")
+    adapter = FakeAdapter("step one done")
+    run = _make(adapter)
+    assert run is not None
+    with patch.object(goals, "judge_goal", return_value=("done", "ok", False, None, False)):
+        asyncio.run(run(**_kwargs("/goal write the report")))
+    assert goals.load_goal(SID).max_turns == 6
+
+
+def test_inline_goal_max_turns_defaults_without_config(home):
+    """No goals.max_turns: the shared default, not a hard-coded one."""
+    _config(home, "inline")
+    adapter = FakeAdapter("step one done")
+    run = _make(adapter)
+    assert run is not None
+    with patch.object(goals, "judge_goal", return_value=("done", "ok", False, None, False)):
+        asyncio.run(run(**_kwargs("/goal write the report")))
+    assert goals.load_goal(SID).max_turns == goals.DEFAULT_MAX_TURNS
+
+
+def test_inline_goal_max_turns_prefers_the_runner_helper(home):
+    """A runner-resolved budget (profile override) wins over the plain config read."""
+    from gateway.platforms.api_server_goals import goal_max_turns
+    from types import SimpleNamespace
+
+    with open(os.path.join(home, "config.yaml"), "w", encoding="utf-8") as fh:
+        fh.write("goals:\n  api_server: inline\n  max_turns: 6\n")
+    adapter = SimpleNamespace(gateway_runner=SimpleNamespace(
+        _goal_max_turns_from_config=lambda: 11))
+    assert goal_max_turns(adapter) == 11
+    assert goal_max_turns(None) == 6
+
+
 def test_inline_without_goal_runs_one_plain_turn(home):
     _config(home, "inline")
     adapter = FakeAdapter("plain answer")
