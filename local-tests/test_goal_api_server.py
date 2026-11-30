@@ -130,6 +130,46 @@ def test_inline_goal_max_turns_prefers_the_runner_helper(home):
     assert goal_max_turns(None) == 6
 
 
+LONG_GOAL = (
+    "Create the file result.txt whose first line is the sum of the integers in numbers.txt. "
+    "Work rule: in each turn do exactly one step, then end the turn with one short status line. "
+    "Never do two steps in one turn, and never guess a number you have not read from the file. "
+    "Check: read result.txt back and compare the first line with the sum you computed yourself. "
+    "Report the sum and the file path in the last line of the final turn, and nothing else."
+)
+
+
+def test_inline_kickoff_carries_the_goal_text(home):
+    """The ``/goal`` request text is not transcript history: a fresh goal must kick with the goal.
+
+    ``goal_kick_prompt`` replaces the goal with ``GOAL_ALREADY_SEEN_KICK`` when the last user
+    message already holds it. Passing the ``/goal ...`` request itself made every long goal look
+    already-seen, so the model got the pointer and never the goal.
+    """
+    assert len(LONG_GOAL) >= goals._GOAL_REPASTE_MIN_CHARS
+    _config(home, "inline")
+    adapter = FakeAdapter("done")
+    run = _make(adapter)
+    with patch.object(goals, "judge_goal", return_value=("done", "ok", False, None, False)):
+        asyncio.run(run(**_kwargs("/goal " + LONG_GOAL)))
+    assert adapter.calls[0]["user_message"] == LONG_GOAL
+    assert goals.GOAL_ALREADY_SEEN_KICK not in adapter.calls[0]["user_message"]
+
+
+def test_inline_kickoff_points_back_when_history_holds_the_goal(home):
+    """A goal pasted as the previous user turn still kicks with the short pointer, not a re-paste."""
+    _config(home, "inline")
+    adapter = FakeAdapter("done")
+    run = _make(adapter)
+    kw = dict(_kwargs("/goal " + LONG_GOAL),
+              conversation_history=[{"role": "user", "content": LONG_GOAL},
+                                    {"role": "assistant", "content": "understood"},
+                                    {"role": "user", "content": LONG_GOAL}])
+    with patch.object(goals, "judge_goal", return_value=("done", "ok", False, None, False)):
+        asyncio.run(run(**kw))
+    assert adapter.calls[0]["user_message"] == goals.GOAL_ALREADY_SEEN_KICK
+
+
 def test_inline_without_goal_runs_one_plain_turn(home):
     _config(home, "inline")
     adapter = FakeAdapter("plain answer")

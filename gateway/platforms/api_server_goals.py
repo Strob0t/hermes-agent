@@ -103,9 +103,13 @@ def make_goal_run_agent(adapter: Any) -> Optional[Callable[..., Awaitable[tuple]
         notes: list[str] = []
         arg = _goal_command_arg(run_kwargs.get("user_message"))
         if arg is not None:
+            # The last user message the MODEL has seen, not this request: the ``/goal <text>``
+            # request text itself always contains the goal, so passing it made every goal of
+            # re-paste length kick with the already-seen pointer and never the goal text.
+            seen_message = goals.last_user_message_content(run_kwargs.get("conversation_history"))
             cmd = await _in_executor(lambda: dispatch_goal_command(
                 mgr, arg, authorize_gate=lambda: "Quality gates cannot be added over the API server.",
-                last_user_message=run_kwargs.get("user_message")))
+                last_user_message=seen_message))
             notes.append(cmd.output)
             emit(cmd.output + "\n\n")
             if not (cmd.kickoff and cmd.prompt):
