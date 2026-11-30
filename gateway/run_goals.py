@@ -100,6 +100,23 @@ class GatewayGoalsMixin:
             return lambda sid: HeartbeatManager(session_id=sid)
         return await self._manager_for_event(event, "heartbeat", _load)
 
+    async def _apply_owner_message_to_goal(self, event: MessageEvent) -> None:
+        """goals.owner_gate pre-turn hook: let one real owner message release or pause the goal
+        loop before its turn runs. Off (the default) it never touches the goal."""
+        from hermes_cli.goals import is_goal_continuation, owner_gate_enabled
+        if not owner_gate_enabled():
+            return
+        text = getattr(event, "text", "") or ""
+        # Our own continuation re-enters as a user-role event; it is this loop's voice, not the
+        # owner's, and reading it as an owner message would pause the loop that produced it.
+        if is_goal_continuation(text):
+            return
+        mgr, _entry = await self._get_goal_manager_for_event(event)
+        if mgr is None or not mgr.has_goal():
+            return
+        with suppress(Exception):
+            await self._run_in_executor_with_context(lambda: mgr.on_owner_message(text))
+
     @staticmethod
     def _synthetic_prompt_event(source: Any, text: str, *, internal: bool = False) -> MessageEvent:
         """Build the TEXT event used to inject a goal/heartbeat/loop prompt into a session.

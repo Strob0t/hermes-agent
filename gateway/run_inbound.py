@@ -1393,6 +1393,13 @@ class GatewayInboundMixin(
         if _handled:
             return _result
 
+        # goals.owner_gate: a non-internal event that survived command dispatch is the owner
+        # speaking. Applied before the turn so a "go" releases the loop and anything else pauses
+        # it for this very turn. Internal/synthetic events (notifications, our own continuations)
+        # are not the owner and never reach this.
+        if not is_internal and not event.get_command():
+            await self._apply_owner_message_to_goal(event)
+
         # Pending exec approvals go through /approve and /deny only — no bare-text matching, or a
         # conversational "yes" would execute a dangerous command.
         if not is_internal:

@@ -551,6 +551,9 @@ class GoalState:
     # goals.multi: several goal items under one session goal, each judged against its own check.
     # Defaults empty so old state_meta rows load unchanged and the single-goal path is untouched.
     items: list[GoalItem] = field(default_factory=list)
+    # goals.owner_gate: the goal is set but no loop may run until an owner message says "go".
+    # Defaults False so old state_meta rows load unchanged and the ungated path is untouched.
+    awaiting_go: bool = False
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)
@@ -582,6 +585,7 @@ class GoalState:
                 item for item in (GoalItem.from_dict(i) for i in (data.get("items") or []))
                 if item is not None
             ],
+            awaiting_go=bool(data.get("awaiting_go")),
             **ints, **floats,
         )
 
@@ -901,6 +905,51 @@ def multi_enabled() -> bool:
 def agent_tools_enabled() -> bool:
     """``goals.agent_tools``: the model-facing goal tools (goal_set, goal_status, ...)."""
     return _goals_option("agent_tools", False, _as_bool)
+
+
+def owner_gate_enabled() -> bool:
+    """``goals.owner_gate``: a new goal waits for an owner message with "go", and every other
+    owner message pauses the running loop."""
+    return _goals_option("owner_gate", False, _as_bool)
+
+
+# "go" as a whole word anywhere in the message, so "4B 5C go" and "list ok, go" both count.
+_GO_WORD_RE = re.compile(r"(?i)\bgo\b")
+PAUSED_BY_OWNER_MESSAGE = "owner message"
+AWAITING_GO_REASON = "awaiting go"
+AWAITING_GO_OUTPUT = (
+    "The goal waits for your go. Review it above and write a message with the word 'go' to start "
+    "the loop. Every other message keeps it paused.")
+AWAITING_GO_TOOL_NOTE = (
+    "No loop runs yet. Show this goal list to the owner in the owner's language, in your own "
+    "words, ask the owner to write 'go', and end your turn. The loop starts on that message.")
+_CONTINUATION_PREFIXES: Optional[tuple[str, ...]] = None
+
+
+def _continuation_prefixes() -> tuple[str, ...]:
+    """First line of every prompt this module feeds back into a session. Built on first use:
+    the kanban template and the kick pointer are defined further down this module."""
+    global _CONTINUATION_PREFIXES
+    if _CONTINUATION_PREFIXES is None:
+        _CONTINUATION_PREFIXES = tuple(sorted({
+            template.split("\n", 1)[0] for template in (
+                CONTINUATION_PROMPT_TEMPLATE, CONTINUATION_PROMPT_WITH_CONTRACT_TEMPLATE,
+                CONTINUATION_PROMPT_WITH_ITEMS_TEMPLATE, CONTINUATION_PROMPT_WITH_SUBGOALS_TEMPLATE,
+                CONTINUATION_PROMPT_GATE_FAILED_TEMPLATE, KANBAN_GOAL_CONTINUATION_TEMPLATE,
+                GOAL_ALREADY_SEEN_KICK,
+            )
+        }))
+    return _CONTINUATION_PREFIXES
+
+
+def is_goal_continuation(text: Any) -> bool:
+    """True for a goal continuation prompt this module generated, not something the owner typed.
+
+    Those prompts re-enter the session as user-role messages, so the go gate must not read one as
+    the owner speaking: it would pause the very loop that produced it."""
+    if isinstance(text, list):
+        text = " ".join(str(b.get("text", "")) for b in text if isinstance(b, dict))
+    return str(text or "").lstrip().startswith(_continuation_prefixes())
 
 
 def _judge_response_window(text: str) -> str:
@@ -1318,6 +1367,9 @@ class GoalManager:
                 return f"⏳ Goal (parked {remaining}s — {wr}, {meta}): {s.goal}"
             return f"⊙ Goal (active, {meta}): {s.goal}"
         if s.status == "paused":
+            # goals.owner_gate: name the gate, so the owner reads what releases it.
+            if s.awaiting_go:
+                return f"⏸ Goal (waiting for your 'go', {meta}): {s.goal}"
             extra = f" — {s.paused_reason}" if s.paused_reason else ""
             return f"⏸ Goal (paused, {meta}{extra}): {s.goal}"
         if s.status == "done":
@@ -1358,13 +1410,55 @@ class GoalManager:
         # already verified; the open ones belong to the replaced goal and go.
         carried = ([replace(i) for i in self._state.items if i.status == "done"]
                    if self._state is not None and multi_enabled() else [])
+        # goals.owner_gate: a fresh goal is parked until the owner writes "go", so no loop can run
+        # on a goal list the owner has not seen. Without the key the goal goes active, as before.
+        gated = owner_gate_enabled()
         self._state = GoalState(
-            goal=goal, status="active", turns_used=0, created_at=time.time(), last_turn_at=0.0,
-            max_turns=int(max_turns) if max_turns else self.default_max_turns,
+            goal=goal, status="paused" if gated else "active", turns_used=0, created_at=time.time(),
+            last_turn_at=0.0, max_turns=int(max_turns) if max_turns else self.default_max_turns,
             contract=contract if contract is not None else GoalContract(),
             items=carried,
+            paused_reason=AWAITING_GO_REASON if gated else None,
+            awaiting_go=gated,
         )
         return self._save()
+
+    def await_go(self) -> Optional[GoalState]:
+        """goals.owner_gate: park an existing goal back on the go gate (a changed goal list needs a
+        new go). No-op without a goal."""
+        if self._state is None:
+            return None
+        self._state.awaiting_go = True
+        self._state.status = "paused"
+        self._state.paused_reason = AWAITING_GO_REASON
+        self._state.clear_wait()
+        return self._save()
+
+    def on_owner_message(self, text: Any) -> Optional[str]:
+        """goals.owner_gate: apply one real owner message to the goal BEFORE its turn runs.
+
+        ``"go"`` as a whole word starts (or restarts) the loop without resetting the turn budget;
+        every other owner message pauses an active loop so the agent answers the person instead of
+        working on. Returns ``"go"``, ``"paused"``, or None when nothing changed. A goal
+        continuation prompt is this module's own voice and never counts."""
+        # A done or cleared goal is finished: no owner word reopens judge-confirmed work.
+        if self._state is None or not self.has_goal() or is_goal_continuation(text):
+            return None
+        if isinstance(text, list):
+            text = " ".join(str(b.get("text", "")) for b in text if isinstance(b, dict))
+        if _GO_WORD_RE.search(str(text or "")):
+            if not self._state.awaiting_go and self._state.status == "active":
+                return None
+            self._state.awaiting_go = False
+            self._state.status = "active"
+            self._state.paused_reason = None
+            self._state.clear_wait()
+            self._save()
+            return "go"
+        if self._state.status != "active":
+            return None
+        self.pause(PAUSED_BY_OWNER_MESSAGE)
+        return "paused"
 
     def set_contract(self, contract: GoalContract) -> Optional[GoalState]:
         """Attach or replace the completion contract on the active goal."""
@@ -1392,6 +1486,9 @@ class GoalManager:
             return self._state
         self._state.status = "active"
         self._state.paused_reason = None
+        # goals.owner_gate: an explicit /goal resume IS the owner releasing the gate, so the
+        # loop must not fall straight back onto it. Without the key the field is already False.
+        self._state.awaiting_go = False
         self._state.clear_wait()   # resuming starts fresh
         if reset_budget:
             self._state.turns_used = 0
@@ -1474,7 +1571,12 @@ class GoalManager:
             raise ValueError(f"goal item {item_id} already exists")
         item = GoalItem(id=item_id, text=text, check=(check or "").strip())
         state.items.append(item)
-        self._save()
+        # goals.owner_gate: the goal list the owner approved just changed, so the new list needs
+        # its own go before the loop may work on it. Without the key nothing moves here.
+        if owner_gate_enabled():
+            self.await_go()
+        else:
+            self._save()
         return item
 
     def remove_item(self, item_id: str) -> GoalItem:
@@ -2024,6 +2126,12 @@ class GoalManager:
         ``parent_agent`` is the agent of the finished turn; only ``goals.judge.mode: verifier`` uses
         it (to launch the read-only verifier child), so the default judge path is unaffected."""
         state = self._state
+        # goals.owner_gate: the owner holds the loop. Quiesce without a judge call and without
+        # burning a turn — the next owner "go" releases it with the budget intact. Checked before
+        # the status gate so the decision names the gate instead of a bare "no active goal".
+        if state is not None and (state.awaiting_go or state.paused_reason == PAUSED_BY_OWNER_MESSAGE):
+            return _decision(state.status, False, None, "owner_gate",
+                             state.paused_reason or AWAITING_GO_REASON, "")
         if state is None or state.status != "active":
             return _decision(state.status if state else None, False, None, "inactive", "no active goal", "")
 
@@ -2292,6 +2400,9 @@ def run_kanban_goal_loop(
 
 __all__ = [
     "AGENT_TOOLS_NEED_MULTI",
+    "AWAITING_GO_OUTPUT",
+    "AWAITING_GO_REASON",
+    "AWAITING_GO_TOOL_NOTE",
     "CONTINUATION_PROMPT_TEMPLATE",
     "CONTINUATION_PROMPT_WITH_CONTRACT_TEMPLATE",
     "CONTINUATION_PROMPT_WITH_ITEMS_TEMPLATE",
@@ -2309,13 +2420,16 @@ __all__ = [
     "GoalManager",
     "GoalState",
     "ITEM_STATUSES",
+    "PAUSED_BY_OWNER_MESSAGE",
     "agent_tools_enabled",
     "clear_goal",
     "draft_contract",
+    "is_goal_continuation",
     "judge_goal",
     "load_goal",
     "migrate_goal_to_session",
     "multi_enabled",
+    "owner_gate_enabled",
     "parse_contract",
     "run_gate",
     "run_kanban_goal_loop",

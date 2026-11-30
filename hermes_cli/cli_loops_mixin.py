@@ -830,6 +830,20 @@ class CLILoopsMixin:
                 and mgr.state is not None and getattr(self, "_subagent_monitor", None) is None):
             _cprint(f"  {_DIM}{t('cli.loop.remaining', label=mgr.state.remaining_label())}{_RST}")
 
+    def _apply_owner_message_to_goal(self, text) -> None:
+        """goals.owner_gate pre-turn hook: let one real owner message release or pause the goal
+        loop before this turn runs. Off (the default) it never touches the goal."""
+        from hermes_cli.goals import owner_gate_enabled
+        if not owner_gate_enabled():
+            return
+        mgr = self._get_goal_manager()
+        if mgr is None or not mgr.has_goal():
+            return
+        try:
+            mgr.on_owner_message(text)
+        except Exception as exc:
+            logging.debug("goal owner gate failed: %s", exc)
+
     def _maybe_continue_goal_after_turn(self) -> None:
         """Post-turn hook: judge the goal and maybe re-queue a continuation. A real user
         message already queued preempts judging (re-judged after their turn). Ctrl+C

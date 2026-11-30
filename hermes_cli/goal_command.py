@@ -126,7 +126,11 @@ def _item_add(mgr, arg):
     item_id, text, check = _parse_item_add(arg)
     item = mgr.add_item(item_id, text, check)
     suffix = f" — check: {item.check}" if item.check else " (no own check — the goal's contract applies)"
-    return GoalCommandResult(f"⊙ Goal item added: {item.id}: {item.text}{suffix}\n{mgr.render_items()}")
+    output = f"⊙ Goal item added: {item.id}: {item.text}{suffix}\n{mgr.render_items()}"
+    # goals.owner_gate: add_item re-armed the gate — the changed list needs its own go.
+    if getattr(mgr.state, "awaiting_go", False):
+        output += f"\n{goals.AWAITING_GO_OUTPUT}"
+    return GoalCommandResult(output)
 
 
 def _item_remove(mgr, arg):
@@ -228,6 +232,10 @@ def _set(mgr, arg, *, drafting, last_user_message, render, progress):
         output += (f"\nAfter each turn, a judge model checks if the goal is done{against}. "
                    "Hermes keeps working until it is, you pause/clear it, or the budget is "
                    "exhausted. Use /goal status, /goal show, /goal pause, /goal resume, /goal clear.")
+    # goals.owner_gate: mgr.set() parked the goal on the go gate, so this command starts no turn.
+    # The owner reads the goal above and writes "go" to release it.
+    if getattr(state, "awaiting_go", False):
+        return GoalCommandResult(f"{output}\n{goals.AWAITING_GO_OUTPUT}")
     return GoalCommandResult(output, goals.goal_kick_prompt(state.goal, last_user_message), kickoff=True)
 
 

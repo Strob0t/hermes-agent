@@ -159,6 +159,10 @@ class CLITuiRuntimeMixin:
             from hermes_cli.cli_inline_images import print_inline_images
             print_inline_images(self, submit_images)
 
+        # goals.owner_gate: this is a real typed turn, so it is the owner speaking. Applied before
+        # chat() so a "go" releases the loop and anything else pauses it for this very turn.
+        self._apply_owner_message_to_goal(notification_preview or user_input)
+
         self._program_turn_outcome = None
         self._agent_running = self._interactive_turn = True
         self._sync_program_status()

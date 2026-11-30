@@ -196,6 +196,13 @@ def goal_set(goals: Any, session_id: Optional[str] = None) -> str:
     note = ", ".join(part for part in (
         f"added {', '.join(added)}" if added else "",
         f"re-scoped {', '.join(rescoped)}" if rescoped else "") if part)
+    # goals.owner_gate: this list is the model's proposal, not approved work. Arm the gate (a
+    # re-scope-only call never went through add_item) and tell the model to ask for the go.
+    from hermes_cli.goals import AWAITING_GO_TOOL_NOTE, owner_gate_enabled
+
+    if owner_gate_enabled():
+        mgr.await_go()
+        return f"Goal items recorded ({note}).\n\n{_items_report(mgr)}\n\n{AWAITING_GO_TOOL_NOTE}"
     return f"Goal items recorded ({note}).\n\n{_items_report(mgr)}"
 
 

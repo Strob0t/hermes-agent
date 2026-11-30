@@ -116,8 +116,14 @@ def make_goal_run_agent(adapter: Any) -> Optional[Callable[..., Awaitable[tuple]
                 return {"final_response": cmd.output, "completed": True, "messages": [],
                         "session_id": session_id, "goal_command": True}, {}
             run_kwargs = dict(run_kwargs, user_message=cmd.prompt)
-        elif not mgr.is_active():
-            return await adapter._run_agent(**run_kwargs)
+        else:
+            # goals.owner_gate: the request text is the owner speaking (a continuation below never
+            # re-enters here — this runner drives those turns itself). A "go" releases the loop,
+            # anything else pauses it, both before this turn runs.
+            if goals.owner_gate_enabled() and mgr.has_goal():
+                await _in_executor(lambda: mgr.on_owner_message(run_kwargs.get("user_message")))
+            if not mgr.is_active():
+                return await adapter._run_agent(**run_kwargs)
 
         # Only the streaming door passes its own ``agent_ref`` (it interrupts the turn through the
         # list). A non-streaming request has none, so without this the verifier judge below got

@@ -1417,6 +1417,11 @@ DEFAULT_CONFIG = {
         # API server (Open WebUI): "off" (default) passes /goal to the model as text; "inline" runs
         # /goal and the goal loop inside the chat-completions request, bounded by the turn budget.
         "api_server": "off",
+        # Opt-in: the owner holds the loop. A newly set goal waits for an owner message with the
+        # word "go" before any continuation runs, and every other owner message pauses the loop
+        # so the agent answers the person first ("go" releases it again, budget intact).
+        # Off = a goal starts its loop as soon as it is set.
+        "owner_gate": False,
     },
     # Loops — /loop re-runs a prompt or slash command on a cadence in-session. Fixed interval fires
     # on the user's clock; self-paced (no interval) starts at the floor and backs off exponentially

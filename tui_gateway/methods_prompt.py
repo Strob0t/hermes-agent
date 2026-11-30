@@ -877,6 +877,9 @@ def _(rid, params: dict) -> dict:
     session, err = _sess_nowait(params, rid)
     if err:
         return err
+    # goals.owner_gate: a prompt.submit is the owner typing. Applied before the turn is claimed,
+    # so a "go" releases the loop and anything else pauses it for this very turn.
+    _apply_owner_message_to_goal(session, text)
     from tools.bot_relay import DeliveryAuthor
 
     # Only the relay handler can build a DeliveryAuthor. A dict here is a client claiming a sender.
