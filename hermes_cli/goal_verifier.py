@@ -130,6 +130,10 @@ def run_verifier(
         context=VERIFIER_SYSTEM,
         role="leaf",
         allowed_toolsets=toolsets,
+        # Toolsets alone cannot express "read only": toolset ``file`` also carries write_file and
+        # patch. The dispatch whitelist is what actually keeps the verifier from touching the state
+        # it is meant to observe.
+        read_only_tools=tuple(sorted(VERIFIER_READ_TOOLS)),
     )
 
     try:

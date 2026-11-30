@@ -54,6 +54,9 @@ class SubagentLaunchRequest:
     provider: Optional[str] = None
     allowed_toolsets: Optional[tuple[str, ...]] = None
     blocked_tools: tuple[str, ...] = ()
+    # Dispatch-side whitelist for the child run: any tool outside it is refused when the child
+    # calls it. ``None`` leaves dispatch untouched, which is what every ordinary launch wants.
+    read_only_tools: Optional[tuple[str, ...]] = None
     working_directory: Optional[str] = None
     parent_session_id: Optional[str] = None
     correlation_id: Optional[str] = None
@@ -189,6 +192,34 @@ def get_active_subagent_parent() -> Any:
     return ref() if ref is not None else None
 
 
+@contextmanager
+def _read_only_dispatch(read_only_tools: Optional[tuple[str, ...]]):
+    """Refuse every tool outside ``read_only_tools`` while the child runs.
+
+    The whitelist in ``hermes_cli.plugins`` is thread-local and the child runs in an ``_EXECUTOR``
+    worker, so it has to be set here rather than by the caller of ``launch``. The worker threads are
+    reused, hence the unconditional clear: a leaked whitelist would gag the next child.
+    """
+    if not read_only_tools:
+        yield
+        return
+    from hermes_cli.plugins import clear_thread_tool_whitelist, set_thread_tool_whitelist
+
+    allowed = set(read_only_tools)
+    set_thread_tool_whitelist(
+        allowed,
+        deny_msg_fmt=(
+            "Read-only subagent denied {tool_name}: this child may only call "
+            + ", ".join(sorted(allowed))
+            + ". Do not retry {tool_name}."
+        ),
+    )
+    try:
+        yield
+    finally:
+        clear_thread_tool_whitelist()
+
+
 def _opt_str(value: Any) -> bool:
     return value is None or isinstance(value, str)
 
@@ -230,6 +261,10 @@ _REQUEST_REJECTIONS: tuple[tuple[Callable[[Any], bool], str], ...] = (
      "working_directory is not supported because Hermes delegates use isolated task environments."),
     (lambda r: bool(r.blocked_tools),
      "Per-tool blocking is not supported; use allowed_toolsets. Hermes always blocks unsafe child tools."),
+    (lambda r: r.read_only_tools is not None and (
+        not isinstance(r.read_only_tools, tuple) or not r.read_only_tools
+        or not all(isinstance(name, str) and name.strip() for name in r.read_only_tools)),
+     "read_only_tools must be a non-empty tuple of tool names, or None."),
 )
 
 
@@ -246,7 +281,7 @@ def _coerce_request(request: Any) -> SubagentLaunchRequest:
     unknown = set(values) - {field.name for field in dataclasses.fields(SubagentLaunchRequest)}
     if unknown:
         raise SubagentLifecycleError(f"Unknown request fields: {', '.join(sorted(map(str, unknown)))}.")
-    for name in ("allowed_toolsets", "blocked_tools"):
+    for name in ("allowed_toolsets", "blocked_tools", "read_only_tools"):
         if isinstance(values.get(name), list):
             values[name] = tuple(values[name])
     try:
@@ -317,7 +352,7 @@ class SubagentLifecycleService:
             _REGISTRY.records[subagent_id] = record
             if request.correlation_id:
                 _REGISTRY.correlations[correlation_key] = subagent_id
-        record.future = _EXECUTOR.submit(self._run, record, request.goal, parent)
+        record.future = _EXECUTOR.submit(self._run, record, request.goal, parent, request.read_only_tools)
         return handle
 
     def status(self, handle: SubagentHandle | Mapping[str, Any]) -> SubagentStatus:
@@ -410,14 +445,15 @@ class SubagentLifecycleService:
             if handle.correlation_id:
                 _REGISTRY.correlations.pop((handle.parent_session_id, handle.correlation_id), None)
 
-    def _run(self, record: _Record, goal: str, parent: Any) -> None:
+    def _run(self, record: _Record, goal: str, parent: Any, read_only_tools: Optional[tuple[str, ...]] = None) -> None:
         with _REGISTRY.lock:
             if record.state is not SubagentState.CANCEL_REQUESTED:
                 record.state = SubagentState.RUNNING
             record.started_at = record.updated_at = time.time()
         try:
             from tools.delegate_tool import _run_child_lifecycle
-            raw = _run_child_lifecycle(0, goal, record.agent, parent)
+            with _read_only_dispatch(read_only_tools):
+                raw = _run_child_lifecycle(0, goal, record.agent, parent)
             is_dict = isinstance(raw, dict)
             raw = raw if is_dict else {}
             status = str(raw.get("status", "error"))
