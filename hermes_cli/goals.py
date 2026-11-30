@@ -16,7 +16,7 @@ import re
 import subprocess
 import threading
 import time
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, asdict, replace
 from datetime import datetime, timezone, UTC
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -1318,10 +1318,16 @@ class GoalManager:
         goal = (goal or "").strip()
         if not goal:
             raise ValueError("goal text is empty")
+        # goals.multi: a judge-confirmed item is a fact about the system, not about the goal text.
+        # A new session goal therefore inherits the done items instead of re-opening work that is
+        # already verified; the open ones belong to the replaced goal and go.
+        carried = ([replace(i) for i in self._state.items if i.status == "done"]
+                   if self._state is not None and multi_enabled() else [])
         self._state = GoalState(
             goal=goal, status="active", turns_used=0, created_at=time.time(), last_turn_at=0.0,
             max_turns=int(max_turns) if max_turns else self.default_max_turns,
             contract=contract if contract is not None else GoalContract(),
+            items=carried,
         )
         return self._save()
 
@@ -1343,6 +1349,12 @@ class GoalManager:
     def resume(self, *, reset_budget: bool = True) -> Optional[GoalState]:
         if not self._state:
             return None
+        # goals.multi: a goal that is done because the judge confirmed every item stays done. A
+        # resume that re-activated it would re-judge verified work and could flip a confirmed
+        # result on a worse judge day. Without the key resume() behaves exactly as before.
+        if multi_enabled() and self._state.status == "done" and self._state.items and not self._state.open_items():
+            logger.info("goal resume: every item is judge-confirmed done — goal stays done")
+            return self._state
         self._state.status = "active"
         self._state.paused_reason = None
         self._state.clear_wait()   # resuming starts fresh
@@ -1419,7 +1431,11 @@ class GoalManager:
             raise ValueError("goal item id is empty")
         if not text:
             raise ValueError("goal item text is empty")
-        if self.item(item_id) is not None:
+        if (existing := self.item(item_id)) is not None:
+            # A done item is judge-confirmed: re-adding its id would silently reopen verified work.
+            if existing.status == "done":
+                raise ValueError(f"goal item {item_id} is already done (judge-confirmed) — "
+                                 "use a different id")
             raise ValueError(f"goal item {item_id} already exists")
         item = GoalItem(id=item_id, text=text, check=(check or "").strip())
         state.items.append(item)

@@ -48,6 +48,10 @@ def _resume(mgr, arg, render):
     state = mgr.resume()
     if state is None:
         return GoalCommandResult(render("gateway.goal.no_resume", "No goal to resume."))
+    # goals.multi: resume() refuses to re-activate a goal whose every item the judge confirmed.
+    if state.status == "done":
+        return GoalCommandResult(f"✓ Goal stays done — every item is judge-confirmed: {state.goal}\n"
+                                 f"{mgr.render_items()}")
     return GoalCommandResult(render("gateway.goal.resumed", "▶ Goal resumed: {goal}", goal=state.goal),
                              prompt=mgr.next_continuation_prompt())
 
