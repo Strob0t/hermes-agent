@@ -478,18 +478,18 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 
 ## Goal loop on the API server
 - purpose: Opt-in inline run of /goal and its continuations inside a chat-completions request of the api_server and the webapp, bounded by the turn budget.
-- commits: 07d2d630ca
-- files: A gateway/platforms/api_server_goals.py; A local-tests/test_goal_api_server.py; M gateway/platforms/api_server_openai_routes.py; M hermes_cli/config_defaults.py
-- tests: local-tests/test_goal_api_server.py
+- commits: 07d2d630ca 0806de91ec f3e5a0a317
+- files: A gateway/platforms/api_server_goals.py; A local-tests/test_goal_api_server.py; A local-tests/test_goal_api_server_single_loop.py; M gateway/platforms/api_server_openai_routes.py; M gateway/run_goals.py; M hermes_cli/config_defaults.py
+- tests: local-tests/test_goal_api_server.py local-tests/test_goal_api_server_single_loop.py
 - config: goals.api_server
 - keywords: api server, chat completions, goal loop, open webui, inline
 - decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
 
 ## Goal verifier judge
 - purpose: Opt-in verifier judge that checks the goal in a fresh-context child with read-only tools, enforced at dispatch, and falls back to the llm judge when it cannot run.
-- commits: f9d4156c9a c311f9e128
-- files: A hermes_cli/goal_verifier.py; A local-tests/test_goal_verifier.py; A local-tests/test_goal_verifier_readonly.py; M agent/subagent_lifecycle.py; M hermes_cli/config_defaults.py; M hermes_cli/goals.py
-- tests: local-tests/test_goal_verifier.py local-tests/test_goal_verifier_readonly.py
+- commits: f9d4156c9a c311f9e128 6c39a99790
+- files: A hermes_cli/goal_verifier.py; A local-tests/test_goal_verifier.py; A local-tests/test_goal_verifier_parent.py; A local-tests/test_goal_verifier_readonly.py; M agent/subagent_lifecycle.py; M gateway/platforms/api_server_goals.py; M gateway/run_goals.py; M hermes_cli/cli_loops_mixin.py; M hermes_cli/config_defaults.py; M hermes_cli/goals.py; M tui_gateway/prompt_turn.py
+- tests: local-tests/test_goal_verifier.py local-tests/test_goal_verifier_parent.py local-tests/test_goal_verifier_readonly.py
 - config: goals.judge.mode
 - keywords: goal verifier, fresh context, read-only tools, subagent, judge mode
 - decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
