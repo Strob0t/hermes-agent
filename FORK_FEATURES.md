@@ -487,9 +487,9 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 
 ## Goal verifier judge
 - purpose: Opt-in verifier judge that checks the goal in a fresh-context child with read-only tools, enforced at dispatch, and falls back to the llm judge when it cannot run.
-- commits: f9d4156c9a c311f9e128 6c39a99790
-- files: A hermes_cli/goal_verifier.py; A local-tests/test_goal_verifier.py; A local-tests/test_goal_verifier_parent.py; A local-tests/test_goal_verifier_readonly.py; M agent/subagent_lifecycle.py; M gateway/platforms/api_server_goals.py; M gateway/run_goals.py; M hermes_cli/cli_loops_mixin.py; M hermes_cli/config_defaults.py; M hermes_cli/goals.py; M tui_gateway/prompt_turn.py
-- tests: local-tests/test_goal_verifier.py local-tests/test_goal_verifier_parent.py local-tests/test_goal_verifier_readonly.py
+- commits: f9d4156c9a c311f9e128 6c39a99790 d1b313ab83
+- files: A hermes_cli/goal_verifier.py; A local-tests/test_goal_api_server_authority.py; A local-tests/test_goal_verifier.py; A local-tests/test_goal_verifier_parent.py; A local-tests/test_goal_verifier_readonly.py; M agent/subagent_lifecycle.py; M gateway/platforms/api_server.py; M gateway/platforms/api_server_goals.py; M gateway/run_goals.py; M gateway/session_api_turn.py; M hermes_cli/cli_loops_mixin.py; M hermes_cli/config_defaults.py; M hermes_cli/goals.py; M tui_gateway/prompt_turn.py
+- tests: local-tests/test_goal_api_server_authority.py local-tests/test_goal_verifier.py local-tests/test_goal_verifier_parent.py local-tests/test_goal_verifier_readonly.py
 - config: goals.judge.mode
 - keywords: goal verifier, fresh context, read-only tools, subagent, judge mode
 - decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
