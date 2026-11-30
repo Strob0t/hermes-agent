@@ -554,3 +554,13 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
 - switch: goals.agent_tools (default false, needs goals.multi: true). It turns on the toolset goals with goal_set, goal_status, goal_progress, goal_claim, goal_decision and goal_block. A blocked or owner item gets no judge call; the other open items get a continuation.
 
+## Goal loop: go gate
+- purpose: Opt-in go gate for the goal loop, so a new goal waits for an owner message with the word "go", and each other owner message pauses the loop until the next go.
+- commits: 85892f94c1 67bbb50bfe
+- files: M gateway/platforms/api_server_goals.py; M gateway/run_goals.py; M gateway/run_inbound.py; M hermes_cli/cli_loops_mixin.py; M hermes_cli/cli_tui_runtime_mixin.py; M hermes_cli/config_defaults.py; M hermes_cli/goal_command.py; M hermes_cli/goals.py; A local-tests/test_goal_owner_gate.py; A local-tests/test_goal_owner_gate_wiring.py; M tools/goal_tools.py; M tui_gateway/methods_prompt.py; M tui_gateway/prompt_turn.py
+- tests: local-tests/test_goal_owner_gate.py local-tests/test_goal_owner_gate_wiring.py
+- config: goals.owner_gate
+- keywords: go gate, owner gate, owner message, goal approval, pause on owner message, awaiting go
+- decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
+- switch: goals.owner_gate (default false). On, GoalManager.set parks the new goal with status paused and awaiting_go, so /goal and goal_set start no turn and ask the owner for a go. GoalManager.on_owner_message runs before the turn at all 4 entry points: the CLI (cli_tui_runtime_mixin), the webapp (methods_prompt prompt.submit), the gateway (run_inbound) and the API server (api_server_goals, needs goals.api_server: inline). A go as a whole word activates the goal and keeps the turn budget; each other owner message pauses it with the reason "owner message". A goal continuation prompt is this fork's own voice and never counts as an owner message. evaluate_after_turn gives the verdict owner_gate and spends no turn while the gate holds. A new goal item re-arms the gate, because the changed list needs its own go; /goal resume releases it.
+
