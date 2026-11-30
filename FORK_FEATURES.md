@@ -513,3 +513,34 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - config: goals.judge.on_error goals.judge.max_errors
 - keywords: goal judge, judge failure, pause, error counter, fail open
 - decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
+
+## Goal loop: several goals per session
+- purpose: Opt-in support for several goals in one session, each with its own check, managed with item commands.
+- commits: 1866e04fd0 dbd97ad6f7
+- files: M hermes_cli/config_defaults.py; M hermes_cli/goal_command.py; M hermes_cli/goals.py; A local-tests/test_goal_multi.py; A local-tests/test_goal_done_sticky.py
+- tests: local-tests/test_goal_multi.py local-tests/test_goal_done_sticky.py
+- config: goals.multi
+- keywords: goal loop, several goals, goal item, item check, multi goal, goal items
+- decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
+- switch: goals.multi (default false). Commands: /goal item add <id> <text> -- check: <check>, /goal item rm <id>, /goal items
+
+## Goal loop: done goals stay done
+- purpose: With goals.multi true, a judge-confirmed item stays done on resume and when a new session goal is set.
+- commits: dbd97ad6f7
+- files: M hermes_cli/goal_command.py; M hermes_cli/goals.py; A local-tests/test_goal_done_sticky.py
+- tests: local-tests/test_goal_done_sticky.py
+- config: goals.multi
+- keywords: goal loop, done goal, sticky, resume, judge confirmed, reopen
+- decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
+- switch: only with goals.multi: true. Resume and a new session goal never reopen a judge-confirmed item. Adding a done id again is refused.
+
+## Goal verifier: fail-closed
+- purpose: Opt-in fail-closed verifier, so an unavailable verifier never gives a done verdict.
+- commits: f8747a97b5
+- files: M hermes_cli/config_defaults.py; M hermes_cli/goal_verifier.py; M hermes_cli/goals.py; A local-tests/test_goal_verifier_failclosed.py
+- tests: local-tests/test_goal_verifier_failclosed.py
+- config: goals.judge.verifier_fallback goals.judge.mode goals.judge.on_error goals.judge.max_errors
+- keywords: goal verifier, fail closed, verifier fallback, llm fallback, verdict continue, judge error
+- decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
+- switch: goals.judge.verifier_fallback (default llm, option none). With none and goals.judge.mode: verifier, an unavailable verifier makes no llm judge call and gives verdict continue, never done. It counts for goals.judge.on_error and max_errors.
+
