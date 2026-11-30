@@ -1919,6 +1919,46 @@ class GoalManager:
             f"{len(open_items)} item(s) open ({open_ids}): {last_reason}",
         )
 
+    def judge_item_claim(self, item_id: str, claim_text: str, parent_agent: Any = None) -> dict[str, Any]:
+        """Judge ONE item against its own check with *claim_text* as the response (goals.agent_tools).
+
+        Same judge path as :meth:`evaluate_after_turn` for that item (verifier under
+        ``goals.judge.mode: verifier``, honouring ``verifier_fallback``), but driven by the worker's
+        structured claim instead of the end of its turn, and costing no turn of budget. Only a
+        ``done`` verdict marks the item done; any other verdict stores the reason on the item AND as
+        ``last_judge_reason``, so the next continuation prompt carries the rejection.
+
+        Returns ``{"verdict", "reason", "done", "item"}``; raises ``KeyError``/``ValueError`` on an
+        unknown or already-done item id.
+        """
+        state = self._require_goal()
+        item = self.item(item_id)
+        if item is None:
+            raise KeyError(f"no goal item {str(item_id).strip()}")
+        if item.status == "done":
+            raise ValueError(f"goal item {item.id} is already done (judge-confirmed)")
+
+        verdict, reason, parse_failed, _wait, transport_failed = self._judge_target(
+            f"{item.text}\n\n(Part of the session goal: {state.goal})", claim_text,
+            contract=self._item_contract(state, item), parent_agent=parent_agent,
+        )
+        # A claim judge owns no session or pid, so a wait verdict cannot park anything here.
+        if verdict == "wait":
+            verdict = "continue"
+        item.last_verdict = verdict
+        item.last_reason = reason
+        if verdict == "done":
+            item.status = "done"
+            item.done_at = time.time()
+            state.last_judge_reason = ""
+        else:
+            self._record_judge_failures(state, parse_failed, transport_failed)
+            state.last_reason = reason
+            state.last_judge_reason = _relayable_reason(
+                reason, parse_failed=parse_failed, transport_failed=transport_failed)
+        self._save()
+        return {"verdict": verdict, "reason": reason, "done": verdict == "done", "item": item}
+
     def evaluate_after_turn(
         self, last_response: str, *, user_initiated: bool = True,
         background_processes: Optional[list[dict[str, Any]]] = None,

@@ -87,6 +87,67 @@ GOAL_PROGRESS_SCHEMA = {
 }
 
 
+_CLAIM_CHECK_ITEM_SCHEMA = {
+    "type": "object",
+    "description": "one verification command you actually ran for this goal item",
+    "properties": {
+        "command": {"type": "string",
+                    "description": "the shell command you ran, e.g. grep -qx READY ready.txt"},
+        "result": {"type": "string", "enum": ["passed", "failed", "not-run"],
+                   "description": "passed only if the command succeeded; a failed check rejects the claim"},
+        "exitCode": {"type": "integer",
+                     "description": "the command's exit code; 0 for a passed check, omit for not-run"},
+        "explanation": {"type": "string",
+                        "description": "use instead of command for a manual check you cannot script"},
+    },
+    "required": ["result"],
+}
+
+_CLAIM_CRITERION_ITEM_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "criterion": {"type": "string", "description": "one acceptance criterion in a short phrase"},
+        "evidence": {"type": "array", "items": {"type": "string"},
+                     "description": "at least one concrete evidence string for this criterion"},
+    },
+    "required": ["criterion", "evidence"],
+}
+
+GOAL_CLAIM_SCHEMA = {
+    "name": "goal_claim",
+    "description": (
+        "Submit a structured completion claim for ONE goal item; a judge checks it against the "
+        "item's own check and only the judge marks the item done. The claim needs real evidence: "
+        "at least one criterion with an evidence string, or one check with result passed. A failed "
+        "check rejects the claim before the judge is asked. goal_id is top-level, not inside claim, "
+        'e.g. claim={"summary": "wrote the file", "checks": [{"command": "grep -qx READY f", '
+        '"result": "passed", "exitCode": 0}]}.'
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "goal_id": {"type": "string", "description": "the item id from goal_set, e.g. g1"},
+            "claim": {
+                "type": "object",
+                "description": ("structured completion claim. Minimal valid form: "
+                                '{"summary": "...", "checks": [{"command": "...", '
+                                '"result": "passed", "exitCode": 0}]}'),
+                "properties": {
+                    "summary": {"type": "string",
+                                "description": "one line on what you did to finish this item"},
+                    "criteria": {"type": "array", "items": _CLAIM_CRITERION_ITEM_SCHEMA},
+                    "checks": {"type": "array", "items": _CLAIM_CHECK_ITEM_SCHEMA},
+                    "changedFiles": {"type": "array", "items": {"type": "string"}},
+                    "knownLimitations": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["summary"],
+            },
+        },
+        "required": ["goal_id", "claim"],
+    },
+}
+
+
 def _manager(session_id: Optional[str]):
     """The GoalManager for the session of this call, or an error text when the keys are off."""
     from hermes_cli.goals import AGENT_TOOLS_NEED_MULTI, GoalManager, multi_enabled
@@ -175,6 +236,35 @@ def goal_progress(goal_id: str, step: str, next_step: str, evidence: str = "",
             "until you report the next step. Only a judged claim makes the item done.")
 
 
+def goal_claim(goal_id: str, claim: Any, session_id: Optional[str] = None,
+               parent_agent: Any = None) -> str:
+    """Validate the claim, then judge the item against its own check with the claim as evidence."""
+    mgr, refusal = _manager(session_id)
+    if refusal is not None:
+        return tool_error(refusal)
+
+    from hermes_cli.goal_claim import ClaimError, serialize_completion_claim
+
+    try:
+        evidence_text = serialize_completion_claim(claim)
+    except ClaimError as exc:
+        return tool_error(f"claim rejected: {exc}")
+    # A failed check is rejected inside serialize_completion_claim, and a claim with no evidence
+    # string and no passed check is rejected there too. So the judge is only asked for real claims.
+
+    try:
+        result = mgr.judge_item_claim(str(goal_id or "").strip(), evidence_text,
+                                      parent_agent=parent_agent)
+    except (KeyError, ValueError, RuntimeError) as exc:
+        return tool_error(str(exc))
+    item = result["item"]
+    if result["done"]:
+        return (f"Goal {item.id} confirmed by the judge ({result['verdict']}). It stays done. "
+                f"Reason: {result['reason']}")
+    mgr.set_item_status(item.id, item.status, item.last_reason)
+    return (f"not confirmed: {result['reason']}")
+
+
 registry.register(
     name="goal_set", toolset="goals", schema=GOAL_SET_SCHEMA, check_fn=check_goal_tools_enabled,
     handler=lambda args, **kw: goal_set(args.get("goals"), session_id=kw.get("session_id")),
@@ -193,3 +283,11 @@ registry.register(
         str(args.get("goal_id") or ""), str(args.get("step") or ""), str(args.get("next") or ""),
         evidence=str(args.get("evidence") or ""), session_id=kw.get("session_id")),
     emoji="📍")
+
+registry.register(
+    name="goal_claim", toolset="goals", schema=GOAL_CLAIM_SCHEMA,
+    check_fn=check_goal_tools_enabled,
+    handler=lambda args, **kw: goal_claim(
+        str(args.get("goal_id") or ""), args.get("claim"),
+        session_id=kw.get("session_id"), parent_agent=kw.get("parent_agent")),
+    emoji="✅")
