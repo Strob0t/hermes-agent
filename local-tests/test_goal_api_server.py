@@ -170,6 +170,50 @@ def test_inline_kickoff_points_back_when_history_holds_the_goal(home):
     assert adapter.calls[0]["user_message"] == goals.GOAL_ALREADY_SEEN_KICK
 
 
+def test_inline_binds_the_turn_agent_for_the_verifier(home):
+    """A non-streaming request has no ``agent_ref``; the loop must still hand the turn agent on.
+
+    Only the streaming door passes ``agent_ref=[None]``, so on ``"stream": false`` the verifier
+    judge saw ``parent_agent=None`` and fell back to the LLM judge on every turn.
+    """
+    _config(home, "inline")
+    sentinel = object()
+
+    class RefAdapter(FakeAdapter):
+        async def _run_agent(self, **kw):
+            ref = kw.get("agent_ref")
+            assert isinstance(ref, list) and ref, "the loop must supply an agent_ref list"
+            ref[0] = sentinel
+            return await super()._run_agent(**kw)
+
+    adapter = RefAdapter("step one done", "report written")
+    run = _make(adapter)
+    seen: list = []
+
+    def _evaluate(self, final, *, parent_agent=None, **kw):
+        seen.append(parent_agent)
+        verdict = "continue" if len(seen) == 1 else "done"
+        return {"status": "active" if verdict == "continue" else "done",
+                "should_continue": verdict == "continue",
+                "continuation_prompt": "keep going" if verdict == "continue" else None,
+                "verdict": verdict, "reason": "r", "message": "m"}
+
+    with patch.object(goals.GoalManager, "evaluate_after_turn", _evaluate):
+        asyncio.run(run(**_kwargs("/goal " + LONG_GOAL)))
+    assert seen == [sentinel, sentinel]
+
+
+def test_inline_keeps_a_caller_supplied_agent_ref(home):
+    """The streaming door owns its list (it interrupts through it): the loop must not replace it."""
+    _config(home, "inline")
+    caller_ref: list = [None]
+    adapter = FakeAdapter("done")
+    run = _make(adapter)
+    with patch.object(goals, "judge_goal", return_value=("done", "ok", False, None, False)):
+        asyncio.run(run(**dict(_kwargs("/goal " + LONG_GOAL), agent_ref=caller_ref)))
+    assert adapter.calls[0]["agent_ref"] is caller_ref
+
+
 def test_inline_without_goal_runs_one_plain_turn(home):
     _config(home, "inline")
     adapter = FakeAdapter("plain answer")

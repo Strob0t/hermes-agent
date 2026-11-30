@@ -119,6 +119,12 @@ def make_goal_run_agent(adapter: Any) -> Optional[Callable[..., Awaitable[tuple]
         elif not mgr.is_active():
             return await adapter._run_agent(**run_kwargs)
 
+        # Only the streaming door passes its own ``agent_ref`` (it interrupts the turn through the
+        # list). A non-streaming request has none, so without this the verifier judge below got
+        # ``parent_agent=None`` and fell back to the LLM judge on every turn.
+        if not isinstance(run_kwargs.get("agent_ref"), list):
+            run_kwargs = dict(run_kwargs, agent_ref=[None])
+
         responses: list[str] = []
         result, usage = await adapter._run_agent(**run_kwargs)
         while True:
