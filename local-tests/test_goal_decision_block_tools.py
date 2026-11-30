@@ -132,3 +132,24 @@ class TestGoalDecisionBlock:
         # a stays owner; the session is not done because a waits for the owner.
         assert goals.GoalManager(session_id="s-gd-6").item("a").status == "owner"
         assert decision["status"] != "done"
+
+    def test_blocked_item_gets_no_judge_call_and_the_open_item_gets_a_continuation(self, home):
+        from hermes_cli import goals
+
+        _setup(home, "s-gd-7")
+        _dispatch("goal_block", {"goal_id": "a", "reason": "no access"}, "s-gd-7")
+
+        mgr = goals.GoalManager(session_id="s-gd-7", default_max_turns=20)
+        with patch("hermes_cli.goals.judge_goal",
+                   return_value=("continue", "tag missing", False, None, False)) as judge:
+            decision = mgr.evaluate_after_turn("still working on b")
+
+        assert judge.call_count == 1
+        assert judge.call_args.args[0].startswith("tag the release")
+        assert decision["should_continue"] is True
+        assert "tag the release" in decision["continuation_prompt"]
+        work_lines = [line for line in decision["continuation_prompt"].splitlines()
+                      if line.startswith("- [")]
+        assert work_lines and not any("write the changelog" in line for line in work_lines)
+        assert goals.GoalManager(session_id="s-gd-7").item("a").status == "blocked"
+
