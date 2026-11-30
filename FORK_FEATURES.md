@@ -453,6 +453,17 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - keywords: ci, upstream, rebase, merge check, workflow
 - decision: fork (no upstream equivalent known)
 
+## Known upstream test failures
+Tests that fail the same way on the pure upstream release. They do not make a sync run red.
+
+### tests/hermes_cli/test_profiles_run_elsewhere.py::test_a_marker_for_a_link_is_seen_when_the_folders_time_does_not_move
+- release: v0.23.5 (upstream commit a428f5344f77)
+- line: tests/hermes_cli/test_profiles_run_elsewhere.py:681
+- cause: the test compares the `st_size` of a directory before and after a file is added and expects equality. This holds only on ext4/xfs; on btrfs, overlayfs and tmpfs the directory size changes (`At index 1 diff: 38 != 16`). The production code (`_marker_stamp`) is correct.
+- proof on pure v0.23.5: 1 failed in 2.75s
+- proof on fork main 28c15f86c51f: 1 failed in 3.20s
+- decision: known upstream bug, no fork change to the test (owner decision 19A, 2026-11-30). Remove this entry when upstream fixes the test.
+
 ## Unassigned commits
 - cd3df90b40 merge: resolution of upstream v0.23.3 (from 353ac10202) (M session_rules/turns.py; single-parent commit)
 - 9d3392798c test(multiplex): mark test_completion_preflight_runs_in_target_profile_scope xfail, upstream issue 131279
