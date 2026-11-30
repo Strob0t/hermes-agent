@@ -1,20 +1,22 @@
 name: upstream-rebase-check
 
-# Bring a new stable upstream Hermes release into a fork branch (default main) by itself.
+# Check if a new stable upstream Hermes release merges cleanly into a fork branch (default main).
+# No push; the Hermes job hermes-upstream-sync does the merge (owner decision 18A, 2026-11-30).
+# Reason: github.token cannot push commits that change .github/workflows/.
 #
 # main is not a linear patch series: it has merge commits (for example 0da36e74, 5a3da975). A rebase of the
 # own commits onto the target drops the merges and replays both sides one after the other, so the
 # same file can be added twice (add/add conflict, issue #5) even when upstream did not touch it.
-# Thus the sync does a merge (owner decision 2a, 2026-11-29):
-#   git merge --no-ff --no-commit <target>, then the fork-overlap gate, then the local-tests.
-# It pushes the merge commit only when all 3 are green (owner decision, 2026-11-29):
-#   - target already in the branch            -> result "nothing",   no push
-#   - merge conflict                          -> result "conflict",  merge aborted, no push
-#   - a fork feature overlaps the release     -> result "overlap",   merge aborted, no push
-#   - merge and overlap clean but tests red   -> result "tests-red", no push
-#   - all 3 green                             -> result "merged",    pre-sync tag + branch pushed
-# The stop cases are taken over by the Hermes resolution job, which sends the single ntfy message per
-# release. Thus this workflow opens no issue, writes no comment and always ends with success: a failed
+# Thus the check does a merge (owner decision 2a, 2026-11-29):
+#   git merge --no-ff --no-commit <target>, then the fork-overlap gate, then a local commit of the
+#   merge (runner only) and the local-tests. Results (no result pushes anything):
+#   - target already in the branch            -> result "nothing"
+#   - merge conflict                          -> result "conflict",  merge aborted
+#   - a fork feature overlaps the release     -> result "overlap",   merge aborted
+#   - merge and overlap clean but tests red   -> result "tests-red"
+#   - all 3 green                             -> result "clean"      (would_merge = true)
+# The Hermes job hermes-upstream-sync does the merge, the tests and the push, and sends the single ntfy
+# message per release. Thus this workflow opens no issue, writes no comment and always ends with success: a failed
 # scheduled run would send a second message (e-mail). The result goes to the job summary and to the
 # artifact "sync-result" (sync-result.json).
 
@@ -33,7 +35,7 @@ on:
         default: "main"
 
 permissions:
-  contents: write          # push the merge commit and the pre-sync tag
+  contents: read
 
 concurrency:
   group: upstream-rebase-check
@@ -51,7 +53,7 @@ jobs:
       UPSTREAM: https://github.com/NousResearch/hermes-agent.git
     steps:
       - name: Checkout the patch branch (full history)
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.inputs.branch || 'main' }}
           fetch-depth: 0
@@ -181,7 +183,7 @@ jobs:
       # local-tests import the patched modules; aiohttp is their only third-party need.
       - name: Set up Python (for local-tests)
         if: env.RESULT == 'pending'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
 
@@ -206,34 +208,9 @@ jobs:
           echo "--- local-tests tail ---"; tail -20 tests.out
           if [ $RC -ne 0 ]; then
             echo "RESULT=tests-red" >> "$GITHUB_ENV"
-          fi
-          set -e
-
-      - name: Push the pre-sync tag and the merge commit
-        if: env.RESULT == 'pending'
-        run: |
-          set +e
-          if [ "$PATCH_BRANCH" = "main" ]; then
-            TAG_NAME="pre-sync/${TARGET}"
           else
-            TAG_NAME="pre-sync/${PATCH_BRANCH}/${TARGET}"
+            echo "RESULT=clean" >> "$GITHUB_ENV"
           fi
-          echo "TAG_NAME=$TAG_NAME" >> "$GITHUB_ENV"
-          echo "pre-sync tag: $TAG_NAME -> $OLD_HEAD"
-          git tag -f "$TAG_NAME" "$OLD_HEAD"
-          git push origin "refs/tags/${TAG_NAME}"
-          if [ $? -ne 0 ]; then
-            echo "the pre-sync tag could not be pushed; no branch push"
-            echo "RESULT=push-failed" >> "$GITHUB_ENV"
-            exit 0
-          fi
-          git push origin "HEAD:refs/heads/${PATCH_BRANCH}"
-          if [ $? -ne 0 ]; then
-            echo "the branch push was rejected"
-            echo "RESULT=push-failed" >> "$GITHUB_ENV"
-            exit 0
-          fi
-          echo "RESULT=merged" >> "$GITHUB_ENV"
           set -e
 
       - name: Write the result to the summary and to sync-result.json
@@ -267,8 +244,8 @@ jobs:
               "branch": env.get("PATCH_BRANCH", ""),
               "old_head": env.get("OLD_HEAD", ""),
               "new_head": new_head,
-              "pushed": result == "merged",
-              "pre_sync_tag": env.get("TAG_NAME", "") if result == "merged" else "",
+              "pushed": False,
+              "would_merge": result == "clean",
               "hits": hits,
               "overlap": overlap[-1] if overlap else "",
               "conflicts": read("conflicts.txt"),
@@ -289,9 +266,8 @@ jobs:
               f"- old head: `{data['old_head']}`",
               f"- new head: `{new_head}`",
               f"- pushed: `{data['pushed']}`",
+              f"- would merge: `{data['would_merge']}`",
           ]
-          if data["pre_sync_tag"]:
-              out.append(f"- pre-sync tag: `{data['pre_sync_tag']}`")
           if data["conflicts"]:
               out += ["", "### Conflicting files", "```"] + data["conflicts"] + ["```"]
           out += ["", "### Overlap hits", "```"] + (hits + overlap or ["(none)"]) + ["```"]

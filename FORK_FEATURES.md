@@ -10,6 +10,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - Overlap: the upstream diff between the merge base and the release changes or adds a file that a fork feature added (`A` path), or a release note of a new release contains a keyword of a fork feature (case-insensitive, whole words).
 - Resolution: if upstream gives the same function, keep the upstream implementation and keep only a small fork addition for what upstream does not do; remove the fork code and adapt its tests. Else keep the fork implementation. Write the decision into the `decision:` line of the feature.
 - Only `A` paths and keywords count. Shared files (`M`) are covered by the merge itself and by the tests.
+- Workflow files: a merge keeps the upstream version of `.github/workflows/*` except `upstream-rebase-check.yml`, which stays the fork version (decision for #5). Upstream workflows stay disabled in the repo settings.
 
 ## CaMeL guard
 - purpose: Opt-in trust boundary that marks untrusted tool output and monitors or blocks actions derived from it.
