@@ -534,6 +534,15 @@ def _context_engine_active(config: dict) -> bool:
     return bool(name) and name != "compressor"
 
 
+def _goal_agent_tools_active(config: dict) -> bool:
+    """``goals.agent_tools``: the model-facing goal tools are opt-in and in no platform default."""
+    goals_cfg = config.get("goals") or {}
+    if not isinstance(goals_cfg, dict):
+        return False
+    value = goals_cfg.get("agent_tools", False)
+    return value is True or str(value).strip().lower() in ("1", "true", "yes", "on")
+
+
 def _coerce_platform_toolsets_value(value, platform: str):
     """Read a list-literal string saved for ``platform_toolsets.<platform>`` as the list it encodes.
 
@@ -624,6 +633,12 @@ def _get_platform_tools(config: dict, platform: str, *, include_default_mcp_serv
     # engine even after an explicit save. An explicit EMPTY list means none, unless ``context_engine`` is added by hand.
     if _context_engine_active(config) and not (explicitly_configured and not toolset_names):
         enabled_toolsets.add("context_engine")
+
+    # ``goals.agent_tools`` is the opt-in for the goal tools, but toolset ``goals`` is in no platform
+    # default, so without this the key alone left every platform's model without them. An explicitly
+    # saved EMPTY list still means none, and agent.disabled_toolsets below still overrides it.
+    if _goal_agent_tools_active(config) and not (explicitly_configured and not toolset_names):
+        enabled_toolsets.add("goals")
 
     # Explicit non-configurable entries (custom toolsets, MCP server names) pass through.
     explicit_passthrough = {ts for ts in toolset_names if ts not in explicit_known_keys and ts not in platform_default_keys}

@@ -1,0 +1,141 @@
+"""``goals.agent_tools`` offers the goal tools to the model of every goal loop caller's platform.
+
+Toolset ``goals`` is in no platform default (``test_goal_tools`` pins that), so before this the key
+alone was not enough: the model only got the tools if the user ALSO added ``goals`` to
+``platform_toolsets.<platform>`` by hand. Every caller whose loop the tools are for — the CLI and
+the webapp (platform key ``cli``), a gateway platform such as telegram, and the api_server inline
+loop — therefore ran with a goal loop whose model could not touch its own items.
+
+``_get_platform_tools`` is the single place every one of those callers resolves its toolsets
+through, so the key is folded in there. The opt-in path only: with the key off nothing changes, an
+explicitly saved EMPTY list still means no toolsets, and ``agent.disabled_toolsets`` still wins.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+# The platform key each of the 4 goal loop callers resolves its toolsets under. The CLI and the
+# webapp share ``cli`` (tui_gateway/agent_factory.py), the gateway hook uses the chat platform.
+CALLER_PLATFORMS = ("cli", "telegram", "api_server")
+GOAL_TOOLS = ("goal_set", "goal_claim")
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    home = tmp_path / ".hermes"
+    home.mkdir()
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    yield home
+
+
+def _config(**goal_keys) -> dict:
+    return {"goals": goal_keys}
+
+
+def _resolved_tools(config: dict, platform: str) -> set[str]:
+    """The TOOL names a platform's model is offered, through the real resolution path."""
+    from hermes_cli.tools_config import _get_platform_tools
+    from toolsets import resolve_toolset
+
+    names: set[str] = set()
+    for toolset in _get_platform_tools(config, platform):
+        names |= set(resolve_toolset(toolset))
+    return names
+
+
+class TestEveryCallerPlatform:
+    @pytest.mark.parametrize("platform", CALLER_PLATFORMS)
+    def test_the_key_on_offers_the_goal_tools(self, home, platform):
+        resolved = _resolved_tools(_config(agent_tools=True, multi=True), platform)
+
+        assert set(GOAL_TOOLS) <= resolved, platform
+
+    @pytest.mark.parametrize("platform", CALLER_PLATFORMS)
+    def test_the_key_off_offers_none_of_them(self, home, platform):
+        resolved = _resolved_tools(_config(agent_tools=False, multi=True), platform)
+
+        assert not set(GOAL_TOOLS) & resolved, platform
+
+    @pytest.mark.parametrize("platform", CALLER_PLATFORMS)
+    def test_no_goals_key_at_all_offers_none_of_them(self, home, platform):
+        resolved = _resolved_tools({}, platform)
+
+        assert not set(GOAL_TOOLS) & resolved, platform
+
+    @pytest.mark.parametrize("platform", CALLER_PLATFORMS)
+    def test_the_toolset_itself_is_added(self, home, platform):
+        from hermes_cli.tools_config import _get_platform_tools
+
+        assert "goals" in _get_platform_tools(_config(agent_tools=True), platform), platform
+        assert "goals" not in _get_platform_tools(_config(agent_tools=False), platform), platform
+
+
+class TestItStaysOptIn:
+    def test_a_saved_platform_list_still_gets_them(self, home):
+        """The key is the opt-in, so an explicit list the user saved earlier is not a block."""
+        config = {**_config(agent_tools=True), "platform_toolsets": {"cli": ["hermes-cli"]}}
+
+        assert set(GOAL_TOOLS) <= _resolved_tools(config, "cli")
+
+    def test_an_explicitly_empty_list_still_means_none(self, home):
+        """An explicitly saved empty list is authoritative: zero toolsets stays zero."""
+        from hermes_cli.tools_config import _get_platform_tools
+
+        config = {**_config(agent_tools=True), "platform_toolsets": {"cli": []}}
+
+        assert "goals" not in _get_platform_tools(config, "cli")
+
+    def test_disabled_toolsets_still_overrides_the_key(self, home):
+        """``agent.disabled_toolsets`` is the global suppression list and runs last."""
+        from hermes_cli.tools_config import _get_platform_tools
+
+        config = {**_config(agent_tools=True), "agent": {"disabled_toolsets": ["goals"]}}
+
+        assert "goals" not in _get_platform_tools(config, "cli")
+
+    def test_the_other_toolsets_of_a_platform_are_untouched(self, home):
+        """Only ``goals`` is added: the platform's own default stays exactly as it was."""
+        from hermes_cli.tools_config import _get_platform_tools
+
+        off = _get_platform_tools(_config(agent_tools=False), "cli")
+        on = _get_platform_tools(_config(agent_tools=True), "cli")
+
+        assert on - off == {"goals"}
+        assert off - on == set()
+
+    @pytest.mark.parametrize("value,expected", [
+        (True, True), ("true", True), ("yes", True), ("on", True), ("1", True),
+        (False, False), ("false", False), ("no", False), (None, False), ("", False),
+    ])
+    def test_the_key_is_read_as_a_bool_like_the_goal_code_reads_it(self, home, value, expected):
+        """Same truthiness as ``goals.agent_tools_enabled``, so the two can never disagree."""
+        from hermes_cli.tools_config import _get_platform_tools
+
+        present = "goals" in _get_platform_tools(_config(agent_tools=value), "cli")
+
+        assert present is expected
+
+    def test_a_garbage_goals_section_is_not_an_opt_in(self, home):
+        from hermes_cli.tools_config import _get_platform_tools
+
+        assert "goals" not in _get_platform_tools({"goals": "nonsense"}, "cli")
+
+
+def test_the_tools_reach_the_model_definitions_on_a_caller_platform(home):
+    """End of the chain: the resolved toolsets really produce the tool definitions a model sees."""
+    import model_tools
+    import tools.goal_tools  # noqa: F401
+    from hermes_cli.tools_config import _get_platform_tools
+    from tools.registry import invalidate_check_fn_cache
+
+    (home / "config.yaml").write_text(
+        json.dumps(_config(agent_tools=True, multi=True)), encoding="utf-8")
+    invalidate_check_fn_cache()
+    toolsets = sorted(_get_platform_tools(_config(agent_tools=True, multi=True), "cli"))
+    names = {td["function"]["name"] for td in model_tools.get_tool_definitions(
+        enabled_toolsets=toolsets, quiet_mode=True, skip_tool_search_assembly=True)}
+
+    assert set(GOAL_TOOLS) <= names
