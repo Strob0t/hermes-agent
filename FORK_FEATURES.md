@@ -543,6 +543,8 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - keywords: goal verifier, fail closed, verifier fallback, llm fallback, verdict continue, judge error
 - decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
 - switch: goals.judge.verifier_fallback (default llm, option none). With none and goals.judge.mode: verifier, an unavailable verifier makes no llm judge call and gives verdict continue, never done. It counts for goals.judge.on_error and max_errors.
+- gateway platform turns: the turn releases its running-agent slot before the post-turn goal hook runs, so a registry lookup finds no agent. The turn now fills a ref that the caller hands to the hook as turn_agent (gateway/run_inbound.py, gateway/run_goals.py). Webhook, telegram and all other push platforms give the verifier its parent agent. The registry lookup stays as fallback.
+- gateway platform tests: local-tests/test_goal_verifier_parent_gateway.py
 
 ## Goal loop: model tools
 - purpose: Opt-in model tools for the goal loop, so the model can set, read, update, claim, ask the owner about, and block goal items while the other open items keep going.
