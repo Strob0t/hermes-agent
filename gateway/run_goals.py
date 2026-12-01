@@ -422,6 +422,15 @@ class GatewayGoalsMixin:
             except Exception:  # health: allow BLE001 -- best-effort like the FIFO enqueue below; traceback logged
                 logger.debug("goal continuation: local admission failed", exc_info=True)
             return
+        if getattr(source, "platform", None) == Platform.WEBHOOK:
+            # A webhook turn is an authority admission and nothing reads its adapter FIFO, so a queued
+            # continuation never runs. Admit it on the same route; the webhook finalizer waits for it.
+            from gateway.session_automation import admit_route_wake
+            try:
+                await admit_route_wake(self, self._delivery_adapter_for(source), source, prompt, "goal-continuation")
+            except Exception:  # health: allow BLE001 -- best-effort like the FIFO enqueue below; traceback logged
+                logger.debug("goal continuation: webhook admission failed", exc_info=True)
+            return
         # Enqueue via the adapter's FIFO so a user message already in flight preempts naturally.
         try:
             adapter = self._delivery_adapter_for(source)

@@ -859,6 +859,16 @@ class WebhookAdapter(BasePlatformAdapter):
                     asyncio.get_running_loop().create_future())
                 await asyncio.shield(waiter)
                 row = admissions.get(admission_id=receipt.admission_id)
+            # A goal continuation admitted during the turn keeps the session open until it settles.
+            while True:
+                pending = admissions.list(session_id=row.target_session_id, pending_only=True)
+                if not pending:
+                    break
+                tail = pending[-1].admission_id
+                waiter = authority.waiters.setdefault(tail, asyncio.get_running_loop().create_future())
+                if admissions.get(admission_id=tail).status in {'queued', 'started'}:
+                    await asyncio.shield(waiter)
+                row = admissions.get(admission_id=tail)
             event._webhook_receipt = (authority, authority._receipt(asdict(row)))
             await self._end_webhook_session(event, event.source.chat_id)
         except Exception:
