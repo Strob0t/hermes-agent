@@ -546,13 +546,14 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 
 ## Goal loop: model tools
 - purpose: Opt-in model tools for the goal loop, so the model can set, read, update, claim, ask the owner about, and block goal items while the other open items keep going.
-- commits: c7266f1f66 d50df575e4 10c836029d f2b427d5c9
-- files: M hermes_cli/config_defaults.py; A hermes_cli/goal_claim.py; M hermes_cli/goals.py; A local-tests/test_goal_claim_tool.py; A local-tests/test_goal_decision_block_tools.py; A local-tests/test_goal_tools.py; A tools/goal_tools.py; M toolsets.py
-- tests: local-tests/test_goal_tools.py local-tests/test_goal_claim_tool.py local-tests/test_goal_decision_block_tools.py
+- commits: c7266f1f66 d50df575e4 10c836029d f2b427d5c9 65715913b1
+- files: M hermes_cli/config_defaults.py; A hermes_cli/goal_claim.py; M hermes_cli/goals.py; M hermes_cli/tools_config.py; A local-tests/test_goal_claim_tool.py; A local-tests/test_goal_decision_block_tools.py; A local-tests/test_goal_tools.py; A local-tests/test_goal_tools_every_platform.py; A tools/goal_tools.py; M toolsets.py
+- tests: local-tests/test_goal_tools.py local-tests/test_goal_claim_tool.py local-tests/test_goal_decision_block_tools.py local-tests/test_goal_tools_every_platform.py
 - config: goals.agent_tools goals.multi
-- keywords: goal tools, toolset goals, goal_set, goal_status, goal_progress, goal_claim, goal_decision, goal_block
+- keywords: goal tools, toolset goals, goal_set, goal_status, goal_progress, goal_claim, goal_decision, goal_block, platform toolsets, every platform
 - decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
 - switch: goals.agent_tools (default false, needs goals.multi: true). It turns on the toolset goals with goal_set, goal_status, goal_progress, goal_claim, goal_decision and goal_block. A blocked or owner item gets no judge call; the other open items get a continuation.
+- switch: goals.agent_tools also adds the toolset goals to the resolved toolsets of EVERY platform. The toolset is in no platform default, so before this the key alone gave the model nothing: the user also had to add goals to platform_toolsets.<platform> by hand, and each goal loop ran with a model that could not touch its own items. The fold-in is in the 1 place every caller resolves its toolsets through, tools_config._get_platform_tools, so all 4 goal loop callers get it: the CLI and the webapp (platform key cli), the gateway (the chat platform) and the API server (api_server). It is the opt-in path only. The key false or absent changes nothing, an explicitly saved empty platform_toolsets list still means no toolset, and agent.disabled_toolsets still overrides it. The key is read with the same truthiness as goals.agent_tools_enabled, so the 2 reads cannot disagree.
 
 ## Goal loop: go gate
 - purpose: Opt-in go gate for the goal loop, so a new goal waits for an owner message with the word "go", and each other owner message pauses the loop until the next go.
