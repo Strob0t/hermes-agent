@@ -1451,6 +1451,10 @@ class GatewayInboundMixin(
             await asyncio.to_thread(
                 note_goal_turn_start, _goal_turn_sid, getattr(source.platform, "value", source.platform))
             try:
+                # Filled by the turn with its agent: the running-agent slot is released before the
+                # post-turn hooks below run, so they cannot look the agent up any more.
+                _turn_agent_ref: list = [None]
+                event._turn_agent_ref = _turn_agent_ref
                 try:
                     _agent_result = await self._handle_message_with_agent(event, source, _quick_key, _run_generation)
                 except TurnLeaseTimeoutError as exc:
@@ -1466,6 +1470,7 @@ class GatewayInboundMixin(
                 try:
                     await self._run_post_turn_hooks(
                         agent_result=_agent_result, source=source, is_internal=is_internal, event=event,
+                        turn_agent=_turn_agent_ref[0],
                     )
                 except Exception as _goal_exc:
                     logger.debug("post-turn hook failed: %s", _goal_exc)

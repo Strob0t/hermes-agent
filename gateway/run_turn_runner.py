@@ -606,6 +606,9 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
             agent.clarify_context_callback = None
             agent.thinking_progress = False
         ctx.agent_holder[0] = agent  # interrupt support
+        if isinstance(ctx.turn_agent_ref, list) and ctx.turn_agent_ref:
+            # Identity for the post-turn goal hook, which runs after the running-agent slot is gone.
+            ctx.turn_agent_ref[0] = agent
         if self._approval_owner is not None:
             authority, owner_id, generation = self._approval_owner
             authority.adopt_agent(owner_id, generation, agent)

@@ -37,6 +37,10 @@ class TurnContext:
     repeat_count: list = field(default_factory=lambda: [0])
     long_tool_hint_fired: list = field(default_factory=lambda: [False])
     agent_holder: list = field(default_factory=lambda: [None])
+    # The caller's own single-slot view of this turn's agent, filled beside ``agent_holder``. The
+    # post-turn goal hook runs AFTER the turn released its running-agent slot, so a caller that must
+    # still name the finished turn's agent (the verifier judge's parent) passes this list in.
+    turn_agent_ref: Optional[list] = None
     # Turn-scoped so the poll loop and stale-agent eviction both discount host sleep from idle.
     awake_idle: AwakeIdleMeter = field(default_factory=AwakeIdleMeter)
     _LONG_TOOL_THRESHOLD_S: float = 30.0

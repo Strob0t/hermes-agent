@@ -349,11 +349,13 @@ class GatewayGoalsMixin:
             return False
 
     def _turn_agent_for_source(self, source: Any) -> Any:
-        """The agent of the just-finished turn, for the verifier judge's child launch.
+        """Fallback lookup of a session's in-flight agent, for callers that hand in no ``turn_agent``.
 
-        The post-turn hooks still run inside ``_handle_message_with_agent``, so the turn's slot is
-        not released yet and the registry still holds its agent. None once it is gone (the verifier
-        then falls back to the LLM judge).
+        The post-turn hooks run AFTER the turn released its running-agent slot
+        (``run_turn.py`` ``_run_agent_cleanup_turn_tasks`` is nested inside the awaited
+        ``_handle_message_with_agent``), so on a gateway platform turn this registry read is empty
+        and only an explicitly handed-in ``turn_agent`` names the finished turn. Kept for callers
+        without one (and for a session whose next turn is already running).
         """
         try:
             session_key = self._session_key_for_source(source)
@@ -364,7 +366,7 @@ class GatewayGoalsMixin:
 
     async def _post_turn_goal_continuation(
         self, *, session_entry: Any, source: Any, final_response: str,
-        run_generation: int | None = None, agent_result: Any = None,
+        run_generation: int | None = None, agent_result: Any = None, turn_agent: Any = None,
     ) -> None:
         """Run the goal judge after a gateway turn (AFTER delivery) and, if still active, enqueue a
         continuation through the adapter FIFO so a simultaneous real user message takes priority."""
@@ -391,7 +393,9 @@ class GatewayGoalsMixin:
         # judge_goal() is a synchronous aux-LLM HTTP call (10-40 s; would block Discord heartbeats).
         # _run_in_executor_with_context carries the profile secret scope / aux runtime contextvars
         # without which aux credential resolution fails under multiplexing.
-        _turn_agent = self._turn_agent_for_source(source)
+        # The caller's handed-in agent first: by now this turn has released its running-agent slot,
+        # so the registry lookup below answers None and the verifier judge would lose its parent.
+        _turn_agent = turn_agent if turn_agent is not None else self._turn_agent_for_source(source)
         # goals.limits: ``agent_result`` is the envelope _run_post_turn_hooks was handed.
         from hermes_cli.goals import count_turn_tool_calls
         _tool_calls = count_turn_tool_calls(agent_result)
@@ -523,8 +527,12 @@ class GatewayGoalsMixin:
 
     async def _run_post_turn_hooks(
         self, *, agent_result: Any, source: Any, is_internal: bool, event: Any = None,
+        turn_agent: Any = None,
     ) -> None:
-        """Run goal and loop bookkeeping after an agent turn returns."""
+        """Run goal and loop bookkeeping after an agent turn returns.
+
+        ``turn_agent`` is the agent the finished turn ran on, which the caller still holds: this
+        runs after the turn released its running-agent slot, so nothing can look it up any more."""
         from gateway.session_authorities import active_authority
         from gateway.session_viewer_automation import viewer_driven
         from gateway.platforms.base_post_delivery import turn_run_generation
@@ -547,7 +555,7 @@ class GatewayGoalsMixin:
         if final_text.strip() and not failed:
             # goals.limits needs the turn's tool calls, which only the result envelope proves.
             hooks.insert(0, ("goal continuation", self._post_turn_goal_continuation,
-                             {"agent_result": agent_result}))
+                             {"agent_result": agent_result, "turn_agent": turn_agent}))
         for label, hook, extra in hooks:
             try:
                 # Both hooks may defer a notice into this turn's post-delivery slot: each needs

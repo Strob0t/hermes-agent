@@ -186,7 +186,10 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
         return None
 
     async def _handle_message_with_agent(self, event, source, _quick_key: str, run_generation: int):
-        """Inner handler that runs under the _running_agents sentinel guard."""
+        """Inner handler that runs under the _running_agents sentinel guard.
+
+        ``event._turn_agent_ref[0]`` (set by the caller) receives this turn's agent, so the caller's
+        post-turn hooks can still name it after this call released the running-agent slot."""
         _msg_start_time = time.time()
         _platform_name = source.platform.value if hasattr(source.platform, "value") else str(source.platform)
         logger.info(
@@ -213,6 +216,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             # Admission/typing is not execution. All routing, authorization and
             # turn preparation gates have passed when the agent runner is entered.
             event._heartbeat_execution_started = True
+            _turn_agent_ref = getattr(event, "_turn_agent_ref", None)
             _turn_channel_prompt, _turn_source = channel
             agent_result = await self._run_agent(
                 message=message_text, context_prompt=prepared.context_prompt, history=history, source=_turn_source,
@@ -230,6 +234,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
                     **reply_expected_metadata(event.reply_expected), **diagnostic_metadata(event)},
                 message_type=event.message_type,
                 scheduled_heartbeat=bool(getattr(event, "_heartbeat_session_id", None)),
+                **({"turn_agent_ref": _turn_agent_ref} if isinstance(_turn_agent_ref, list) else {}),
             )
             _turn_seconds = time.monotonic() - _turn_started_monotonic
 
@@ -1767,6 +1772,9 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
                     message=next_message, context_prompt=turn_ctx.context_prompt, history=updated_history,
                     source=next_source, session_id=session_id, session_key=next_session_key,
                     run_generation=run_generation, _interrupt_depth=_interrupt_depth + 1,
+                    # The chain's TERMINAL turn is the one the post-turn hooks judge, so it owns the
+                    # ref: each nested turn overwrites it with its own agent.
+                    turn_agent_ref=turn_ctx.turn_agent_ref,
                     event_message_id=next_message_id, inbound_message_id=next_inbound_id,
                     channel_prompt=next_channel_prompt, message_type=next_message_type,
                     persist_user_message=next_persist_message, persist_user_display_kind=next_display_kind,
@@ -2051,10 +2059,13 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
         reply_expected: Optional[bool] = None,
         scheduled_heartbeat: bool = False,
         title_user_message: Optional[str] = None,
+        turn_agent_ref: Optional[list] = None,
     ) -> dict[str, Any]:
         """Run the agent; returns the full run_conversation result dict.
 
-        Keys: "final_response", "messages", "api_calls", "completed"."""
+        Keys: "final_response", "messages", "api_calls", "completed".
+        ``turn_agent_ref[0]`` receives this turn's agent for callers that must still name it after
+        the turn released its running-agent slot (the post-turn goal hook)."""
         if self._get_proxy_url():
             result = await self._run_agent_via_proxy(
                 message=message, context_prompt=context_prompt, history=history, source=source,
@@ -2094,6 +2105,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             reply_expected=reply_expected,
             persist_user_display_metadata=persist_user_display_metadata, scheduled_heartbeat=scheduled_heartbeat,
             voice_turn=str(getattr(message_type, "value", message_type) or "").lower() == "voice",
+            turn_agent_ref=turn_agent_ref,
         )
         _status_thread_metadata = self._run_agent_bind_turn_wiring(
             turn_ctx, turn_runner, source, event_message_id, disp._native_slack_task_cards,
