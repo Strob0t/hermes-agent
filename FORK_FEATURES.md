@@ -587,3 +587,14 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - decision: fork (upstream resumes a restart-interrupted session only for push platforms and only from GatewayRunner._running_agents, so an API-server run and a local turn are never replayed; see /opt/data notes RESEARCH.md)
 - switch: goals.resume_on_start (default false) and goals.max_restart_resumes (default 3). On, a starting goal turn writes a marker goal:running:<session_id> into state_meta, but only with an active goal, and removes it in a finally when the turn ends; so only a process that died mid-turn leaves one. All 4 entry points mark their turns: the CLI (cli_tui_runtime_mixin), the webapp (prompt_turn), the gateway (run_inbound) and the API server (api_server_goals, each turn of the inline loop). The marker carries the session, the platform, the process boot_id, the start time and the resume count. At each gateway start run_startup calls GatewayGoalsMixin._resume_interrupted_goals after _schedule_resume_pending_sessions, so a session the existing resume_pending path owns is skipped instead of getting a second turn. Each marker of another boot whose goal is still active is claimed with 1 atomic state_meta write that rebinds it to this boot with the raised count, so a second scan queues nothing, and then gets exactly 1 continuation: through the adapter FIFO for a push platform, through the local admission for a local route and inline through the adapter for api_server, whose adapter cannot push. At goals.max_restart_resumes the goal is paused with the reason "restart limit" instead, so a turn that keeps killing the process cannot restart-loop. A continuation that nothing can carry drops its claim, so no later start retries it.
 
+
+## Goal loop: webhook continuation
+- purpose: A goal that continues after a webhook turn runs its continuation as the next turn of the same webhook session, and the answer goes to the same route target.
+- commits: a3d6bae89b
+- files: M gateway/platforms/webhook.py; M gateway/run_goals.py; A local-tests/test_goal_webhook_continuation.py
+- tests: local-tests/test_goal_webhook_continuation.py
+- config: none
+- keywords: webhook goal, goal continuation, webhook_complete, admit_route_wake, route toolsets, fail-closed verifier
+- decision: fork (upstream queues the continuation in the adapter FIFO, which a webhook route never reads)
+- switch: none. A webhook source admits the continuation with admit_route_wake, as LOCAL does. The webhook finalizer waits for the pending admissions of the session, then ends it with webhook_complete. With no active goal nothing is admitted. The route needs toolsets with file or terminal: the fail-closed verifier reads files, and without them the goal never reaches done.
+
