@@ -247,6 +247,32 @@ auxiliary:
 
 The judge call is small (~200 output tokens) and runs once per turn, so a cheap fast model is usually the right call.
 
+## Configuration reference
+
+Every goal key in `~/.hermes/config.yaml`, with its default. With all defaults the loop behaves like upstream `/goal`.
+
+| Key | Default | Allowed values | Effect |
+|---|---|---|---|
+| `goals.max_turns` | `20` | integer > 0 | Continuation turns before the goal auto-pauses (`/goal resume` continues). |
+| `goals.judge.response_window` | `head` | `head`, `head_tail` | Part of the last reply the judge sees: first 4000 chars, or first 2000 + last 2000. |
+| `goals.judge.mode` | `llm` | `llm`, `verifier` | `llm` rates the last reply; `verifier` runs a fresh child with read-only tools that re-runs the goal check. |
+| `goals.judge.verifier_fallback` | `llm` | `llm`, `none` | When the verifier cannot run: ask the llm judge, or fail closed (verdict `continue`, never `done`). |
+| `goals.judge.on_error` | `continue` | `continue`, `pause` | On judge failures keep looping, or pause after `max_errors` failures in a row. |
+| `goals.judge.max_errors` | `3` | integer > 0 | Judge failures in a row before `on_error: pause` pauses the goal. |
+| `goals.relay_judge_feedback` | `false` | `true`, `false` | Add the judge's last continue reason (max 2000 chars) to the continuation prompt. |
+| `goals.multi` | `false` | `true`, `false` | Several goal items per session (`/goal item add`); done when no item is open. |
+| `goals.agent_tools` | `false` | `true`, `false` | Model tools of toolset `goals` on every platform; needs `goals.multi: true`. |
+| `goals.api_server` | `off` | `off`, `inline` | API server: pass `/goal` to the model as text, or run the goal loop inside the request. |
+| `goals.owner_gate` | `false` | `true`, `false` | A new goal waits for an owner "go"; each other owner message pauses the loop. |
+| `goals.limits.idle_pause_after` | `0` | integer >= 0, `0` = off | Pause after N continuations in a row with no tool call. |
+| `goals.limits.stall_pause_after` | `0` | integer >= 0, `0` = off | Pause after the judge gave the same continue reason N times in a row. |
+| `goals.resume_on_start` | `false` | `true`, `false` | A goal turn that a restart cut off gets exactly 1 continuation after the next gateway start. |
+| `goals.max_restart_resumes` | `3` | integer > 0 | Restart resumes of one goal before it is paused instead (read only with `resume_on_start: true`). |
+
+Webhook routes: a goal set from a webhook turn needs `toolsets: [file, terminal]` in its route config.
+With `goals.judge.mode: verifier` and `goals.judge.verifier_fallback: none`, the fail-closed verifier must read files to give a `done` verdict.
+Without these toolsets the verifier cannot read, and the goal never reaches done.
+
 ## Example walkthrough
 
 ```
