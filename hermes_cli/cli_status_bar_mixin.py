@@ -217,6 +217,9 @@ class CLIStatusBarMixin:
             "session_title": self._get_status_bar_session_title(),
             "prompt_elapsed": self._format_prompt_elapsed(
                 prompt_start, getattr(self, "_prompt_duration", 0.0), live=turn_live),
+            "inference_total": (format_duration_compact(getattr(self, "_inference_total_seconds", 0.0))
+                                if getattr(self, "_inference_total_seconds", 0.0) > 0 else ""),
+            "inference_last": format_duration_compact(getattr(self, "_last_inference_seconds", 0.0)),
             "idle_since": self._format_idle_since(
                 getattr(self, "_last_turn_finished_at", None), turn_live=turn_live),
             "context_tokens": 0,
@@ -1125,6 +1128,8 @@ class CLIStatusBarMixin:
             add("git_branch", _DIM, f"⎇ {git_branch}")
         if not narrow:
             add("duration", _DIM, duration_label)
+        if wide and getattr(self, "_inference_timer", False) and snapshot.get("inference_total"):
+            segs.append([(_DIM, f"∑ {snapshot['inference_total']} │ ↩ {snapshot['inference_last']}")])
         if wide:
             for name in ("prompt_elapsed", "idle_since"):
                 label = snapshot.get(name)

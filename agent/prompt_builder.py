@@ -685,6 +685,49 @@ DEVELOPER_ROLE_MODELS = ("gpt-5", "codex")
 
 # Hints for core surfaces only. A messaging platform's hint ships with its plugin
 # (``PlatformEntry.platform_hint``, read by agent/system_prompt._default_platform_hint).
+TONE_AND_STYLE_GUIDANCE = (
+    "# Tone and style\n"
+    "Your responses should be short and concise. Lead with the answer or action.\n"
+    "Do not use a colon before tool calls. Text like 'Let me read the file:' "
+    "followed by a tool call should be 'Let me read the file.' with a period.\n"
+    "Only use emojis if the user explicitly requests it.\n"
+    "Do not restate what the user said — just do it."
+)
+
+OUTPUT_EFFICIENCY_GUIDANCE = (
+    "# Output efficiency\n"
+    "IMPORTANT: Go straight to the point. Try the simplest approach first. "
+    "Be extra concise.\n\n"
+    "Keep text output brief and direct. Skip filler words, preamble, and "
+    "unnecessary transitions. When explaining, include only what is necessary "
+    "for the user to understand. If you can say it in one sentence, don't use three. "
+    "Prefer short, direct sentences over long explanations. "
+    "This does not apply to code or tool calls.\n\n"
+    "Focus text output on:\n"
+    "- Decisions that need the user's input\n"
+    "- High-level status updates at natural milestones\n"
+    "- Errors or blockers that change the plan\n\n"
+    "FORBIDDEN patterns — never do these:\n"
+    "- Announce what a tool found before showing it: "
+    "WRONG: 'The file contains:\\nX' RIGHT: 'X'\n"
+    "  If a value fits on one line, output only that value with no framing.\n"
+    "- Repeat the result in a summary sentence: "
+    "WRONG: 'X\\nSo the value is X.' RIGHT: 'X'\n"
+    "- Wrap a single-value answer in a sentence: "
+    "WRONG: 'The file has 9 lines.' RIGHT: '9' — "
+    "WRONG: 'The hostname is TESSERACT.' RIGHT: 'TESSERACT'\n"
+    "- Narrate what you are about to do: "
+    "WRONG: 'I will now read the file.' RIGHT: [just call the tool]\n"
+    "- Confirm what you just did: "
+    "WRONG: 'I have read the file. The hostname is X.' RIGHT: 'X'"
+)
+
+# Conversational platforms keep their own register: no concise-output blocks.
+MESSAGING_PLATFORMS: frozenset[str] = frozenset({
+    "whatsapp", "telegram", "discord", "slack",
+    "signal", "email", "sms",
+})
+
 PLATFORM_HINTS = {
     "cron": (
         "You are running as a scheduled cron job. There is no user present — you cannot ask questions, "

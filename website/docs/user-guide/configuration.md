@@ -2100,6 +2100,15 @@ agent:
 
 Hermes sends it as the top-level Responses `text: {verbosity: ...}` field only on Responses-family routes; it is never sent on `chat_completions`, Anthropic or xAI requests, and an empty or unknown value sends nothing. Structured-output (`text.format`) set through `request_overrides` is passed through unchanged.
 
+### Concise output guidance (`concise_output_guidance`)
+
+Opt-in. When `true`, two short prompt blocks ("Tone and style" and "Output efficiency") follow the identity in the system prompt. Messaging platforms and cron sessions never get them. The default `false` leaves the prompt unchanged. Read once at agent start.
+
+```yaml
+agent:
+  concise_output_guidance: false
+```
+
 ### OpenAI Daybreak (`daybreak`)
 
 [Daybreak](https://help.openai.com/en/articles/20001258-openai-daybreak-trusted-access-for-cyber-overview) is OpenAI's Trusted Access for Cyber program: approved accounts get fewer refusals for authorized security work on supported models. On the ChatGPT/Codex subscription (`openai-codex`), Hermes can request it:
@@ -2472,6 +2481,7 @@ display:
   tool_progress: all      # off | new | all | verbose
   tool_progress_command: false  # Enable /verbose slash command in messaging gateway
   focus_view: false       # CLI focus view (/focus) — reduced output, display-only
+  inference_timer: false  # Opt-in: CLI status bar shows total and last inference time (wide bars)
   platforms: {}           # Per-platform display overrides (see below)
   interim_assistant_messages: true  # Gateway: send natural mid-turn assistant updates as separate messages
   suppress_warning_notifications: false  # Opt-in: hide automatic warning/diagnostic notices, incl. the silence-marker notice (see messaging guide)

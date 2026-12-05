@@ -196,6 +196,9 @@ DEFAULT_CONFIG = {
         # Opt-in: a one-shot session (`hermes -z`) waits up to this many seconds for MCP discovery
         # still in flight before its first turn, so a slow server's tools reach the only turn. 0 = off.
         "oneshot_mcp_wait_seconds": 0,
+        # Opt-in: short "Tone and style" and "Output efficiency" blocks right after the identity for
+        # CLI/non-messaging sessions (never messaging platforms or cron). False = prompt unchanged.
+        "concise_output_guidance": False,
         # "Finish the job" prompt block for all models: don't stop at a stub, never fabricate output
         # when the real path is blocked. ~80 cached tokens. False disables.
         "task_completion_guidance": True,
@@ -837,6 +840,8 @@ DEFAULT_CONFIG = {
 
     "display": {
         "compact": False,
+        # Opt-in: the CLI status bar shows total and last inference time.
+        "inference_timer": False,
         "personality": "",
         "resume_display": "full",
         # Recap tuning for /resume and startup resume.
