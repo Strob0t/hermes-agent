@@ -1328,6 +1328,8 @@ def _merge_consecutive_users(messages: list[dict]) -> tuple[list[dict], int]:
             # A /steer row that ended the previous run is already persisted; merging the next
             # prompt into it would rewrite it in place and re-break replay parity.
             and prev.get("display_kind") != STEER_DISPLAY_KIND
+            # LCM summary rows (flagged _compressed_summary) are structural cache anchors; never merge them.
+            and not _has_compressed_summary_metadata(prev) and not _has_compressed_summary_metadata(msg)
             # Plain-text only, and never a passive (``observed``) row into an addressed turn: the merged
             # row keeps observed=True, so replay would fold the addressed text into the group context.
             and _plain_text(prev.get("content", "")) and _plain_text(msg.get("content", ""))

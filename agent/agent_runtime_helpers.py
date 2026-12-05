@@ -808,7 +808,11 @@ def drop_thinking_only_and_merge_users(
     for m in kept:
         prev = merged[-1] if merged else None
         content = _UNMERGEABLE
-        if prev is not None and prev.get("role") == "user" and m.get("role") == "user":
+        if (
+            prev is not None and prev.get("role") == "user" and m.get("role") == "user"
+            # LCM summary rows (flagged _compressed_summary) are structural cache anchors; never merge them.
+            and not prev.get("_compressed_summary") and not m.get("_compressed_summary")
+        ):
             content = _merge_user_content(prev.get("content", ""), m.get("content", ""))
         if content is _UNMERGEABLE:
             # Not a user pair, or an unknown content shape: append separately (the latter violates
