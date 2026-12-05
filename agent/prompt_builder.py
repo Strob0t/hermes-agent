@@ -341,6 +341,31 @@ KANBAN_GUIDANCE = (
     "own run; board tasks are for cross-agent handoffs that outlive one API loop."
 )
 
+_KANBAN_ORIENT_SLIM = (
+    "1. **Orient.** Call `kanban_show()` first (no args — it defaults to your task). The response includes title, "
+    "parent-task handoffs (summary + metadata), your prior attempts on this task if you're a retry, the full "
+    "comment thread, and a pre-formatted `worker_context` you can treat as ground truth — the task body is inside "
+    "that string, not repeated in `task.body`. The default view is trimmed (lifecycle events only, at most three "
+    "runs); pass `full=true` if you genuinely need every run and every event.\n"
+)
+_KANBAN_ORIENT_FULL = (
+    "1. **Orient.** Call `kanban_show()` first (no args — it defaults to your task). The response includes title, "
+    "body, parent-task handoffs (summary + metadata), any prior attempts on this task if you're a retry, the full "
+    "comment thread, and a pre-formatted `worker_context` you can treat as ground truth.\n"
+)
+assert _KANBAN_ORIENT_FULL in KANBAN_GUIDANCE
+KANBAN_GUIDANCE_SLIM = KANBAN_GUIDANCE.replace(_KANBAN_ORIENT_FULL, _KANBAN_ORIENT_SLIM)
+
+
+def kanban_worker_guidance() -> str:
+    """``KANBAN_GUIDANCE``; the trimmed-``kanban_show`` variant when ``kanban.slim_show`` is on."""
+    try:
+        from hermes_cli.config import cfg_get, load_config
+        slim = bool(cfg_get(load_config(), "kanban", "slim_show", default=False))
+    except Exception:
+        slim = False
+    return KANBAN_GUIDANCE_SLIM if slim else KANBAN_GUIDANCE
+
 TOOL_USE_ENFORCEMENT_GUIDANCE = (
     "# Tool-use enforcement\n"
     "You MUST use your tools to take action — do not describe what you would do or plan to do without actually doing "
