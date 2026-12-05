@@ -4,29 +4,46 @@ An auto-reset child (``model_config._reset_from``) is skipped by ``resolve_resum
 ``/messages`` and ``/timeline`` served the old segment while the gateway resume served the new one.
 """
 import json
+import os
 import sqlite3
+import tempfile
+import unittest
 from pathlib import Path
+from unittest import mock
 
-import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from persistence.conversation.lineage import CompressionChild
 from persistence.conversation.messages import NewMessage
+from persistence.conversation.sessions import NewSession
 from persistence_assembly import open_persistence, profile_scope
-from tests.fixtures.storage_seed import seed_messages, seed_session
 
 LOGICAL = "local-test"
 RESET = "20261128_122508_f52c861c"
 
 
-@pytest.fixture
-def home(tmp_path, monkeypatch):
-    home = tmp_path / ".hermes"
-    home.mkdir()
-    monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    return home
+# Copied from tests/fixtures/storage_seed.py: the image does not ship the tests package.
+def seed_session(store, session_id, source, *, title=None, pinned=None, archived=None, hidden=None, end_reason=None,
+                 origin_json=None, **fields):
+    if origin_json is not None:
+        fields["origin"] = json.loads(origin_json)
+    store.sessions.create(NewSession(session_id=session_id, source=source, **fields))
+    if title is not None:
+        store.sessions.set_title(session_id, title)
+    if pinned is not None:
+        store.sessions.set_pinned(session_id, pinned)
+    if archived is not None:
+        store.sessions.set_archived(session_id, archived)
+    if hidden is not None:
+        store.sessions.set_hidden(session_id, hidden)
+    if end_reason is not None:
+        store.sessions.end(session_id, end_reason)
+    return session_id
+
+
+def seed_messages(store, session_id, *messages):
+    return [store.messages.append(session_id, NewMessage.from_live(message)) for message in messages]
 
 
 def _say(text, role="user"):
@@ -63,31 +80,49 @@ def _timeline_sid(home, sid):
         return _timeline_session_id(store, sid, "default")
 
 
-def test_reset_chat_reads_the_receipt_segment(home):
-    _seed_reset_chat(home)
-    with _client() as client:
-        assert _read(client, LOGICAL) == (RESET, ["new question", "new answer"])
-        assert client.get(f"/api/sessions/{LOGICAL}/timeline").json()["session_id"] == RESET
-    assert _timeline_sid(home, LOGICAL) == RESET
+class RestCurrentSegmentTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name) / ".hermes"
+        self.home.mkdir()
+        home_patch = mock.patch.object(Path, "home", return_value=Path(tmp.name))
+        home_patch.start()
+        self.addCleanup(home_patch.stop)
+        env_patch = mock.patch.dict(os.environ, {"HERMES_HOME": str(self.home)})
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
+
+    def test_reset_chat_reads_the_receipt_segment(self):
+        home = self.home
+        _seed_reset_chat(home)
+        with _client() as client:
+            assert _read(client, LOGICAL) == (RESET, ["new question", "new answer"])
+            assert client.get(f"/api/sessions/{LOGICAL}/timeline").json()["session_id"] == RESET
+        assert _timeline_sid(home, LOGICAL) == RESET
+
+    def test_plain_session_reads_its_own_rows(self):
+        home = self.home
+        with open_persistence(profile_scope(home=home)) as store:
+            seed_session(store, "plain", "desktop")
+            seed_messages(store, "plain", _say("hi"), _say("hello", "assistant"))
+        with _client() as client:
+            assert _read(client, "plain") == ("plain", ["hi", "hello"])
+        assert _timeline_sid(home, "plain") == "plain"
+
+    def test_compression_chain_reads_its_tip(self):
+        home = self.home
+        with open_persistence(profile_scope(home=home)) as store:
+            seed_session(store, "chain", "desktop")
+            seed_messages(store, "chain", _say("before"))
+            store.lineage.publish_compression_child(
+                "chain", CompressionChild(session_id="chain-tip", source="desktop"),
+                [NewMessage(role="user", content="summary row")], require_compression_lease=False)
+            seed_messages(store, "chain-tip", _say("after", "assistant"))
+        with _client() as client:
+            assert _read(client, "chain")[0] == "chain-tip"
+        assert _timeline_sid(home, "chain") == "chain-tip"
 
 
-def test_plain_session_reads_its_own_rows(home):
-    with open_persistence(profile_scope(home=home)) as store:
-        seed_session(store, "plain", "desktop")
-        seed_messages(store, "plain", _say("hi"), _say("hello", "assistant"))
-    with _client() as client:
-        assert _read(client, "plain") == ("plain", ["hi", "hello"])
-    assert _timeline_sid(home, "plain") == "plain"
-
-
-def test_compression_chain_reads_its_tip(home):
-    with open_persistence(profile_scope(home=home)) as store:
-        seed_session(store, "chain", "desktop")
-        seed_messages(store, "chain", _say("before"))
-        store.lineage.publish_compression_child(
-            "chain", CompressionChild(session_id="chain-tip", source="desktop"),
-            [NewMessage(role="user", content="summary row")], require_compression_lease=False)
-        seed_messages(store, "chain-tip", _say("after", "assistant"))
-    with _client() as client:
-        assert _read(client, "chain")[0] == "chain-tip"
-    assert _timeline_sid(home, "chain") == "chain-tip"
+if __name__ == "__main__":
+    unittest.main()
