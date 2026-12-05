@@ -1443,6 +1443,9 @@ DEFAULT_CONFIG = {
         # How often one goal may be resumed that way before it is paused instead, so a turn that
         # keeps killing the process cannot restart-loop. Only read with resume_on_start on.
         "max_restart_resumes": 3,
+        # Opt-in: with goals.multi, a continue verdict while the session owns a running background
+        # process parks the goal on that process (judge verdict wait). Off = the loop continues.
+        "park_on_background": False,
     },
     # Loops — /loop re-runs a prompt or slash command on a cadence in-session. Fixed interval fires
     # on the user's clock; self-paced (no interval) starts at the floor and backs off exponentially

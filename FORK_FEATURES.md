@@ -629,4 +629,6 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 | `goals.limits.stall_pause_after` | `0` | integer >= 0, `0` = off | Pause after the judge gave the same continue reason N times in a row. |
 | `goals.resume_on_start` | `false` | `true`, `false` | A goal turn that a restart cut off gets exactly 1 continuation after the next gateway start. |
 | `goals.max_restart_resumes` | `3` | integer > 0 | Restart resumes of one goal before it is paused instead (read only with `resume_on_start: true`). |
+| `goals.requeue_during_compress` | `false` | `true`, `false` | A goal continuation that meets a manual `/compress` on the TUI path is queued and runs when the compress ends. Off = it is dropped. |
+| `goals.park_on_background` | `false` | `true`, `false` | With `goals.multi`: a continue verdict while the session owns a running background process parks the goal on that process (verdict `wait`). Off = the loop continues. |
 

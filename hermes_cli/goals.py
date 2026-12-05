@@ -1954,6 +1954,23 @@ class GoalManager:
         reason = state.waiting_reason or tgt
         return _decision("active", False, None, "waiting", reason, f"⏳ Goal parked — waiting on {tgt}: {reason}")
 
+    def _park_on_background(
+        self, state: GoalState, background_processes: Optional[list[dict[str, Any]]], reason: str,
+    ) -> Optional[dict[str, Any]]:
+        """goals.park_on_background: the read-only item judge cannot return ``wait`` (it owns no
+        session), so a ``continue`` while this session has a running background process parks the goal
+        on that process instead. Off (the default) it returns None and nothing changes."""
+        if not _goals_option("park_on_background", False, _as_bool):
+            return None
+        for proc in background_processes or []:
+            if isinstance(proc, dict) and proc.get("status") != "exited" and proc.get("session_id"):
+                state.last_verdict = "wait"
+                logger.info("goal judge: verdict=wait wait_on_session=%s reason=%s", proc["session_id"], _truncate(reason, 120))
+                parked = self._apply_wait_directive({"session_id": str(proc["session_id"])}, reason)
+                if parked is not None:
+                    return parked
+        return None
+
     def _apply_wait_directive(self, wait_directive: dict[str, Any], reason: str, *, active_delegations: int = 0) -> Optional[dict[str, Any]]:
         """Judge said WAIT: set the barrier and park. The counted turn stands (the judge ran) but no
         continuation fires; the loop resumes once the barrier clears. ``None`` = the barrier is
@@ -2167,6 +2184,8 @@ class GoalManager:
         state.last_verdict = "continue"
         if (failure_pause := self._judge_failure_pause(state, last_reason)) is not None:
             return failure_pause
+        if (parked := self._park_on_background(state, background_processes, last_reason)) is not None:
+            return parked
         if state.turns_used >= state.max_turns:
             return self._budget_pause(state, "continue", last_reason)
         # goals.limits: the item reason is this turn's rejection, so one stalled item list pauses
