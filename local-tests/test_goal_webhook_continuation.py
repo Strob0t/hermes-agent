@@ -25,7 +25,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from gateway.config import PlatformConfig
 from gateway.platforms.webhook import WebhookAdapter
 from gateway.session_envelope import restore_native
-from tests.gateway.fixtures.webhook_route_authority import mount_authority
+from _webhook_route_authority import mount_authority
 
 CONT_PROMPT = "Still open: item 2. Continue with it."
 
