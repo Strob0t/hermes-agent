@@ -10,6 +10,7 @@ dispatcher's write txns); it carries its credential in the query string (browser
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import importlib
 import json
 import logging
@@ -196,7 +197,8 @@ def _attachment_dict(a: kanban_db.Attachment) -> dict[str, Any]:
     """``stored_path`` is the absolute on-disk path workers read; UI downloads by ``id``."""
     return {
         "id": a.id, "task_id": a.task_id, "filename": a.filename, "content_type": a.content_type,
-        "size": a.size, "uploaded_by": a.uploaded_by, "stored_path": a.stored_path, "created_at": a.created_at}
+        "size": a.size, "uploaded_by": a.uploaded_by, "stored_path": a.stored_path, "created_at": a.created_at,
+        "sha256": a.sha256}
 
 
 def _placeholders(ids: list) -> str:
@@ -310,6 +312,12 @@ def get_board(
             p = progress.setdefault(row["pid"], {"done": 0, "total": 0})
             p["total"] += 1
             p["done"] += row["cstatus"] == "done"
+        # Reported even when the archived lane is filtered out, so a drained board is not
+        # indistinguishable from a wiped one.
+        archived_count = conn.execute(
+            "SELECT COUNT(*) AS n FROM tasks WHERE status = 'archived'"
+            + (" AND tenant = ?" if tenant is not None else ""),
+            [tenant] if tenant is not None else []).fetchone()["n"]
         diagnostics_per_task = _compute_task_diagnostics(conn, task_ids=None)
         latest_event_id = conn.execute("SELECT COALESCE(MAX(id), 0) AS m FROM task_events").fetchone()["m"]
         columns: dict[str, list[dict]] = {c: [] for c in BOARD_COLUMNS}
@@ -348,7 +356,7 @@ def get_board(
         assignees = [entry["name"] for entry in kanban_db.known_assignees(conn)]
         return {
             "columns": [{"name": name, "tasks": columns[name]} for name in columns], "tenants": tenants,
-            "assignees": assignees, "latest_event_id": int(latest_event_id), "now": int(time.time())}
+            "assignees": assignees, "archived_count": int(archived_count), "latest_event_id": int(latest_event_id), "now": int(time.time())}
 
 
 _read_board = coalesced_read(get_board)
@@ -495,7 +503,8 @@ async def upload_task_attachment(
             raise HTTPException(status_code=500, detail=f"failed to store attachment: {exc}")
         att_id = kanban_db.add_attachment(
             conn, task_id, filename=dest_path.name, stored_path=str(dest_path.resolve()),
-            content_type=file.content_type, size=total, uploaded_by=(uploaded_by or "dashboard"))
+            content_type=file.content_type, size=total, uploaded_by=(uploaded_by or "dashboard"),
+            sha256=hashlib.sha256(dest_path.read_bytes()).hexdigest())
         att = kanban_db.get_attachment(conn, att_id)
         return {"attachment": _attachment_dict(att) if att else None}
 

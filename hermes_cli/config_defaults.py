@@ -1891,6 +1891,12 @@ DEFAULT_CONFIG = {
         # Opt-in: take the board's blocking .dispatch.lock around every kanban write transaction
         # (shared with the dispatcher tick), so CLI/worker writers cannot race it on WAL frames.
         "shared_write_lock": False,
+        # Opt-in: register the path-based kanban_attach_file tool (Hermes reads the file bytes from
+        # disk, so the model never hand-encodes them).
+        "attach_file_tool": False,
+        # Opt-in: kanban_attach refuses a base64 payload that decodes to a filesystem-path-looking
+        # fragment (/home/..., /tmp/..., ../) as a presumed fabricated placeholder.
+        "attach_path_heuristic": False,
         # Auto-claim tasks in the review column and spawn the assigned profile with the bundled
         # sdlc-review skill. Disable where every review is done manually from the dashboard.
         "review_dispatch": True,

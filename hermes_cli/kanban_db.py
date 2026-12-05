@@ -15,6 +15,7 @@ locks). Schema: tasks, task_links, task_comments, task_events, task_runs, attach
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -30,6 +31,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional
 
 from hermes_cli.kanban_workflow import DEFAULT_STATUSES as VALID_STATUSES
+from persistence.gateway.hosted_rooms import AttachmentIntegrityError
 from toolsets import get_toolset_names
 from utils import unlink_files_older_than
 
@@ -742,6 +744,7 @@ class Attachment:
     size: int
     uploaded_by: Optional[str]
     created_at: int
+    sha256: Optional[str] = None
 
     @classmethod
     def from_row(cls, r: sqlite3.Row) -> Attachment:
@@ -749,6 +752,7 @@ class Attachment:
             id=r["id"], task_id=r["task_id"], filename=r["filename"],
             stored_path=r["stored_path"], content_type=r["content_type"],
             size=r["size"] or 0, uploaded_by=r["uploaded_by"], created_at=_to_epoch(r["created_at"]) or 0,
+            sha256=r["sha256"] if "sha256" in r.keys() else None,
         )
 
 
@@ -950,7 +954,8 @@ CREATE TABLE IF NOT EXISTS task_attachments (
     content_type TEXT,
     size         INTEGER NOT NULL DEFAULT 0,
     uploaded_by  TEXT,
-    created_at   INTEGER NOT NULL
+    created_at   INTEGER NOT NULL,
+    sha256       TEXT
 );
 
 -- Subscription from a gateway source (platform + chat + thread) to a
@@ -1792,6 +1797,25 @@ class AttachmentTooLarge(ValueError):
     still catch it while the tool/CLI can give a 413-style message."""
 
 
+# mimetypes.guess_type() leaves some common extensions unknown on stock Python (``.md`` through 3.12).
+MIMETYPE_FALLBACKS = {"md": "text/markdown", "markdown": "text/markdown"}
+
+
+def derive_content_type(filename: str, explicit: Optional[str]) -> str:
+    """MIME type to store: the explicit type, else ``mimetypes`` on the filename, else
+    :data:`MIMETYPE_FALLBACKS`, else ``application/octet-stream`` -- never empty."""
+    if explicit and str(explicit).strip():
+        return str(explicit).strip()
+    import mimetypes
+
+    guessed = mimetypes.guess_type(filename)[0]
+    if guessed:
+        return guessed
+    name = str(filename).strip()
+    suffix = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    return MIMETYPE_FALLBACKS.get(suffix, "application/octet-stream")
+
+
 def _safe_attachment_name(raw: str) -> str:
     """Client filename -> safe basename: strip directories (both separators),
     control chars and leading dots (no dotfiles, no traversal); ValueError when
@@ -1819,28 +1843,48 @@ def store_attachment_bytes(
     conn: sqlite3.Connection, task_id: str, filename: str, data: bytes, *,
     content_type: Optional[str] = None, uploaded_by: Optional[str] = None,
     board: Optional[str] = None, max_bytes: Optional[int] = None,
+    expected_size: Optional[int] = None, expected_sha256: Optional[str] = None,
 ) -> int:
     """Single attachment write path (dashboard, tools, CLI): size cap, safe
     basename, collision-free blob under :func:`task_attachments_dir`, then the
-    metadata row. Raises :class:`AttachmentTooLarge` / ``ValueError``; a blob
-    whose row insert fails is removed before re-raising. Returns the new id."""
+    metadata row (with the payload's sha256). The blob is read back from disk and
+    must equal ``data`` (and ``expected_size`` / ``expected_sha256`` when given)
+    before the row is inserted; else :class:`AttachmentIntegrityError`, the blob is
+    removed and no row is recorded. Raises :class:`AttachmentTooLarge` / ``ValueError``;
+    a blob whose self-check or row insert fails is removed before re-raising.
+    Returns the new id."""
     if max_bytes is None:
         max_bytes = KANBAN_ATTACHMENT_MAX_BYTES
     if len(data) > max_bytes:
         raise AttachmentTooLarge(f"attachment exceeds {max_bytes // (1024 * 1024)} MB limit")
+    digest = hashlib.sha256(data).hexdigest()
+    want = str(expected_sha256).strip().lower() if expected_sha256 else ""
+    if expected_size is not None and expected_size != len(data):
+        raise AttachmentIntegrityError(
+            f"attachment integrity check failed for {filename!r}: "
+            f"expected_size={expected_size} but payload is {len(data)} bytes")
+    if want and want != digest:
+        raise AttachmentIntegrityError(
+            f"attachment integrity check failed for {filename!r}: payload sha256 {digest} != expected {want}")
     safe_name = _safe_attachment_name(filename)
     dest_dir = task_attachments_dir(task_id, board=board)
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest_path = _collision_free_path(dest_dir, safe_name)
     dest_path.write_bytes(data)
     try:
+        written = dest_path.read_bytes()
+        if written != data:
+            raise AttachmentIntegrityError(
+                f"attachment integrity check failed for {filename!r}: wrote {len(data)} bytes "
+                f"but read back {len(written)} bytes from {dest_path} - refusing to record")
         return add_attachment(
             conn, task_id, filename=dest_path.name, stored_path=str(dest_path.resolve()),
-            content_type=content_type, size=len(data), uploaded_by=uploaded_by,
+            content_type=derive_content_type(dest_path.name, content_type), size=len(data),
+            uploaded_by=uploaded_by, sha256=digest,
         )
     except Exception:
-        # Don't leave an orphan blob if the metadata insert fails (most
-        # commonly: the task id doesn't exist).
+        # Don't leave an orphan blob if the self-check or the metadata insert fails
+        # (most commonly: the task id doesn't exist).
         with contextlib.suppress(OSError):
             dest_path.unlink(missing_ok=True)
         raise
@@ -1849,6 +1893,7 @@ def store_attachment_bytes(
 def add_attachment(
     conn: sqlite3.Connection, task_id: str, *, filename: str, stored_path: str,
     content_type: Optional[str] = None, size: int = 0, uploaded_by: Optional[str] = None,
+    sha256: Optional[str] = None,
 ) -> int:
     """Record the metadata row (+ ``attached`` event) for a blob the caller already wrote."""
     if not filename or not filename.strip():
@@ -1860,9 +1905,9 @@ def add_attachment(
         _require_task(conn, task_id)
         cur = conn.execute(
             "INSERT INTO task_attachments "
-            "(task_id, filename, stored_path, content_type, size, uploaded_by, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (task_id, filename.strip(), stored_path, content_type, int(size), uploaded_by, now),
+            "(task_id, filename, stored_path, content_type, size, uploaded_by, created_at, sha256) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (task_id, filename.strip(), stored_path, content_type, int(size), uploaded_by, now, sha256),
         )
         _append_event(
             conn, task_id, "attached",
@@ -3099,12 +3144,16 @@ def _insert_completion_attachment(
     conn: sqlite3.Connection, task_id: str, *, filename: str, stored_path: str, size: int,
     created_at: int, uploaded_by: str = "kanban_complete",
 ) -> None:
-    """Record a worker-produced artifact in the existing attachment table."""
+    """Record a worker-produced artifact in the existing attachment table (sha256 NULL if unreadable)."""
+    try:
+        digest = hashlib.sha256(Path(stored_path).read_bytes()).hexdigest()
+    except OSError:
+        digest = None
     conn.execute(
         "INSERT INTO task_attachments "
-        "(task_id, filename, stored_path, content_type, size, uploaded_by, created_at) "
-        "VALUES (?, ?, ?, NULL, ?, ?, ?)",
-        (task_id, filename, stored_path, size, uploaded_by, created_at),
+        "(task_id, filename, stored_path, content_type, size, uploaded_by, created_at, sha256) "
+        "VALUES (?, ?, ?, NULL, ?, ?, ?, ?)",
+        (task_id, filename, stored_path, size, uploaded_by, created_at, digest),
     )
     _append_event(conn, task_id, "attached", {"filename": filename, "size": size, "by": uploaded_by})
 

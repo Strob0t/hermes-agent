@@ -349,6 +349,27 @@ KANBAN_ATTACH_SCHEMA = _schema(
     ["filename", "content_base64"],
 )
 
+KANBAN_ATTACH_FILE_SCHEMA = _schema(
+    "kanban_attach_file",
+    (
+        "Attach a local file to a task by its path (max 25 MB). Hermes reads the bytes from "
+        "disk and stores them byte-verified, with a sha256 recorded in the attachment row, so "
+        "the bytes never pass through the model. Prefer it over kanban_attach for files you "
+        "already have on disk."
+    ),
+    {
+        "task_id": _prop("string", _DESC_TASK_ID_DEFAULT),
+        "path": _prop("string", "Absolute path to a regular file on disk ('~' expands)."),
+        "filename": _prop("string", (
+                "Optional name to store it under. Defaults to the source path's leaf component."
+        )),
+        "content_type": _prop("string", (
+                "Optional MIME type. Defaults to the type derived from the filename."
+        )),
+    },
+    ["path"],
+)
+
 KANBAN_ATTACH_URL_SCHEMA = _schema(
     "kanban_attach_url",
     (
