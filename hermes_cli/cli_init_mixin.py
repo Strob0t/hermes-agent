@@ -409,6 +409,10 @@ class CLIInitMixin:
         self._prompt_start_time: Optional[float] = None
         self._prompt_duration: float = 0.0
         self._last_turn_finished_at: Optional[float] = None
+        from cli import CLI_CONFIG as _cfg
+        self._inference_timer = bool((_cfg.get("display") or {}).get("inference_timer", False))
+        self._inference_total_seconds = 0.0
+        self._last_inference_seconds = 0.0
         self._init_session_store()
         self._pending_title: Optional[str] = None
         self._resumed = bool(resume)

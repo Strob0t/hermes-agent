@@ -21,6 +21,7 @@ from agent.delegation_context import owned_kanban_task
 from agent.prompt_cache_scope import conversation_id
 from agent.prompt_builder import (
     DEFAULT_AGENT_IDENTITY, EXECUTION_GUIDANCE_MODELS, GOOGLE_MODEL_OPERATIONAL_GUIDANCE,
+    MESSAGING_PLATFORMS, OUTPUT_EFFICIENCY_GUIDANCE, TONE_AND_STYLE_GUIDANCE,
     HERMES_AGENT_HELP_GUIDANCE, HERMES_AGENT_HELP_GUIDANCE_NO_SKILLS, KANBAN_GUIDANCE,
     PARALLEL_TOOL_CALL_GUIDANCE, PLATFORM_HINTS, SESSION_SEARCH_GUIDANCE,
     SKILLS_GUIDANCE, STEER_CHANNEL_NOTE, TASK_COMPLETION_GUIDANCE, TELEGRAM_RICH_MESSAGES_HINT,
@@ -583,6 +584,17 @@ def _identity_parts(agent: Any, ctx_len: Optional[int]) -> tuple[list[str], bool
     return ([_soul_content], True) if _soul_content else ([DEFAULT_AGENT_IDENTITY], False)
 
 
+def _concise_output_parts(agent: Any) -> list[str]:
+    """Opt-in (``agent.concise_output_guidance``) tone and output-efficiency blocks; never for
+    messaging platforms or cron."""
+    if not getattr(agent, "_concise_output_guidance", False):
+        return []
+    platform_key = (getattr(agent, "platform", None) or "").lower().strip()
+    if platform_key in MESSAGING_PLATFORMS or platform_key == "cron":
+        return []
+    return [TONE_AND_STYLE_GUIDANCE, OUTPUT_EFFICIENCY_GUIDANCE]
+
+
 def _guidance_parts(agent: Any) -> list[str]:
     """Universal + tool-aware + model-gated guidance blocks, each gated by its config.yaml key."""
     parts: list[str] = []
@@ -781,6 +793,7 @@ def build_system_prompt_parts(agent: Any, system_message: Optional[str] = None) 
     _ctx_len = _cc_len if isinstance(_cc_len, int) and _cc_len > 0 else None
     # ── Stable tier ────────────────────────────────────────────────
     stable_parts, _soul_loaded = _identity_parts(agent, _ctx_len)
+    stable_parts.extend(_concise_output_parts(agent))
     # The skill_view() pointer dangles without skill tools OR without the
     # hermes-agent skill installed, so the variant is chosen after the skills
     # index is built; this slot holds its position.

@@ -641,6 +641,8 @@ class CLIChatTurnMixin:
         """After the agent thread ends: freeze timers, flush streams, drain TTS, sync history/session id."""
         if self._prompt_start_time is not None:
             self._prompt_duration = max(0.0, time.time() - self._prompt_start_time)
+            self._last_inference_seconds = self._prompt_duration
+            self._inference_total_seconds += self._prompt_duration
             self._prompt_start_time = None
         self._last_turn_finished_at = time.time()  # status bar idle time
         self._last_turn_result = turn.result
