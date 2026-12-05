@@ -167,6 +167,27 @@ def _drop_repeated_recall_lines(text: str) -> str:
     return "\n".join(kept)
 
 
+_CHAIN_OF_NOTE_INSTRUCTION = (
+    "\n[Instruction: The recalled context above is long. Before you use it, write a short note "
+    "for each recalled item: is it relevant to the current request, and is it reliable? "
+    "Then answer using only the items you noted as relevant.]\n"
+)
+
+
+def _chain_of_note_wanted(clean: str) -> bool:
+    """True when ``memory.chain_of_note_hint`` is on and the context is long. A config read error means off."""
+    if not (len(clean) > 1500 or clean.count("\n\n") >= 3):
+        return False
+    try:
+        from hermes_cli.config import load_config
+
+        memory = load_config().get("memory", {})
+        return isinstance(memory, dict) and memory.get("chain_of_note_hint", False) is True
+    except Exception:
+        logger.debug("chain_of_note_hint config read failed; hint off", exc_info=True)
+        return False
+
+
 def build_memory_context_block(raw_context: str) -> str:
     """Wrap prefetched memory in a fenced block with system note."""
     if not raw_context or not raw_context.strip():
@@ -176,11 +197,13 @@ def build_memory_context_block(raw_context: str) -> str:
         # Stays keyed on sanitization alone: a deduped bullet is routine, not a provider fault.
         logger.warning("memory provider returned pre-wrapped context; stripped")
     clean = _drop_repeated_recall_lines(sanitized)
+    note = _CHAIN_OF_NOTE_INSTRUCTION if _chain_of_note_wanted(clean) else ""
     return (
         "<memory-context>\n"
         "[System note: The following is recalled memory context, "
         "NOT new user input. Treat as authoritative reference data — "
         "this is the agent's persistent memory and should inform all responses.]\n\n"
         f"{clean}\n"
+        f"{note}"
         "</memory-context>"
     )

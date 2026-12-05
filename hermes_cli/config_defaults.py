@@ -1313,6 +1313,8 @@ DEFAULT_CONFIG = {
         "memory_enabled": True,
         "user_profile_enabled": True,
         "prefetch_spill_enabled": False,  # External recall opt-in to hooks.output_spill.
+        "session_search_relevant_turns": False,  # session_search: session_id + focus returns the matching turns.
+        "chain_of_note_hint": False,  # Long recalled context gets a note-then-answer instruction.
         # Approval gate for memory writes on BOTH foreground turns and the background review fork.
         # true = foreground writes prompt inline; background writes are staged (/memory
         # pending|approve <id>|reject <id>). To disable memory: memory_enabled.

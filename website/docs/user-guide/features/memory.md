@@ -291,7 +291,17 @@ memory:
   user_char_limit: 1375     # ~500 tokens
   write_approval: false     # false = write freely (default) | true = require approval
   prefetch_spill_enabled: false  # external recall stays intact unless explicitly enabled
+  session_search_relevant_turns: false  # true = session_search accepts `focus` with session_id
+  chain_of_note_hint: false  # true = long recalled context carries a Chain-of-Note instruction
 ```
+
+`memory.session_search_relevant_turns: true` adds an optional `focus` parameter to `session_search`.
+With `session_id` + `focus`, the tool returns the 15 turns of that session that share the most
+keywords with `focus`, in chronological order, with message ids for scrolling.
+
+`memory.chain_of_note_hint: true` adds an instruction to the recalled-memory block when the recalled
+context is longer than 1500 characters or has 3 or more paragraph breaks. The model first notes
+whether each recalled item is relevant and reliable, then answers with only the relevant items.
 
 Setting **both** `memory_enabled` and `user_profile_enabled` to `false` turns the
 built-in stores off completely: the `memory` tool is dropped from the schema and

@@ -791,7 +791,68 @@ def _read_session(persistence, session_id: str, head: int = 20, tail: int = 10, 
                                "Pass around_message_id (any id above) to scroll the middle.")} if truncated else {}))
 
 
-def _read_scoped(persistence, sid: str, profile: Optional[str]) -> str:
+_RELEVANT_TURNS_MAX = 15
+_FOCUS_WORD_RE = re.compile(r"[^\W\d_]{3,}")
+_FOCUS_STOP_WORDS = frozenset((
+    "the", "and", "for", "are", "but", "not", "you", "all", "any", "can", "had", "her", "was", "one",
+    "our", "out", "has", "his", "how", "its", "who", "did", "get", "she", "use", "with", "that", "this",
+    "from", "have", "what", "when", "where", "which", "about", "were", "will", "your", "they", "them",
+    "then", "than", "into", "does", "was"))
+
+
+def _memory_flag(key: str) -> bool:
+    """``memory.<key>`` is exactly true; a config read error means off."""
+    try:
+        from hermes_cli.config import load_config
+        memory = load_config().get("memory", {})
+        return isinstance(memory, dict) and memory.get(key, False) is True
+    except Exception:
+        logging.debug("session_search: config read failed for memory.%s", key, exc_info=True)
+        return False
+
+
+def _focus_keywords(focus: Any) -> set[str]:
+    words = _FOCUS_WORD_RE.findall(focus.lower()) if isinstance(focus, str) else []
+    return {w for w in words if w not in _FOCUS_STOP_WORDS}
+
+
+def _split_turns(rows) -> list[list[Any]]:
+    """Turns of a transcript: each user row plus the rows after it up to the next user row."""
+    turns: list[list[Any]] = []
+    for row in rows:
+        if row.role == "user" or not turns:
+            turns.append([])
+        turns[-1].append(row)
+    return turns
+
+
+def _read_relevant_turns(persistence, session_id: str, focus: str, link_profile: str | None = None) -> str:
+    """Relevant-turns shape: the turns of one session that share the most ``focus`` keywords."""
+    meta = _get_session_meta(persistence, session_id)
+    if not meta:
+        return tool_error(f"session_id not found: {session_id}", success=False)
+    rows, err = _loud(lambda: persistence.messages.read_transcript(session_id), "get_messages failed for %s: %s",
+                      "failed to load session", session_id)
+    if err:
+        return err
+    keywords = _focus_keywords(focus)
+    turns = _split_turns(rows)
+    scored = []
+    for index, turn in enumerate(turns):
+        text = "\n".join(_content_text(m.content) for m in turn).lower()
+        score = len(keywords & set(_FOCUS_WORD_RE.findall(text)))
+        if score:
+            scored.append((score, index))
+    top = sorted(scored, key=lambda s: (-s[0], -s[1]))[:_RELEVANT_TURNS_MAX]
+    kept = sorted(index for _, index in top)
+    payload = {"turn_count": len(turns), "returned_turns": len(kept)}
+    return _ok(mode="relevant_turns", session_id=session_id, link=_session_link(session_id, link_profile),
+               session_meta=_session_meta_block(meta), focus=focus, **payload,
+               turns=[[_shape_message(m, max_content_len=_READ_MAX_CONTENT) for m in turns[i]] for i in kept],
+               **({} if kept else {"message": "No turn of this session matches the focus keywords."}))
+
+
+def _read_scoped(persistence, sid: str, profile: Optional[str], reader=None) -> str:
     """Read shape scoped to ONE store: the caller's profile, or the profile it named.
 
     A miss is a miss. Profiles are isolated islands, so a bare id never falls through to
@@ -799,7 +860,7 @@ def _read_scoped(persistence, sid: str, profile: Optional[str]) -> str:
     transcript to any caller holding the id (#106761). The hint tells the model how to
     ask properly: ``@session:<profile>/<id>`` or ``profile=``.
     """
-    result = _read_session(persistence, sid, link_profile=profile)
+    result = (reader or _read_session)(persistence, sid, link_profile=profile)
     if json.loads(result).get("success") is not False or profile:
         return result
     if _cross_profile_reads_confined():
@@ -947,7 +1008,7 @@ def _scroll(persistence, session_id: str, around_message_id: int, window: int = 
 
 def _dispatch(query, role_filter, limit, persistence, current_session_id, session_id,
               around_message_id, window, sort, profile, detail,
-              after=None, before=None, exclude_session_ids=None) -> str:
+              after=None, before=None, exclude_session_ids=None, focus=None) -> str:
     """Mode dispatch (see module docstring); scroll wins when an anchor is set, and a
     query with a session_id searches inside that session instead of reading it whole."""
     sid = session_id.strip() if isinstance(session_id, str) else ""
@@ -955,6 +1016,9 @@ def _dispatch(query, role_filter, limit, persistence, current_session_id, sessio
     if sid and around_message_id is not None:
         return _scroll(persistence, sid, around_message_id, window, current_session_id)
     if sid and not has_query:
+        if isinstance(focus, str) and focus.strip() and _memory_flag("session_search_relevant_turns"):
+            return _read_scoped(persistence, sid, profile, reader=lambda p, s, link_profile=None: _read_relevant_turns(
+                p, s, focus, link_profile))
         return _read_scoped(persistence, sid, profile)
     # Browse lists enough recent sessions to pick from; discovery returns a few ranked hits.
     limit = _clamp_int(limit, 3 if has_query else 10, 1, 10)
@@ -981,7 +1045,7 @@ def session_search(query: str = "", role_filter: str | None = None, limit: int |
                    current_session_id: str | None = None, session_id: str | None = None, around_message_id: int | None = None,
                    window: int = 5, sort: str | None = None, profile: str | None = None, detail: str = "adaptive",
                    after: str | None = None, before: str | None = None, exclude_session_ids: Optional[list[str]] = None,
-                   persistence=None) -> str:
+                   persistence=None, focus: str | None = None) -> str:
     """Run session search through the ``persistence`` handle, or a reader over ``db``'s file without one, closing
     stores opened here. Positional order is frozen for old callers; new parameters are appended after ``detail``."""
     from hermes_constants import get_hermes_home
@@ -1022,7 +1086,7 @@ def session_search(query: str = "", role_filter: str | None = None, limit: int |
                 return tool_error(format_session_db_unavailable(), success=False)
         return _dispatch(query, role_filter, limit, persistence, current_session_id, session_id,
                          around_message_id, window, sort, profile, detail,
-                         after=after, before=before, exclude_session_ids=exclude_session_ids)
+                         after=after, before=before, exclude_session_ids=exclude_session_ids, focus=focus)
     finally:
         _quiet(handles.close, None, "Failed to close the session_search store")
 
@@ -1174,6 +1238,23 @@ SESSION_SEARCH_SCHEMA = {
 
 from tools.registry import registry, tool_error
 
+
+def _session_search_schema_overrides() -> dict:
+    """Adds ``focus`` to the schema only while ``memory.session_search_relevant_turns`` is on."""
+    if not _memory_flag("session_search_relevant_turns"):
+        return {}
+    params = json.loads(json.dumps(SESSION_SEARCH_SCHEMA["parameters"]))
+    params["properties"]["focus"] = {
+        "type": "string",
+        "description": (
+            "Relevant-turns shape. With session_id alone (no query, no around_message_id): returns up to 15 "
+            "turns of that session (a user message plus the replies after it) that share the most keywords "
+            "with this text, in chronological order, each message with its id for scrolling."
+        ),
+    }
+    return {"parameters": params}
+
+
 registry.register(
     name="session_search",
     toolset="session_search",
@@ -1182,6 +1263,7 @@ registry.register(
         query=args.get("query") or "", limit=args.get("limit"), window=args.get("window", 5),
         detail=args.get("detail", "adaptive"), db=kw.get("db"), current_session_id=kw.get("current_session_id"),
         **{k: args.get(k) for k in ("role_filter", "session_id", "around_message_id", "sort", "profile",
-                                    "after", "before", "exclude_session_ids")}),
+                                    "after", "before", "exclude_session_ids", "focus")}),
     check_fn=check_session_search_requirements,
-    emoji="🔍")
+    emoji="🔍",
+    dynamic_schema_overrides=_session_search_schema_overrides)
