@@ -5,11 +5,12 @@ path and the pending-continuation cleanup are the real code. Stubbed: the chat a
 store, the agent (it answers at once) and the aux judge (it always says "continue").
 """
 import asyncio
+import os
+import tempfile
 import time
+import unittest
 from pathlib import Path
 from unittest.mock import patch
-
-import pytest
 
 GOAL = "write the report"
 QUEUE_TEXT = "QUEUE-ITEM-REAL: reply ok"
@@ -20,23 +21,30 @@ def log(msg):
     print(f"{time.strftime('%H:%M:%S')}.{int(time.time() * 1000) % 1000:03d} {msg}", flush=True)
 
 
-@pytest.fixture
-def home(tmp_path, monkeypatch):
-    home = tmp_path / "hermes-home"
+def _make_home(test):
+    tmp = tempfile.TemporaryDirectory(dir="/tmp")
+    test.addCleanup(tmp.cleanup)
+    home = Path(tmp.name) / "hermes-home"
     home.mkdir()
     # owner_gate off: with it on, the goal waits for a "go" and the /queue message would pause it.
     (home / "config.yaml").write_text(
         "goals:\n  max_turns: 50\n  multi: true\n  owner_gate: false\n"
         "  limits: {idle_pause_after: 3, stall_pause_after: 3}\n", encoding="utf-8")
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    env = patch.dict(os.environ, {"HERMES_HOME": str(home)})
+    env.start()
+    test.addCleanup(env.stop)
     from hermes_constants import reset_hermes_home_override, set_hermes_home_override
     token = set_hermes_home_override(str(home))
     from hermes_cli import goals
     goals._DB_CACHE.clear()
     goals._get_session_db()
-    yield home
-    reset_hermes_home_override(token)
-    goals._DB_CACHE.clear()
+
+    def _restore():
+        reset_hermes_home_override(token)
+        goals._DB_CACHE.clear()
+
+    test.addCleanup(_restore)
+    return home
 
 
 def _build(session_id):
@@ -168,10 +176,19 @@ async def _scenario(verb):
         f" cont_after={cont_after} queue_ran={'yes' if queue_ran else 'no'}")
 
 
-@pytest.mark.parametrize("verb", ["pause", "clear"])
-def test_goal_verb_keeps_real_queue_item(home, verb):
-    from hermes_cli import goals
-    with patch("hermes_cli.goals.judge_goal",
-               return_value=("continue", "needs more steps", False, None, False)):
-        asyncio.run(_scenario(verb))
-    goals._DB_CACHE.clear()
+class GoalVerbQueueTests(unittest.TestCase):
+    def setUp(self):
+        self.home = _make_home(self)
+
+    def _check_goal_verb_keeps_real_queue_item(self, verb):
+        from hermes_cli import goals
+        with patch("hermes_cli.goals.judge_goal",
+                   return_value=("continue", "needs more steps", False, None, False)):
+            asyncio.run(_scenario(verb))
+        goals._DB_CACHE.clear()
+
+    def test_goal_verb_keeps_real_queue_item_0(self):
+        self._check_goal_verb_keeps_real_queue_item("pause")
+
+    def test_goal_verb_keeps_real_queue_item_1(self):
+        self._check_goal_verb_keeps_real_queue_item("clear")

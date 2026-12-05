@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
 from unittest.mock import patch
-
-import pytest
 
 from hermes_cli import goals
 
@@ -13,14 +15,17 @@ DONE = ("done", "the check passed", False, None, False)
 CONTINUE = ("continue", "the check still fails", False, None, False)
 
 
-@pytest.fixture
-def home(tmp_path, monkeypatch):
-    home = tmp_path / ".hermes"
-    home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    goals._DB_CACHE.clear()
-    yield home
-    goals._DB_CACHE.clear()
+class HomeCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(dir="/tmp")
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name) / ".hermes"
+        self.home.mkdir()
+        env = patch.dict(os.environ, {"HERMES_HOME": str(self.home)})
+        env.start()
+        self.addCleanup(env.stop)
+        goals._DB_CACHE.clear()
+        self.addCleanup(goals._DB_CACHE.clear)
 
 
 def _config(home, multi: bool) -> None:
@@ -36,143 +41,137 @@ def _manager(home, multi: bool, session_id: str) -> goals.GoalManager:
     return mgr
 
 
-def test_one_judge_call_per_open_item(home):
-    """Item a done, item b continue: a is done, b stays open, the loop continues, 2 judge calls."""
-    mgr = _manager(home, True, "s-multi-1")
+class TestMulti(HomeCase):
+    def test_one_judge_call_per_open_item(self):
+        """Item a done, item b continue: a is done, b stays open, the loop continues, 2 judge calls."""
+        mgr = _manager(self.home, True, "s-multi-1")
 
-    with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, CONTINUE]) as judge:
-        decision = mgr.evaluate_after_turn("I wrote the changelog.")
+        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, CONTINUE]) as judge:
+            decision = mgr.evaluate_after_turn("I wrote the changelog.")
 
-    assert judge.call_count == 2
-    assert mgr.item("a").status == "done"
-    assert mgr.item("a").last_verdict == "done"
-    assert mgr.item("b").status == "open"
-    assert decision["should_continue"] is True
-    assert mgr.state.status == "active"
+        self.assertEqual(judge.call_count, 2)
+        self.assertEqual(mgr.item("a").status, "done")
+        self.assertEqual(mgr.item("a").last_verdict, "done")
+        self.assertEqual(mgr.item("b").status, "open")
+        self.assertIs(decision["should_continue"], True)
+        self.assertEqual(mgr.state.status, "active")
 
+    def test_done_item_is_not_judged_again(self):
+        """The next turn judges only the still-open item."""
+        mgr = _manager(self.home, True, "s-multi-2")
 
-def test_done_item_is_not_judged_again(home):
-    """The next turn judges only the still-open item."""
-    mgr = _manager(home, True, "s-multi-2")
+        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, CONTINUE]):
+            mgr.evaluate_after_turn("I wrote the changelog.")
+        with patch("hermes_cli.goals.judge_goal", side_effect=[CONTINUE]) as judge:
+            decision = mgr.evaluate_after_turn("Still working on the tag.")
 
-    with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, CONTINUE]):
-        mgr.evaluate_after_turn("I wrote the changelog.")
-    with patch("hermes_cli.goals.judge_goal", side_effect=[CONTINUE]) as judge:
-        decision = mgr.evaluate_after_turn("Still working on the tag.")
+        self.assertEqual(judge.call_count, 1)
+        self.assertTrue(judge.call_args.args[0].startswith("tag the release"))
+        self.assertIs(decision["should_continue"], True)
+        self.assertIn("b", decision["message"])
 
-    assert judge.call_count == 1
-    assert judge.call_args.args[0].startswith("tag the release")
-    assert decision["should_continue"] is True
-    assert "b" in decision["message"]
+    def test_goal_done_only_when_no_item_is_open(self):
+        mgr = _manager(self.home, True, "s-multi-3")
 
+        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, CONTINUE]):
+            self.assertEqual(mgr.evaluate_after_turn("one done")["status"], "active")
+        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE]):
+            decision = mgr.evaluate_after_turn("the other one too")
 
-def test_goal_done_only_when_no_item_is_open(home):
-    mgr = _manager(home, True, "s-multi-3")
+        self.assertEqual(decision["status"], "done")
+        self.assertEqual(decision["verdict"], "done")
+        self.assertEqual(mgr.state.status, "done")
 
-    with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, CONTINUE]):
-        assert mgr.evaluate_after_turn("one done")["status"] == "active"
-    with patch("hermes_cli.goals.judge_goal", side_effect=[DONE]):
-        decision = mgr.evaluate_after_turn("the other one too")
+    def test_continuation_prompt_names_the_open_items(self):
+        mgr = _manager(self.home, True, "s-multi-4")
 
-    assert decision["status"] == "done"
-    assert decision["verdict"] == "done"
-    assert mgr.state.status == "done"
+        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, CONTINUE]):
+            decision = mgr.evaluate_after_turn("I wrote the changelog.")
 
+        prompt = decision["continuation_prompt"]
+        self.assertIn("b: tag the release", prompt)
+        self.assertIn("the check still fails", prompt)
+        self.assertNotIn("write the changelog", prompt)
 
-def test_continuation_prompt_names_the_open_items(home):
-    mgr = _manager(home, True, "s-multi-4")
+    def test_one_turn_of_budget_per_evaluation_not_per_item(self):
+        mgr = _manager(self.home, True, "s-multi-5")
 
-    with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, CONTINUE]):
-        decision = mgr.evaluate_after_turn("I wrote the changelog.")
+        with patch("hermes_cli.goals.judge_goal", side_effect=[CONTINUE, CONTINUE]):
+            mgr.evaluate_after_turn("nothing finished")
 
-    prompt = decision["continuation_prompt"]
-    assert "b: tag the release" in prompt
-    assert "the check still fails" in prompt
-    assert "write the changelog" not in prompt
+        self.assertEqual(mgr.state.turns_used, 1)
 
+    def test_blocked_item_pauses_the_goal(self):
+        mgr = _manager(self.home, True, "s-multi-6")
+        blocked = ("blocked", "the tag needs a signing key", False, None, False)
 
-def test_one_turn_of_budget_per_evaluation_not_per_item(home):
-    mgr = _manager(home, True, "s-multi-5")
+        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, blocked]):
+            decision = mgr.evaluate_after_turn("one done, one impossible")
 
-    with patch("hermes_cli.goals.judge_goal", side_effect=[CONTINUE, CONTINUE]):
-        mgr.evaluate_after_turn("nothing finished")
+        self.assertEqual(decision["status"], "paused")
+        self.assertEqual(mgr.state.status, "paused")
+        self.assertEqual(mgr.item("b").status, "blocked")
+        self.assertIn("b", decision["message"])
 
-    assert mgr.state.turns_used == 1
+    def test_items_round_trip_through_state_meta(self):
+        mgr = _manager(self.home, True, "s-multi-7")
+        reloaded = goals.GoalManager(session_id="s-multi-7", default_max_turns=20)
 
+        self.assertEqual([i.id for i in reloaded.state.items], ["a", "b"])
+        self.assertEqual(reloaded.item("b").check, "git tag | grep v1")
 
-def test_blocked_item_pauses_the_goal(home):
-    mgr = _manager(home, True, "s-multi-6")
-    blocked = ("blocked", "the tag needs a signing key", False, None, False)
+    def test_state_without_items_loads_unchanged(self):
+        """An old state_meta row has no items key at all."""
+        raw = json.dumps({"goal": "old goal", "status": "active", "max_turns": 20})
 
-    with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, blocked]):
-        decision = mgr.evaluate_after_turn("one done, one impossible")
+        state = goals.GoalState.from_json(raw)
 
-    assert decision["status"] == "paused"
-    assert mgr.state.status == "paused"
-    assert mgr.item("b").status == "blocked"
-    assert "b" in decision["message"]
-
-
-def test_items_round_trip_through_state_meta(home):
-    mgr = _manager(home, True, "s-multi-7")
-    reloaded = goals.GoalManager(session_id="s-multi-7", default_max_turns=20)
-
-    assert [i.id for i in reloaded.state.items] == ["a", "b"]
-    assert reloaded.item("b").check == "git tag | grep v1"
-
-
-def test_state_without_items_loads_unchanged(home):
-    """An old state_meta row has no items key at all."""
-    raw = json.dumps({"goal": "old goal", "status": "active", "max_turns": 20})
-
-    state = goals.GoalState.from_json(raw)
-
-    assert state.items == []
-    assert state.goal == "old goal"
+        self.assertEqual(state.items, [])
+        self.assertEqual(state.goal, "old goal")
 
 
-class TestMultiOff:
-    def test_items_are_ignored_and_the_session_goal_is_judged_once(self, home):
+class TestMultiOff(HomeCase):
+    def test_items_are_ignored_and_the_session_goal_is_judged_once(self):
         """Default off: one judge call with the session goal, the old single-goal behavior."""
-        mgr = _manager(home, True, "s-multi-off")
-        _config(home, False)
+        mgr = _manager(self.home, True, "s-multi-off")
+        _config(self.home, False)
 
         with patch("hermes_cli.goals.judge_goal", side_effect=[CONTINUE]) as judge:
             decision = mgr.evaluate_after_turn("some progress")
 
-        assert judge.call_count == 1
-        assert judge.call_args.args[0] == "ship the release"
-        assert mgr.item("a").status == "open"
-        assert decision["should_continue"] is True
+        self.assertEqual(judge.call_count, 1)
+        self.assertEqual(judge.call_args.args[0], "ship the release")
+        self.assertEqual(mgr.item("a").status, "open")
+        self.assertIs(decision["should_continue"], True)
 
-    def test_done_verdict_completes_the_goal_despite_open_items(self, home):
-        mgr = _manager(home, True, "s-multi-off-2")
-        _config(home, False)
+    def test_done_verdict_completes_the_goal_despite_open_items(self):
+        mgr = _manager(self.home, True, "s-multi-off-2")
+        _config(self.home, False)
 
         with patch("hermes_cli.goals.judge_goal", side_effect=[DONE]):
             decision = mgr.evaluate_after_turn("all shipped")
 
-        assert decision["status"] == "done"
-        assert mgr.state.status == "done"
+        self.assertEqual(decision["status"], "done")
+        self.assertEqual(mgr.state.status, "done")
 
-    def test_continuation_prompt_does_not_mention_items(self, home):
-        mgr = _manager(home, True, "s-multi-off-3")
-        _config(home, False)
+    def test_continuation_prompt_does_not_mention_items(self):
+        mgr = _manager(self.home, True, "s-multi-off-3")
+        _config(self.home, False)
 
         prompt = mgr.next_continuation_prompt()
 
-        assert "ship the release" in prompt
-        assert "tag the release" not in prompt
+        self.assertIn("ship the release", prompt)
+        self.assertNotIn("tag the release", prompt)
 
 
-class TestItemCommand:
+class TestItemCommand(HomeCase):
     def _dispatch(self, mgr, arg):
         from hermes_cli import goal_command
 
         return goal_command.dispatch_goal_command(mgr, arg, authorize_gate=lambda: None)
 
-    def test_add_list_and_remove(self, home):
-        _config(home, True)
+    def test_add_list_and_remove(self):
+        _config(self.home, True)
         mgr = goals.GoalManager(session_id="s-multi-cmd", default_max_turns=20)
         mgr.set("ship the release")
 
@@ -180,31 +179,31 @@ class TestItemCommand:
         listed = self._dispatch(mgr, "items")
         removed = self._dispatch(mgr, "item rm a")
 
-        assert added.error is False
-        assert "test -s CHANGELOG.md" in added.output
-        assert "a: write the changelog" in listed.output
-        assert "removed" in removed.output
-        assert mgr.item("a") is None
+        self.assertIs(added.error, False)
+        self.assertIn("test -s CHANGELOG.md", added.output)
+        self.assertIn("a: write the changelog", listed.output)
+        self.assertIn("removed", removed.output)
+        self.assertIsNone(mgr.item("a"))
 
-    def test_unknown_id_is_an_error_not_a_crash(self, home):
-        _config(home, True)
+    def test_unknown_id_is_an_error_not_a_crash(self):
+        _config(self.home, True)
         mgr = goals.GoalManager(session_id="s-multi-cmd-2", default_max_turns=20)
         mgr.set("ship the release")
 
         result = self._dispatch(mgr, "item rm nope")
 
-        assert result.error is True
-        assert "nope" in result.output
+        self.assertIs(result.error, True)
+        self.assertIn("nope", result.output)
 
-    def test_multi_off_treats_item_as_goal_text(self, home):
-        _config(home, False)
+    def test_multi_off_treats_item_as_goal_text(self):
+        _config(self.home, False)
         mgr = goals.GoalManager(session_id="s-multi-cmd-3", default_max_turns=20)
         mgr.set("ship the release")
 
         from hermes_cli import goal_command
 
-        assert goal_command.is_goal_control("items") is False
+        self.assertIs(goal_command.is_goal_control("items"), False)
         result = self._dispatch(mgr, "items")
 
-        assert result.error is False
-        assert mgr.state.goal == "items"
+        self.assertIs(result.error, False)
+        self.assertEqual(mgr.state.goal, "items")

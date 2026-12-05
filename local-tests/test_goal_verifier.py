@@ -3,27 +3,34 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import pytest
 
-
-@pytest.fixture
-def hermes_home(tmp_path, monkeypatch):
+class HomeCase(unittest.TestCase):
     """Isolated HERMES_HOME + config.yaml so goal state and config reads stay in the tmp dir."""
-    from pathlib import Path
 
-    home = tmp_path / ".hermes"
-    home.mkdir()
-    monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("HERMES_HOME", str(home))
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(dir="/tmp")
+        self.addCleanup(tmp.cleanup)
+        tmp_path = Path(tmp.name)
+        self.hermes_home = tmp_path / ".hermes"
+        self.hermes_home.mkdir()
+        p = patch.object(Path, "home", lambda: tmp_path)
+        p.start()
+        self.addCleanup(p.stop)
+        env = patch.dict(os.environ, {"HERMES_HOME": str(self.hermes_home)})
+        env.start()
+        self.addCleanup(env.stop)
 
-    from hermes_cli import goals
+        from hermes_cli import goals
 
-    goals._DB_CACHE.clear()
-    yield home
-    goals._DB_CACHE.clear()
+        goals._DB_CACHE.clear()
+        self.addCleanup(goals._DB_CACHE.clear)
 
 
 def _write_config(home, text: str) -> None:
@@ -51,8 +58,8 @@ class _FakeService:
         return SimpleNamespace(summary=self._summary)
 
 
-class TestRunVerifier:
-    def test_read_only_request_and_done_verdict(self, hermes_home):
+class TestRunVerifier(HomeCase):
+    def test_read_only_request_and_done_verdict(self):
         """Only read toolsets, role leaf, the goal text is in the request, verdict comes back done."""
         from hermes_cli import goal_verifier
 
@@ -61,66 +68,66 @@ class TestRunVerifier:
             "create /tmp/report.txt", "I created the file.", service=service
         )
 
-        assert len(service.requests) == 1
+        self.assertEqual(len(service.requests), 1)
         request = service.requests[0]
-        assert set(request.allowed_toolsets) <= set(goal_verifier.VERIFIER_TOOLSETS)
-        assert set(request.allowed_toolsets)
-        assert "write_file" not in set(request.allowed_toolsets)
-        assert request.role == "leaf"
-        assert "create /tmp/report.txt" in request.goal
+        self.assertLessEqual(set(request.allowed_toolsets), set(goal_verifier.VERIFIER_TOOLSETS))
+        self.assertTrue(set(request.allowed_toolsets))
+        self.assertNotIn("write_file", set(request.allowed_toolsets))
+        self.assertEqual(request.role, "leaf")
+        self.assertIn("create /tmp/report.txt", request.goal)
 
-        assert out is not None
+        self.assertIsNotNone(out)
         verdict, reason, parse_failed, wait_directive, transport_failed = out
-        assert verdict == "done"
-        assert reason.startswith("verifier: ")
-        assert "file exists" in reason
-        assert parse_failed is False
-        assert wait_directive is None
-        assert transport_failed is False
+        self.assertEqual(verdict, "done")
+        self.assertTrue(reason.startswith("verifier: "))
+        self.assertIn("file exists", reason)
+        self.assertIs(parse_failed, False)
+        self.assertIsNone(wait_directive)
+        self.assertIs(transport_failed, False)
 
-    def test_incomplete_child_returns_none(self, hermes_home):
+    def test_incomplete_child_returns_none(self):
         """wait() reporting completed=False means no verdict — the caller falls back."""
         from hermes_cli import goal_verifier
 
         service = _FakeService(
             json.dumps({"verdict": "done", "reason": "ignore me"}), completed=False
         )
-        assert goal_verifier.run_verifier("goal", "response", service=service) is None
+        self.assertIsNone(goal_verifier.run_verifier("goal", "response", service=service))
 
-    def test_non_json_summary_returns_none(self, hermes_home):
+    def test_non_json_summary_returns_none(self):
         """A child answer without a JSON object yields no verdict (never a silent done)."""
         from hermes_cli import goal_verifier
 
         service = _FakeService("I had a look around and it seems fine to me")
-        assert goal_verifier.run_verifier("goal", "response", service=service) is None
+        self.assertIsNone(goal_verifier.run_verifier("goal", "response", service=service))
 
 
-class TestJudgeMode:
-    def test_default_mode_is_llm(self, hermes_home):
+class TestJudgeMode(HomeCase):
+    def test_default_mode_is_llm(self):
         from hermes_cli import goal_verifier
 
-        assert goal_verifier.judge_mode() == "llm"
+        self.assertEqual(goal_verifier.judge_mode(), "llm")
 
-    def test_verifier_mode_from_config(self, hermes_home):
+    def test_verifier_mode_from_config(self):
         from hermes_cli import goal_verifier
 
-        _write_config(hermes_home, "goals:\n  judge:\n    mode: verifier\n")
-        assert goal_verifier.judge_mode() == "verifier"
+        _write_config(self.hermes_home, "goals:\n  judge:\n    mode: verifier\n")
+        self.assertEqual(goal_verifier.judge_mode(), "verifier")
 
-    def test_garbage_mode_falls_back_to_llm(self, hermes_home):
+    def test_garbage_mode_falls_back_to_llm(self):
         from hermes_cli import goal_verifier
 
-        _write_config(hermes_home, "goals:\n  judge:\n    mode: 17\n")
-        assert goal_verifier.judge_mode() == "llm"
+        _write_config(self.hermes_home, "goals:\n  judge:\n    mode: 17\n")
+        self.assertEqual(goal_verifier.judge_mode(), "llm")
 
 
-class TestEvaluateAfterTurnWiring:
-    def test_verifier_mode_uses_verifier_verdict(self, hermes_home):
+class TestEvaluateAfterTurnWiring(HomeCase):
+    def test_verifier_mode_uses_verifier_verdict(self):
         """mode=verifier: the verifier decides and the LLM judge is never consulted."""
         from hermes_cli import goal_verifier, goals
         from hermes_cli.goals import GoalManager
 
-        _write_config(hermes_home, "goals:\n  judge:\n    mode: verifier\n")
+        _write_config(self.hermes_home, "goals:\n  judge:\n    mode: verifier\n")
 
         def _boom(*args, **kwargs):
             raise AssertionError("judge_goal must not run when the verifier gave a verdict")
@@ -135,16 +142,16 @@ class TestEvaluateAfterTurnWiring:
         ), patch.object(goals, "judge_goal", _boom):
             decision = mgr.evaluate_after_turn("done boss")
 
-        assert decision["verdict"] == "done"
-        assert mgr.state.status == "done"
-        assert "checked the file on disk" in decision["reason"]
+        self.assertEqual(decision["verdict"], "done")
+        self.assertEqual(mgr.state.status, "done")
+        self.assertIn("checked the file on disk", decision["reason"])
 
-    def test_verifier_unavailable_falls_back_to_llm_judge(self, hermes_home):
+    def test_verifier_unavailable_falls_back_to_llm_judge(self):
         """mode=verifier but no verdict: judge_goal runs exactly once and its verdict is used."""
         from hermes_cli import goal_verifier, goals
         from hermes_cli.goals import GoalManager
 
-        _write_config(hermes_home, "goals:\n  judge:\n    mode: verifier\n")
+        _write_config(self.hermes_home, "goals:\n  judge:\n    mode: verifier\n")
 
         mgr = GoalManager(session_id="verifier-fallback", default_max_turns=5)
         mgr.set("ship the thing")
@@ -154,13 +161,13 @@ class TestEvaluateAfterTurnWiring:
         ) as judge_goal:
             decision = mgr.evaluate_after_turn("done boss")
 
-        assert run_verifier.call_count == 1
-        assert judge_goal.call_count == 1
-        assert decision["verdict"] == "done"
-        assert decision["reason"] == "llm says so"
-        assert mgr.state.status == "done"
+        self.assertEqual(run_verifier.call_count, 1)
+        self.assertEqual(judge_goal.call_count, 1)
+        self.assertEqual(decision["verdict"], "done")
+        self.assertEqual(decision["reason"], "llm says so")
+        self.assertEqual(mgr.state.status, "done")
 
-    def test_default_mode_never_calls_verifier(self, hermes_home):
+    def test_default_mode_never_calls_verifier(self):
         """No config key: the verifier is not reached at all."""
         from hermes_cli import goal_verifier, goals
         from hermes_cli.goals import GoalManager
@@ -177,13 +184,13 @@ class TestEvaluateAfterTurnWiring:
         ) as judge_goal:
             decision = mgr.evaluate_after_turn("working on it")
 
-        assert run_verifier.call_count == 0
-        assert judge_goal.call_count == 1
-        assert decision["verdict"] == "continue"
+        self.assertEqual(run_verifier.call_count, 0)
+        self.assertEqual(judge_goal.call_count, 1)
+        self.assertEqual(decision["verdict"], "continue")
 
 
-class TestConfigDefault:
-    def test_goals_judge_mode_default_is_declared(self, hermes_home):
+class TestConfigDefault(HomeCase):
+    def test_goals_judge_mode_default_is_declared(self):
         from hermes_cli.config_defaults import DEFAULT_CONFIG
 
-        assert DEFAULT_CONFIG["goals"]["judge"]["mode"] == "llm"
+        self.assertEqual(DEFAULT_CONFIG["goals"]["judge"]["mode"], "llm")
