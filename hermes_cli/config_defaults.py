@@ -1399,6 +1399,10 @@ DEFAULT_CONFIG = {
             # asks the llm judge, as before. "none" fails closed: no llm judge, the verdict is
             # "continue" (never "done") and it counts as a judge failure for on_error/max_errors.
             "verifier_fallback": "llm",
+            # Which toolsets the verifier child gets. "inherit" (default) narrows file/terminal to
+            # what the judged turn has. "read" grants file + terminal even when the turn has
+            # neither (webhook turns); the child stays read-only and mutating commands are refused.
+            "verifier_toolsets": "inherit",
             # Judge failures (API errors, unparseable replies). "continue" keeps looping; "pause"
             # stops the goal after max_errors failures in a row. A failure never marks the goal done.
             "on_error": "continue",

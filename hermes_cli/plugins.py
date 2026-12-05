@@ -1200,16 +1200,27 @@ class _PreToolCallDirective:
     modified_args: Optional[dict[str, Any]] = None
 
 
+MUTATING_COMMAND_RE = re.compile(
+    r"(^|[;&|(`]\s*|\bsudo\s+|\bxargs\s+)(rm|mv|cp|tee|chmod|chown|ln|mkdir|rmdir|touch|truncate|dd|install"
+    r"|kill|pkill|systemctl|docker|pip|apt|apt-get|npm|curl\s+[^|]*-X\s*(POST|PUT|DELETE|PATCH))\b"
+    r"|sed\s+-i|\bgit\s+(commit|push|reset|checkout|merge|rebase|tag|branch\s+-[dD]|stash|clean)"
+    r"|(^|[^0-9&>])>{1,2}(?!&)|\bpython[0-9.]*\s+-c\b"
+)
+
+
 def set_thread_tool_whitelist(
     allowed: Optional[set[str]],
     deny_msg_fmt: str = "Tool '{tool_name}' denied: not in this thread's tool whitelist",
+    guard_terminal_commands: bool = False,
 ) -> None:
     _thread_tool_whitelist.allowed = allowed
     _thread_tool_whitelist.fmt = deny_msg_fmt
+    _thread_tool_whitelist.guard_terminal = guard_terminal_commands
 
 
 def clear_thread_tool_whitelist() -> None:
     _thread_tool_whitelist.allowed = None
+    _thread_tool_whitelist.guard_terminal = False
 
 
 def _get_pre_tool_call_directive_details(
@@ -1227,6 +1238,13 @@ def _get_pre_tool_call_directive_details(
     if allowed is not None and tool_name not in allowed:
         fmt = getattr(_thread_tool_whitelist, "fmt", "Tool '{tool_name}' denied")
         return _PreToolCallDirective(action="block", message=fmt.format(tool_name=tool_name))
+    if allowed is not None and tool_name == "terminal" and getattr(_thread_tool_whitelist, "guard_terminal", False):
+        command = (args or {}).get("command") if isinstance(args, dict) else None
+        if not isinstance(command, str) or MUTATING_COMMAND_RE.search(command):
+            return _PreToolCallDirective(
+                action="block",
+                message="Read-only terminal: this command may change state and is refused. Use read commands only.",
+            )
     from hermes_cli.lifecycle import invoke_hook as invoke_lifecycle_hook
     hook_results = invoke_lifecycle_hook(
         "pre_tool_call", tool_name=tool_name, args=args if isinstance(args, dict) else {},

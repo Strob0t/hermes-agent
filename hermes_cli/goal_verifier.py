@@ -86,6 +86,19 @@ def verifier_fallback() -> str:
     return "llm"
 
 
+def verifier_toolsets_mode() -> str:
+    """Resolve ``goals.judge.verifier_toolsets``; only ``"read"`` differs from ``"inherit"``."""
+    try:
+        from hermes_cli.config import load_config
+
+        value = ((load_config().get("goals") or {}).get("judge") or {}).get("verifier_toolsets")
+        if isinstance(value, str) and value.strip().lower() == "read":
+            return "read"
+    except Exception as exc:
+        logger.debug("goal verifier: config read failed (%s) — toolsets inherit", exc)
+    return "inherit"
+
+
 def _verifier_toolsets(parent: Any) -> tuple[str, ...]:
     """``VERIFIER_TOOLSETS`` narrowed to what the parent has; a child may never gain reach."""
     enabled = getattr(parent, "enabled_toolsets", None)
@@ -141,7 +154,8 @@ def run_verifier(
             return None
         service = SubagentLifecycleService(get_active_subagent_parent)
 
-    toolsets = _verifier_toolsets(parent)
+    grant_read = verifier_toolsets_mode() == "read"
+    toolsets = VERIFIER_TOOLSETS if grant_read else _verifier_toolsets(parent)
     if not toolsets:
         logger.info("goal verifier: parent grants no read toolsets — falling back to the llm judge")
         return None
@@ -163,6 +177,7 @@ def run_verifier(
         # patch. The dispatch whitelist is what actually keeps the verifier from touching the state
         # it is meant to observe.
         read_only_tools=tuple(sorted(VERIFIER_READ_TOOLS)),
+        grant_read_toolsets=grant_read,
     )
 
     try:

@@ -57,6 +57,10 @@ class SubagentLaunchRequest:
     # Dispatch-side whitelist for the child run: any tool outside it is refused when the child
     # calls it. ``None`` leaves dispatch untouched, which is what every ordinary launch wants.
     read_only_tools: Optional[tuple[str, ...]] = None
+    # Opt-in, accepted only with ``read_only_tools``: the child may get ``file``/``terminal`` even
+    # when the parent turn has neither. The read-only dispatch whitelist and a terminal command
+    # guard keep that grant from writing. Every other launch keeps the parent narrowing.
+    grant_read_toolsets: bool = False
     working_directory: Optional[str] = None
     parent_session_id: Optional[str] = None
     correlation_id: Optional[str] = None
@@ -213,6 +217,7 @@ def _read_only_dispatch(read_only_tools: Optional[tuple[str, ...]]):
             + ", ".join(sorted(allowed))
             + ". Do not retry {tool_name}."
         ),
+        guard_terminal_commands="terminal" in allowed,
     )
     try:
         yield
@@ -265,6 +270,8 @@ _REQUEST_REJECTIONS: tuple[tuple[Callable[[Any], bool], str], ...] = (
         not isinstance(r.read_only_tools, tuple) or not r.read_only_tools
         or not all(isinstance(name, str) and name.strip() for name in r.read_only_tools)),
      "read_only_tools must be a non-empty tuple of tool names, or None."),
+    (lambda r: r.grant_read_toolsets and (r.read_only_tools is None or r.grant_read_toolsets is not True),
+     "grant_read_toolsets is accepted only together with read_only_tools."),
 )
 
 
@@ -332,12 +339,14 @@ class SubagentLifecycleService:
             creds = _resolve_delegation_credentials(routing_cfg, parent)
         except ValueError as exc:
             raise SubagentLifecycleError(str(exc)) from exc
-        child = _build_child_preserving_parent_tools(
-            task_index=0, goal=request.goal, context=request.context,
-            toolsets=list(request.allowed_toolsets) if request.allowed_toolsets else None,
-            model=request.model or creds["model"], max_iterations=DEFAULT_MAX_ITERATIONS,
-            task_count=1, parent_agent=parent, role=request.role, **_credential_overrides(creds, routing_cfg),
-        )
+        from tools.delegate_tool_toolsets import grant_read_toolsets_scope
+        with (grant_read_toolsets_scope() if request.grant_read_toolsets else contextlib.nullcontext()):
+            child = _build_child_preserving_parent_tools(
+                task_index=0, goal=request.goal, context=request.context,
+                toolsets=list(request.allowed_toolsets) if request.allowed_toolsets else None,
+                model=request.model or creds["model"], max_iterations=DEFAULT_MAX_ITERATIONS,
+                task_count=1, parent_agent=parent, role=request.role, **_credential_overrides(creds, routing_cfg),
+            )
         subagent_id = str(getattr(child, "_subagent_id", "") or "")
         if not subagent_id:
             raise SubagentLifecycleError("Hermes failed to assign a child identity.")
@@ -502,5 +511,11 @@ class SubagentLifecycleService:
         if unknown:
             raise SubagentLifecycleError(f"Unknown toolsets: {', '.join(sorted(unknown))}.")
         enabled = getattr(parent, "enabled_toolsets", None)
-        if enabled is not None and not set(request.allowed_toolsets).issubset(set(enabled)):
+        requested = set(request.allowed_toolsets)
+        if request.grant_read_toolsets:
+            from tools.delegate_tool_toolsets import READ_GRANTABLE_TOOLSETS
+            if not requested.issubset(READ_GRANTABLE_TOOLSETS):
+                raise SubagentLifecycleError("grant_read_toolsets allows only file and terminal.")
+            return
+        if enabled is not None and not requested.issubset(set(enabled)):
             raise SubagentLifecycleError("Requested toolsets would broaden parent permissions.")
