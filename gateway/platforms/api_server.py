@@ -8,6 +8,7 @@ OpenAI-compatible frontend connects at http://localhost:8642/v1 with API_SERVER_
 
 import asyncio
 import base64
+import binascii
 import errno
 import hashlib
 import itertools
@@ -16,6 +17,7 @@ from contextlib import contextmanager, nullcontext, suppress
 from contextvars import ContextVar, copy_context
 from functools import wraps
 import logging
+import mimetypes
 import os
 import re
 import sys
@@ -25,6 +27,7 @@ import uuid
 from datetime import datetime, timezone, UTC
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import unquote_to_bytes, urlsplit
 
 # _resolve_request_profile result for a /p/<profile>/ prefix this gateway does not serve (-> 404);
 # distinct from None (no prefix / multiplexing off -> default profile).
@@ -192,6 +195,8 @@ API_SERVER_HEARTBEAT_SECONDS = 30.0
 API_SERVER_LATENCY_SAMPLE_LIMIT = 512
 MAX_NORMALIZED_TEXT_LENGTH = 65_536  # 64 KB cap for normalized content parts
 MAX_CONTENT_LIST_SIZE = 1_000  # Max items when content is an array
+MAX_EXPORTED_FILES = 256
+FILE_EXPORT_TTL_SECONDS = 14_400
 RESPONSES_AUTO_TRUNCATION_HISTORY_LIMIT = 100
 
 
@@ -790,6 +795,158 @@ def _request_turn_author(body: dict[str, Any]) -> Optional[dict[str, Any]]:
     return parse_turn_author(raw)
 
 
+def _decode_data_url(data_url: str) -> tuple[str, bytes]:
+    """Decode a data URL into ``(mime_type, raw_bytes)``."""
+    if not isinstance(data_url, str) or not data_url.startswith("data:"):
+        raise ValueError("Not a data URL")
+    header, sep, payload = data_url.partition(",")
+    if not sep:
+        raise ValueError("Malformed data URL")
+    meta = header[5:]
+    mime = "application/octet-stream"
+    if meta:
+        mime = (meta.split(";", 1)[0] or mime).strip() or mime
+    try:
+        if ";base64" in meta:
+            raw = base64.b64decode(payload, validate=False)
+        else:
+            raw = unquote_to_bytes(payload)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError(f"Invalid data URL payload: {exc}") from exc
+    return mime, raw
+
+
+def _ext_for_mime(mime: str, fallback: str) -> str:
+    guessed = mimetypes.guess_extension((mime or "").split(";", 1)[0].strip() or "")
+    return guessed or fallback
+
+
+# Leading dot, then 1-8 alphanumerics: the only extensions allowed in a public export URL.
+_SAFE_EXT_RE = re.compile(r"^\.[A-Za-z0-9]{1,8}$")
+
+
+def _choose_export_ext(path: Path, mime: str) -> str:
+    """URL-safe extension for an export: the file suffix, else the MIME guess, else none."""
+    suffix = path.suffix.lower()
+    if _SAFE_EXT_RE.match(suffix):
+        return suffix
+    guessed = mimetypes.guess_extension((mime or "").split(";", 1)[0].strip() or "")
+    if guessed and _SAFE_EXT_RE.match(guessed):
+        return guessed.lower()
+    return ""
+
+
+class _StreamDataURLFilter:
+    """Rewrite ``data:...`` URLs to ``/v1/files/...`` URLs in streamed text.
+
+    The SSE chat path forwards each token at once, so a reply like
+    ``![x](data:image/png;base64,...)`` would reach the client as a base64 blob.
+    This state machine buffers the text, withholds anything that looks like a data
+    URL, and on URL completion caches the decoded bytes, registers them with the
+    file-export registry and emits the ``/v1/files/{id}.ext`` URL instead.
+    On any failure (undecodable payload, cache error, failed registration) the
+    original data URL is emitted unchanged.
+    """
+
+    _TERMINATORS = frozenset(' \t\n\r)"\'<>')
+    _PREFIX = "data:"
+
+    def __init__(self, adapter, request):
+        self._adapter = adapter
+        self._request = request
+        self._buffer = ""
+        self._in_url = False
+        self.inline_blocks: list = []
+
+    def feed(self, chunk: str) -> str:
+        """Absorb ``chunk``; return the text that is safe to emit now."""
+        if not chunk:
+            return ""
+        self._buffer += chunk
+        return self._drain(force=False)
+
+    def flush(self) -> str:
+        """End of stream: resolve any open data URL and return all buffered text."""
+        return self._drain(force=True)
+
+    def _prefix_holdback(self) -> int:
+        """Trailing chars to hold back because they may start ``data:``."""
+        buf = self._buffer
+        for k in range(min(len(self._PREFIX) - 1, len(buf)), 0, -1):
+            if buf[-k:] == self._PREFIX[:k]:
+                return k
+        return 0
+
+    def _drain(self, force: bool) -> str:
+        out: List[str] = []
+        while self._buffer:
+            if self._in_url:
+                term_idx = next(
+                    (i for i, ch in enumerate(self._buffer) if ch in self._TERMINATORS), -1)
+                if term_idx < 0:
+                    if not force:
+                        break
+                    data_url, self._buffer = self._buffer, ""
+                else:
+                    data_url, self._buffer = self._buffer[:term_idx], self._buffer[term_idx:]
+                out.append(self._materialize(data_url))
+                self._in_url = False
+                continue
+            idx = self._buffer.find(self._PREFIX)
+            if idx >= 0:
+                if idx > 0:
+                    out.append(self._buffer[:idx])
+                self._buffer = self._buffer[idx:]
+                self._in_url = True
+                continue
+            if force:
+                out.append(self._buffer)
+                self._buffer = ""
+            else:
+                safe_len = len(self._buffer) - self._prefix_holdback()
+                if safe_len > 0:
+                    out.append(self._buffer[:safe_len])
+                    self._buffer = self._buffer[safe_len:]
+            break
+        return "".join(out)
+
+    def _materialize(self, data_url: str) -> str:
+        try:
+            mime, raw = _decode_data_url(data_url)
+        except ValueError:
+            return data_url
+        if not raw:
+            return data_url
+        mime_primary = (mime or "").split(";", 1)[0].strip().lower() or "application/octet-stream"
+        top = mime_primary.partition("/")[0]
+        from gateway.platforms.base import (
+            cache_audio_from_bytes,
+            cache_document_from_bytes,
+            cache_image_from_bytes,
+        )
+        try:
+            if top == "image":
+                cached = cache_image_from_bytes(raw, ext=_ext_for_mime(mime_primary, ".png"))
+            elif top == "audio":
+                cached = cache_audio_from_bytes(raw, ext=_ext_for_mime(mime_primary, ".ogg"))
+            else:
+                cached = cache_document_from_bytes(
+                    raw, f"inline_{uuid.uuid4().hex[:8]}{_ext_for_mime(mime_primary, '.bin')}")
+        except Exception:
+            return data_url
+        url = self._adapter._register_file_export(self._request, cached)
+        if not url:
+            return data_url
+        key, block_type = {
+            "image": ("image_url", "output_image"),
+            "audio": ("audio_url", "output_audio"),
+            "video": ("video_url", "output_video"),
+        }.get(top, ("file_url", "output_file"))
+        self.inline_blocks.append({
+            "type": block_type, key: url, "mime_type": mime_primary, "filename": Path(cached).name})
+        return url
+
+
 _USAGE_TOKEN_KEYS = ("input_tokens", "output_tokens", "total_tokens")
 
 
@@ -1295,6 +1452,11 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         self._max_concurrent_runs: int = self._resolve_max_concurrent_runs()  # 0 disables
         self._history_tool_output_max_chars = self._resolve_api_server_int(
             "history_tool_output_max_chars", default=0)
+        # gateway.api_server.stream_data_url_exports (default off): SSE chat streams rewrite
+        # inline data: URLs to /v1/files/<id> exports; the /v1/files route exists only when on.
+        self._stream_data_url_exports: bool = self._resolve_api_server_bool(
+            "stream_data_url_exports", default=False)
+        self._file_exports: dict[str, dict[str, Any]] = {}
         # In-flight _run_agent() turns (/v1/runs tracks its own via _active_run_tasks).
         # Concurrency cap shared across all agent-serving endpoints (/v1/chat/completions, /v1/responses,
         # /v1/runs, /api/sessions/{id}/chat[/stream]). Read from config.yaml
@@ -1413,6 +1575,15 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
     def _resolve_max_concurrent_runs() -> int:
         """gateway.api_server.max_concurrent_runs (0 disables; default 10; negatives -> 0)."""
         return APIServerAdapter._resolve_api_server_int("max_concurrent_runs", default=10)
+
+    @staticmethod
+    def _resolve_api_server_bool(key: str, *, default: bool) -> bool:
+        """Boolean setting under gateway.api_server (only a real ``true`` enables; unreadable -> default)."""
+        try:
+            from hermes_cli.config import cfg_get, load_config
+            return cfg_get(load_config(), "gateway", "api_server", key, default=default) is True
+        except Exception:
+            return default
 
     @staticmethod
     def _resolve_api_server_int(key: str, *, default: int) -> int:
@@ -1745,6 +1916,67 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
                 _api_request_profile.reset(token)
         return profile_prefix_middleware
 
+    @_require_auth
+    async def _handle_get_file(self, request: web.Request) -> web.Response:
+        """GET /v1/files/{file_id}[.ext]: download an exported file. A given ``.ext`` must match
+        the one recorded at registration, so a guessed id cannot probe for the real extension."""
+        self._prune_file_exports()
+        meta = self._file_exports.get(request.match_info["file_id"])
+        ext_in_url = request.match_info.get("ext", "") or ""
+        if not meta or (ext_in_url and ext_in_url.lower() != str(meta.get("ext", "") or "").lower()):
+            return web.json_response(_openai_error("File not found", code="file_not_found"), status=404)
+        path = Path(str(meta.get("path", "")))
+        if not path.is_file():
+            self._file_exports.pop(request.match_info["file_id"], None)
+            return web.json_response(
+                _openai_error("File no longer available", code="file_not_found"), status=404)
+        return web.FileResponse(path)
+
+    def _prune_file_exports(self) -> None:
+        now = time.time()
+        for key in [k for k, v in self._file_exports.items()
+                    if (now - float(v.get("created_at", 0))) > FILE_EXPORT_TTL_SECONDS]:
+            self._file_exports.pop(key, None)
+        excess = len(self._file_exports) - MAX_EXPORTED_FILES
+        if excess > 0:
+            oldest = sorted(self._file_exports.items(), key=lambda kv: float(kv[1].get("created_at", 0)))
+            for key, _ in oldest[:excess]:
+                self._file_exports.pop(key, None)
+
+    def _register_file_export(self, request: web.Request, local_path: str) -> Optional[str]:
+        """Register a local file for download; return its ``/v1/files/<id>[.ext]`` URL or None.
+        ``API_SERVER_FILE_RESPONSE_FORCE_HOST`` / ``_FORCE_PORT`` override host / port in the URL."""
+        try:
+            p = Path(local_path).expanduser().resolve()
+        except Exception:
+            return None
+        if not p.is_file():
+            return None
+        self._prune_file_exports()
+        file_id = uuid.uuid4().hex
+        mime = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
+        ext = _choose_export_ext(p, mime)
+        self._file_exports[file_id] = {"path": str(p), "created_at": time.time(), "ext": ext}
+        authority = request.host
+        forced_host = (os.getenv("API_SERVER_FILE_RESPONSE_FORCE_HOST", "") or "").strip()
+        forced_port = (os.getenv("API_SERVER_FILE_RESPONSE_FORCE_PORT", "") or "").strip().lstrip(":")
+        if forced_host or forced_port:
+            current_host, current_port = authority, ""
+            try:
+                parsed = urlsplit(f"//{authority}")
+                if parsed.hostname:
+                    current_host = parsed.hostname
+                if parsed.port:
+                    current_port = str(parsed.port)
+            except Exception:
+                pass
+            host = forced_host or current_host
+            port = forced_port or current_port
+            if ":" in host and not host.startswith("["):
+                host = f"[{host}]"
+            authority = f"{host}:{port}" if port else host
+        return f"{request.scheme}://{authority}/v1/files/{file_id}{ext}"
+
     def _http_route_table(self) -> list[tuple]:
         """(method, path, handler) rows registered by ``connect()`` (a method so multiplex tests
         can assert the /p/<profile>/ mirrors without a listener)."""
@@ -1782,6 +2014,10 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
             ("POST", "/api/jobs/{job_id}/pause", self._handle_pause_job),
             ("POST", "/api/jobs/{job_id}/resume", self._handle_resume_job),
             ("POST", "/api/jobs/{job_id}/run", self._handle_run_job)]
+        if self._stream_data_url_exports:
+            # The trailing ``{ext}`` is optional so extension-less URLs still resolve.
+            routes.append(("GET", r"/v1/files/{file_id:[A-Za-z0-9]+}{ext:(?:\.[A-Za-z0-9]{1,8})?}",
+                           self._handle_get_file))
         routes.extend(_room_grants._http_routes(self))
         routes.extend(_api_runs._http_routes(self))
         if _CRON_AVAILABLE:
