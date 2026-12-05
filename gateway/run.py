@@ -32,6 +32,7 @@ from typing import Callable, Dict, Optional, Any, List, Tuple, cast
 
 from agent.async_utils import safe_schedule_threadsafe
 from agent.i18n import t
+from agent.tool_call_scrubber import strip_tool_call_markup
 from agent.conversation_compression import (
     COMPACTION_DONE_STATUS, COMPACTION_HEARTBEAT_STATUS, COMPACTION_STATUS, COMPRESSION_RETRY_CONTEXT_REDUCED_STATUS_TEMPLATE,
     COMPRESSION_REFUSED_WOULD_GROW_WARNING, COMPRESSION_RETRY_MESSAGES_STATUS_TEMPLATE, COMPRESSION_RETRY_TOKENS_STATUS_TEMPLATE,
@@ -710,6 +711,16 @@ def _sanitize_gateway_final_response(platform: Any, text: str) -> str:
     # See #7921.
     if str(text).strip().startswith(INTERRUPT_WAITING_FOR_MODEL_PREFIX):
         return ""
+
+    stripped = strip_tool_call_markup(str(text))
+    if stripped != text:
+        text = stripped.strip()
+        if not text:
+            return (
+                "⚠️ The model produced an internal tool call as plain text instead "
+                "of a user-visible reply. I suppressed it to avoid leaking tool "
+                "arguments into chat. Please try again."
+            )
 
     redacted = _redact_gateway_user_facing_secrets(str(text))
     if _looks_like_gateway_provider_error(redacted):
