@@ -8,11 +8,13 @@ shlex quoting of JSON metadata, structured-JSON failures). Humans use CLI/dashbo
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import logging
 import os
 import time
 from contextlib import ExitStack, contextmanager
+from pathlib import Path
 from typing import Any, Callable, Optional
 
 from agent.delegation_context import owned_kanban_task
@@ -21,7 +23,7 @@ from hermes_cli.goals import judge_goal
 from tools.registry import no_cache_check_fn, registry, tool_error
 from hermes_cli.config import cfg_get, load_config
 from tools.kanban_tools_schemas import (
-    KANBAN_ATTACH_SCHEMA,
+    KANBAN_ATTACH_FILE_SCHEMA, KANBAN_ATTACH_SCHEMA,
     KANBAN_ATTACH_URL_SCHEMA, KANBAN_ATTACHMENTS_SCHEMA, KANBAN_BLOCK_SCHEMA, KANBAN_COMMENT_SCHEMA,
     KANBAN_COMPLETE_SCHEMA, KANBAN_CREATE_SCHEMA, KANBAN_HEARTBEAT_SCHEMA, KANBAN_LINK_SCHEMA,
     KANBAN_LIST_SCHEMA, KANBAN_REQUEST_CHANGES_SCHEMA, KANBAN_REQUEST_REVIEW_SCHEMA,
@@ -101,6 +103,12 @@ def _check_kanban_mode() -> bool:
 def _check_kanban_orchestrator_mode() -> bool:
     """Board-routing tools (kanban_list, kanban_unblock): hidden from task workers."""
     return _visible(to_env_worker=False)
+
+
+@no_cache_check_fn
+def _check_attach_file_mode() -> bool:
+    """``kanban_attach_file`` is opt-in (``kanban.attach_file_tool``) on top of the lifecycle gate."""
+    return _attach_config_flag("attach_file_tool") and _check_kanban_mode()
 
 
 # --- Shared helpers: validation failures raise _Reject; _kanban_handler renders it ---
@@ -991,14 +999,44 @@ def _handle_comment(args: dict, **kw) -> str:
         return _ok(task_id=tid, comment_id=cid)
 
 
-def _store_attachment(board, tid, filename, data, content_type) -> str:
+def _store_attachment(board, tid, filename, data, content_type, **verify) -> str:
     """Store via ``kanban_db.store_attachment_bytes`` (shared size cap, per-task
-    dir, metadata row) so agent, dashboard, and CLI surfaces stay in lockstep."""
+    dir, integrity self-check, metadata row) so agent, dashboard, and CLI surfaces
+    stay in lockstep. The result echoes the stored sha256 and content type."""
     with _board(board) as (kb, conn):
         att_id = kb.store_attachment_bytes(
             conn, tid, str(filename), data,
-            content_type=content_type, uploaded_by="agent", board=board)
-        return _ok(task_id=tid, attachment_id=att_id, size=len(data))
+            content_type=content_type, uploaded_by="agent", board=board, **verify)
+        return _ok(task_id=tid, attachment_id=att_id, size=len(data),
+                   sha256=hashlib.sha256(data).hexdigest(),
+                   content_type=kb.derive_content_type(str(filename), content_type))
+
+
+def _attach_config_flag(key: str) -> bool:
+    """``kanban.<key>`` from config (default False); a config read failure counts as off."""
+    try:
+        return bool(cfg_get(load_config(), "kanban", key, default=False))
+    except Exception:
+        return False
+
+
+# Decoded payload prefixes that mark a made-up path/placeholder instead of encoded file bytes
+# (a hallucinated base64 of "/android/../" was once stored as a 12-byte attachment).
+_FABRICATED_PATH_PREFIXES = (
+    "/android", "/users/", "/home/", "/tmp/", "/library/", "/system/", "/etc/", "/var/",
+    "/private/", "/volumes/", "~/", "../", "./")
+
+
+def _looks_like_fabricated_path(data: bytes) -> bool:
+    """True when the decoded payload is UTF-8 text starting with a filesystem-path prefix."""
+    text = data.lstrip()[:64]
+    if not text:
+        return False
+    try:
+        probe = text.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return probe.lower().startswith(_FABRICATED_PATH_PREFIXES)
 
 
 @_kanban_handler("kanban_attach")
@@ -1013,7 +1051,32 @@ def _handle_attach(args: dict, **kw) -> str:
         data = base64.b64decode(str(content_b64), validate=True)
     except (binascii.Error, ValueError) as e:
         raise _Reject(f"content_base64 is not valid base64: {e}")
+    if _attach_config_flag("attach_path_heuristic") and _looks_like_fabricated_path(data):
+        raise _Reject(
+            "kanban_attach integrity guard: decoded payload looks like a filesystem-path fragment "
+            f"({len(data)} bytes), not encoded file content - refusing to store a fabricated "
+            "placeholder. Encode the source file mechanically (base64 of its full bytes) or use "
+            "kanban_attach_file / kanban_complete(artifacts=[...]) for files on disk.")
     return _store_attachment(args.get("board"), tid, filename, data, args.get("content_type"))
+
+
+@_kanban_handler("kanban_attach_file")
+def _handle_attach_file(args: dict, **kw) -> str:
+    """Attach a file by path: the bytes are read server-side and stored byte-verified."""
+    _check(_attach_config_flag("attach_file_tool"),
+           "kanban_attach_file is disabled (set kanban.attach_file_tool: true)")
+    tid = _worker_guard("kanban_attach_file", args)
+    raw_path = _require_text(args, "path")
+    src = Path(str(raw_path)).expanduser()
+    _check(src.exists(), f"kanban_attach_file: no such file: {src}")
+    _check(src.is_file(), f"kanban_attach_file: not a file: {src}")
+    try:
+        data = src.read_bytes()
+    except OSError as e:
+        raise _Reject(f"kanban_attach_file: cannot read {src}: {e}")
+    return _store_attachment(
+        args.get("board"), tid, args.get("filename") or src.name, data, args.get("content_type"),
+        expected_size=len(data), expected_sha256=hashlib.sha256(data).hexdigest())
 
 
 _MAX_ATTACH_URL_REDIRECTS = 5
@@ -1326,6 +1389,7 @@ _TOOLS = (
     ("kanban_heartbeat", KANBAN_HEARTBEAT_SCHEMA, _handle_heartbeat, "💓"),
     ("kanban_comment", KANBAN_COMMENT_SCHEMA, _handle_comment, "💬"),
     ("kanban_attach", KANBAN_ATTACH_SCHEMA, _handle_attach, "📎"),
+    ("kanban_attach_file", KANBAN_ATTACH_FILE_SCHEMA, _handle_attach_file, "📎"),
     ("kanban_attach_url", KANBAN_ATTACH_URL_SCHEMA, _handle_attach_url, "📎"),
     ("kanban_attachments", KANBAN_ATTACHMENTS_SCHEMA, _handle_attachments, "📎"),
     ("kanban_create", KANBAN_CREATE_SCHEMA, _handle_create, "➕"),
@@ -1333,7 +1397,8 @@ _TOOLS = (
     ("kanban_link", KANBAN_LINK_SCHEMA, _handle_link, "🔗"))
 
 for _name, _sch, _handler, _emoji in _TOOLS:
-    _gate = _check_kanban_orchestrator_mode if _name in _ORCHESTRATOR_TOOLS else _check_kanban_mode
+    _gate = (_check_attach_file_mode if _name == "kanban_attach_file"
+             else _check_kanban_orchestrator_mode if _name in _ORCHESTRATOR_TOOLS else _check_kanban_mode)
     registry.register(name=_name, toolset="kanban", schema=_sch, handler=_handler, emoji=_emoji,
                       check_fn=_gate, compat_args=_UNDECLARED_ARGS.get(_name, ()),
                       # _kanban_handler rejects unknown keys before anything else and each handler

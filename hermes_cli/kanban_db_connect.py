@@ -1040,6 +1040,12 @@ def _migrate_add_optional_columns(conn: sqlite3.Connection) -> None:
             conn, "task_links", "required_parent_result", "required_parent_result TEXT",
         )
 
+    # sha256 of the stored blob; NULL for rows written before the digest was recorded.
+    if _table_exists(conn, "task_attachments") and (
+        "sha256" not in _column_names(conn, "task_attachments")
+    ):
+        _add_column_if_missing(conn, "task_attachments", "sha256", "sha256 TEXT")
+
     if _table_exists(conn, "kanban_notify_subs"):
         notify_cols = _column_names(conn, "kanban_notify_subs")
         for name, ddl in _NOTIFY_SUB_COLUMNS:
