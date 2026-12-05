@@ -852,7 +852,12 @@ gateway:
     persist_data_url_images: false   # save inbound data:image URLs to the image cache
     image_vision_routing: false   # describe inline images via auxiliary vision in text image mode
     stream_data_url_exports: false   # rewrite data: URLs in SSE chat streams to /v1/files/<id>
+    rate_limit_per_minute: 0   # per-IP requests per 60 s; 0 = no limit
+    trusted_proxies: []   # peer IPs whose X-Forwarded-For is trusted for the rate limit
+    v2_aliases: false   # also serve GET /v2/health and GET /v2/models
 ```
+
+With `rate_limit_per_minute` above 0, each client IP may send that many requests in any 60-second window; the next request gets `429` with `Retry-After: 60`. The client IP is the peer address. `X-Forwarded-For` counts only when the peer is in `trusted_proxies` (an empty list falls back to the env `HERMES_TRUSTED_PROXIES`, comma-separated). With `v2_aliases: true`, `/v2/health` and `/v2/models` give the same answer as the `/v1` routes. All three keys are read once when the server starts.
 
 `port`, `key`, `host`, `cors_origins`, and `model_name` are automatically bridged into the platform's `extra` settings, so they behave exactly like their `API_SERVER_*` environment-variable counterparts. Environment variables take precedence over `config.yaml` values. The block is also accepted under `gateway.platforms.api_server:` or a top-level `platforms.api_server:` section.
 
