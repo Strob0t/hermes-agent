@@ -86,6 +86,18 @@ def verifier_fallback() -> str:
     return "llm"
 
 
+def verifier_subgoals_enabled() -> bool:
+    """``goals.judge.verifier_subgoals``: hand /subgoal criteria to the verifier child (default off)."""
+    try:
+        from hermes_cli.config import load_config
+
+        value = ((load_config().get("goals") or {}).get("judge") or {}).get("verifier_subgoals")
+        return value is True or (isinstance(value, str) and value.strip().lower() in {"true", "1", "yes", "on"})
+    except Exception as exc:
+        logger.debug("goal verifier: config read failed (%s) — no subgoals for the verifier", exc)
+        return False
+
+
 def verifier_toolsets_mode() -> str:
     """Resolve ``goals.judge.verifier_toolsets``; only ``"read"`` differs from ``"inherit"``."""
     try:

@@ -2020,10 +2020,11 @@ class GoalManager:
 
         judged = None
         if goal_verifier.judge_mode() == "verifier":
+            contract_text = contract.render_block() if contract is not None and not contract.is_empty() else ""
+            if subgoals and goal_verifier.verifier_subgoals_enabled():
+                contract_text = f"{contract_text}\n{_render_extra_criteria(subgoals)}".strip()
             judged = goal_verifier.run_verifier(
-                goal_text, last_response,
-                contract_text=contract.render_block() if contract is not None and not contract.is_empty() else "",
-                parent_agent=parent_agent,
+                goal_text, last_response, contract_text=contract_text, parent_agent=parent_agent,
             )
             if judged is None and goal_verifier.verifier_fallback() == "none":
                 logger.info("goal verifier: unavailable, fail-closed (no llm fallback)")

@@ -1403,6 +1403,9 @@ DEFAULT_CONFIG = {
             # what the judged turn has. "read" grants file + terminal even when the turn has
             # neither (webhook turns); the child stays read-only and mutating commands are refused.
             "verifier_toolsets": "inherit",
+            # Opt-in: false (default) keeps /subgoal criteria out of the verifier child's prompt, as
+            # before. true folds them into its completion criteria.
+            "verifier_subgoals": False,
             # Judge failures (API errors, unparseable replies). "continue" keeps looping; "pause"
             # stops the goal after max_errors failures in a row. A failure never marks the goal done.
             "on_error": "continue",
