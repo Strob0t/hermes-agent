@@ -335,6 +335,46 @@ class _ToolCallRef:
         )
 
 
+_STEER_DEFERRED_TEXT = (
+    "[Tool execution deferred — {name} was not started. "
+    "User guidance arrived and must be processed first]"
+)
+_CONCURRENT_WAIT_POLL_INTERVAL_S = 0.25
+_DEFAULT_CONCURRENT_WAIT_POLL_INTERVAL_S = 5.0
+
+
+def _has_pending_steer(agent) -> bool:
+    """Locked read of the /steer slot (``steer()`` runs on gateway/UI threads)."""
+    lock = getattr(agent, "_pending_steer_lock", None)
+    if lock is None:
+        return bool(getattr(agent, "_pending_steer", None))
+    with lock:
+        return bool(getattr(agent, "_pending_steer", None))
+
+
+def _steer_defers_tools(agent) -> bool:
+    """True only when ``agent.steer_defers_pending_tools`` was switched on (read once at init)."""
+    return getattr(agent, "steer_defers_pending_tools", False) is True
+
+
+def _steer_defer_pending(agent) -> bool:
+    return _steer_defers_tools(agent) and _has_pending_steer(agent)
+
+
+def _append_steer_deferred_tool_results(agent, messages: list, tool_calls, effective_task_id: str = "") -> bool:
+    """Append one 'deferred' result per unstarted call; False when a flush failed."""
+    for tc in tool_calls:
+        name = _tc_name(tc)
+        result = _STEER_DEFERRED_TEXT.replace("{name}", name)
+        messages.append(make_tool_result_message(name, result, _pairing_tool_call_id(tc), effect_disposition="none"))
+        _ToolCallRef(name, {}, effective_task_id, _pairing_tool_call_id(tc), []).emit_post(
+            agent, result, status="deferred",
+        )
+        if not _flush_session_db_after_tool_progress(agent, messages, stage=f"steer-deferred tool result {name}"):
+            return False
+    return True
+
+
 def _append_skipped_tool_results(
     agent,
     messages: list,
@@ -1383,6 +1423,7 @@ class _ConcurrentBatch:
         self.gate = _StartOrderGate(_start_order_gate_timeout(timeout_s))
         self.authorization_gate = _ConcurrentToolAuthorizationGate()
         self.timed_out_indices: set[int] = set()
+        self.steer_deferred_indices: set[int] = set()
 
     def _dispatch_worker(self, index: int, ref: _ToolCallRef, scope_block, start_gate: _WorkerStartOnce) -> Optional[_ToolOutcome]:
         """Run one call through the middleware and synthesize its slot outcome; ``None`` when
@@ -1463,6 +1504,14 @@ class _ConcurrentBatch:
         futures = []
         future_to_index = {}
         for submit_index, i in enumerate(runnable):
+            if _steer_defer_pending(self.agent):
+                self.steer_deferred_indices.update(runnable[submit_index:])
+                self.agent._vprint(
+                    f"{self.agent.log_prefix}🧭 Steer pending — deferring "
+                    f"{len(self.steer_deferred_indices)} unstarted concurrent tool call(s)",
+                    force=True,
+                )
+                break
             try:
                 f = executor.submit(propagate_context_to_thread(self.run_worker), i, submit_index)
             except RuntimeError as submit_error:
@@ -1490,8 +1539,10 @@ class _ConcurrentBatch:
         abandoned (deadline or interrupt) and the executor must not join its workers."""
         agent = self.agent
         _conc_start = time.time()
+        steer_defers = _steer_defers_tools(agent)
+        _last_beat = -1
         while True:
-            wait_timeout = 5.0
+            wait_timeout = _CONCURRENT_WAIT_POLL_INTERVAL_S if steer_defers else _DEFAULT_CONCURRENT_WAIT_POLL_INTERVAL_S
             if deadline is not None:
                 remaining = deadline + self.authorization_gate.excluded_seconds() - time.monotonic()
                 if remaining <= 0:
@@ -1520,8 +1571,25 @@ class _ConcurrentBatch:
                     force=True,
                 )
             else:
+                # A steer must not kill started tools (side-effect state unknown); it only
+                # cancels never-started queued futures so the model can reconsider them.
+                if steer_defers and _has_pending_steer(agent):
+                    newly_deferred = {
+                        future_to_index[f] for f in not_done
+                        if f in future_to_index and future_to_index[f] not in self.steer_deferred_indices and f.cancel()
+                    }
+                    if newly_deferred:
+                        self.steer_deferred_indices |= newly_deferred
+                        agent._vprint(
+                            f"{agent.log_prefix}🧭 Steer pending — deferring "
+                            f"{len(newly_deferred)} queued concurrent tool call(s)",
+                            force=True,
+                        )
                 _conc_elapsed = int(time.time() - _conc_start)
-                # Heartbeat every ~30s (6 × 5s poll intervals)
+                # Heartbeat every ~30s (6 × 5s poll intervals); once per second on the fast poll
+                if steer_defers and _conc_elapsed == _last_beat:
+                    continue
+                _last_beat = _conc_elapsed
                 if _conc_elapsed > 0 and _conc_elapsed % 30 < 6:
                     _still_running = self._running_names(not_done, future_to_index)
                     agent._touch_activity(
@@ -1594,7 +1662,11 @@ def _append_batch_results(agent, messages: list, effective_task_id: str, batch: 
         r = batch.results[i]
         # A worker may finish between the deadline snapshot and this loop;
         # prefer its real result over a fabricated timeout.
-        if r is None:
+        if r is None and i in batch.steer_deferred_indices:
+            ref, is_error, blocked = pc.ref(effective_task_id), False, False
+            function_result, tool_duration, effect_disposition = _STEER_DEFERRED_TEXT.replace("{name}", ref.name), 0.0, "none"
+            ref.emit_post(agent, function_result, status="deferred")
+        elif r is None:
             ref, is_error, blocked = pc.ref(effective_task_id), True, False
             function_result, tool_duration, effect_disposition = _unfinished_tool_result(
                 agent, ref, timed_out=i in batch.timed_out_indices, timeout_s=batch.timeout_s,
@@ -1916,7 +1988,15 @@ def _publish_sequential_result(agent, messages: list, ref: _ToolCallRef, managed
 def execute_tool_calls_sequential(agent, assistant_message, messages: list, effective_task_id: str, api_call_count: int = 0, *, finalize: bool = True) -> None:
     from types import SimpleNamespace
     from agent.terminal_approval_batch import terminal_approval_batch, terminal_approval_runs
-    for calls in terminal_approval_runs(agent, assistant_message.tool_calls):
+    for run_index, calls in enumerate(terminal_approval_runs(agent, assistant_message.tool_calls)):
+        if run_index and _steer_defer_pending(agent):
+            agent._vprint(
+                f"{agent.log_prefix}🧭 Steer pending — deferring {len(calls)} tool call(s) so the model can process the guidance",
+                force=True,
+            )
+            if not _append_steer_deferred_tool_results(agent, messages, calls, effective_task_id):
+                return
+            continue
         with terminal_approval_batch(agent, calls, messages, effective_task_id):
             _execute_tool_calls_sequential(agent, SimpleNamespace(tool_calls=calls), messages, effective_task_id, api_call_count, finalize=False)
         if getattr(agent, "_incremental_persistence_failed", False):
@@ -1980,6 +2060,16 @@ def _execute_tool_calls_sequential(agent, assistant_message, messages: list, eff
                 return
             break
 
+        if i < len(tool_calls) and _steer_defer_pending(agent):
+            agent._vprint(
+                f"{agent.log_prefix}🧭 Steer pending — deferring {len(tool_calls) - i} remaining tool call(s) "
+                "so the model can process the guidance",
+                force=True,
+            )
+            if not _append_steer_deferred_tool_results(agent, messages, tool_calls[i:], effective_task_id):
+                return
+            break
+
     if finalize:
         _finalize_tool_batch(agent, messages, effective_task_id, len(tool_calls), _tool_budget)
 
@@ -1997,9 +2087,19 @@ def execute_tool_calls_segmented(agent, assistant_message, messages: list, effec
         _exec_cwd = Path(_active_env.cwd) if _active_env is not None and _active_env.cwd else None
         segments = _plan_tool_batch_segments(assistant_message.tool_calls, execution_cwd=_exec_cwd)
 
-    for kind, calls in segments:
+    for segment_index, (kind, calls) in enumerate(segments):
         if getattr(agent, "_incremental_persistence_failed", False):
             return
+        if _steer_defer_pending(agent):
+            remaining_calls = [tc for _kind, seg_calls in segments[segment_index:] for tc in seg_calls]
+            agent._vprint(
+                f"{agent.log_prefix}🧭 Steer pending — deferring {len(remaining_calls)} segmented tool call(s) "
+                "so the model can process the guidance",
+                force=True,
+            )
+            if not _append_steer_deferred_tool_results(agent, messages, remaining_calls, effective_task_id):
+                return
+            break
         segment_message = SimpleNamespace(tool_calls=list(calls))
         run_segment = execute_tool_calls_concurrent if kind == "parallel" else execute_tool_calls_sequential
         run_segment(agent, segment_message, messages, effective_task_id, api_call_count, finalize=False)
