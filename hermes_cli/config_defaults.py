@@ -2279,6 +2279,14 @@ DEFAULT_CONFIG = {
             # /v1/files/<id> download URLs and serve GET /v1/files/<id> (same auth as the other
             # routes). Off by default: streams stay unchanged and the /v1/files route is not registered.
             "stream_data_url_exports": False,
+            # Per-client-IP sliding-window limit (requests per 60 s); over it the API answers 429.
+            # 0 = off (default). Read once when the server starts.
+            "rate_limit_per_minute": 0,
+            # Peer IPs whose X-Forwarded-For header is trusted for the rate-limit key. Empty =
+            # use the env HERMES_TRUSTED_PROXIES (comma-separated), else the peer address only.
+            "trusted_proxies": [],
+            # Also serve GET /v2/health and GET /v2/models (same handlers as /v1). Off by default.
+            "v2_aliases": False,
         },
     },
     # Real-time token streaming to messaging platforms (gateway; restart after enabling). Off by

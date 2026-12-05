@@ -1044,6 +1044,70 @@ if AIOHTTP_AVAILABLE:
 else:
     cors_middleware = body_limit_middleware = security_headers_middleware = None  # type: ignore
 
+
+class _RateLimiter:
+    """In-memory sliding-window limiter keyed by client IP, with periodic bucket cleanup."""
+
+    def __init__(self, max_requests: int, window_seconds: int = 60, max_buckets: int = 10000):
+        self._max = max_requests
+        self._window = window_seconds
+        self._max_buckets = max_buckets
+        self._buckets: Dict[str, list] = {}
+        self._last_cleanup = time.time()
+
+    def check(self, key: str) -> tuple[bool, int, int]:
+        """Return (allowed, hits in window, limit); an allowed call records one hit."""
+        now = time.time()
+        if now - self._last_cleanup > 300:
+            self._cleanup(now)
+        bucket = self._buckets.setdefault(key, [])
+        cutoff = now - self._window
+        bucket[:] = [t for t in bucket if t > cutoff]
+        if len(bucket) >= self._max:
+            return False, len(bucket), self._max
+        bucket.append(now)
+        return True, len(bucket), self._max
+
+    def _cleanup(self, now: float) -> None:
+        """Drop stale buckets, then the oldest ones above ``max_buckets`` (bounds memory)."""
+        cutoff = now - self._window
+        for k in [k for k, v in self._buckets.items() if not v or max(v) < cutoff]:
+            del self._buckets[k]
+        if len(self._buckets) > self._max_buckets:
+            oldest_first = sorted(self._buckets, key=lambda k: max(self._buckets[k]))
+            for k in oldest_first[:len(oldest_first) - self._max_buckets]:
+                del self._buckets[k]
+        self._last_cleanup = now
+
+
+def _rate_limit_client_ip(request, trusted_proxies: frozenset) -> str:
+    """Peer address; X-Forwarded-For counts only when the peer is a trusted proxy (the entry
+    nearest to us that is not itself a trusted proxy is the client)."""
+    peer = request.remote or "unknown"
+    if peer not in trusted_proxies:
+        return peer
+    forwarded = [p.strip() for p in (request.headers.get("X-Forwarded-For") or "").split(",") if p.strip()]
+    for hop in reversed(forwarded):
+        if hop not in trusted_proxies:
+            return hop
+    return peer
+
+
+def _make_rate_limit_middleware(limiter: "_RateLimiter", trusted_proxies: frozenset):
+    """aiohttp middleware answering 429 once a client IP exceeds the limiter's window budget."""
+
+    @web.middleware
+    async def rate_limit_middleware(request, handler):
+        allowed, _current, limit = limiter.check(_rate_limit_client_ip(request, trusted_proxies))
+        if not allowed:
+            return web.json_response(
+                {"error": {"message": "Rate limit exceeded. Try again later.", "type": "rate_limit_error"}},
+                status=429,
+                headers={"Retry-After": "60", "X-RateLimit-Limit": str(limit), "X-RateLimit-Remaining": "0"})
+        return await handler(request)
+    return rate_limit_middleware
+
+
 _MEDIA_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
                ".webp": "image/webp", ".bmp": "image/bmp"}
 _MEDIA_IMG_EXT = set(_MEDIA_MIME)
@@ -1457,6 +1521,15 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         self._stream_data_url_exports: bool = self._resolve_api_server_bool(
             "stream_data_url_exports", default=False)
         self._file_exports: dict[str, dict[str, Any]] = {}
+        # gateway.api_server.v2_aliases (default off): also serve GET /v2/health and /v2/models.
+        self._v2_aliases: bool = self._resolve_api_server_bool("v2_aliases", default=False)
+        # gateway.api_server.rate_limit_per_minute (default 0 = off): per-IP sliding window.
+        self._rate_limiter: Optional[_RateLimiter] = None
+        self._trusted_proxies: frozenset = frozenset()
+        _rate_limit = self._resolve_api_server_int("rate_limit_per_minute", default=0)
+        if _rate_limit > 0:
+            self._rate_limiter = _RateLimiter(_rate_limit)
+            self._trusted_proxies = self._resolve_trusted_proxies()
         # In-flight _run_agent() turns (/v1/runs tracks its own via _active_run_tasks).
         # Concurrency cap shared across all agent-serving endpoints (/v1/chat/completions, /v1/responses,
         # /v1/runs, /api/sessions/{id}/chat[/stream]). Read from config.yaml
@@ -1584,6 +1657,21 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
             return cfg_get(load_config(), "gateway", "api_server", key, default=default) is True
         except Exception:
             return default
+
+    @staticmethod
+    def _resolve_trusted_proxies() -> frozenset:
+        """gateway.api_server.trusted_proxies; an empty list falls back to HERMES_TRUSTED_PROXIES
+        (comma-separated). Unreadable config -> the env fallback."""
+        try:
+            from hermes_cli.config import cfg_get, load_config
+            configured = cfg_get(load_config(), "gateway", "api_server", "trusted_proxies", default=None)
+        except Exception:
+            configured = None
+        if isinstance(configured, str):
+            configured = configured.split(",")
+        if not configured:
+            configured = os.environ.get("HERMES_TRUSTED_PROXIES", "").split(",")
+        return frozenset(str(p).strip() for p in configured if str(p).strip())
 
     @staticmethod
     def _resolve_api_server_int(key: str, *, default: int) -> int:
@@ -2014,6 +2102,8 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
             ("POST", "/api/jobs/{job_id}/pause", self._handle_pause_job),
             ("POST", "/api/jobs/{job_id}/resume", self._handle_resume_job),
             ("POST", "/api/jobs/{job_id}/run", self._handle_run_job)]
+        if self._v2_aliases:
+            routes.extend([("GET", "/v2/health", self._handle_health), ("GET", "/v2/models", self._handle_models)])
         if self._stream_data_url_exports:
             # The trailing ``{ext}`` is optional so extension-less URLs still resolve.
             routes.append(("GET", r"/v1/files/{file_id:[A-Za-z0-9]+}{ext:(?:\.[A-Za-z0-9]{1,8})?}",
@@ -4369,6 +4459,8 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
             mws = [mw for mw in (  # the config guard outermost: entering a profile scope reads config
                 config_unavailable_middleware, self._make_profile_prefix_middleware(), cors_middleware,
                 body_limit_middleware, security_headers_middleware) if mw is not None]
+            if self._rate_limiter is not None:
+                mws.append(_make_rate_limit_middleware(self._rate_limiter, self._trusted_proxies))
             self._app = web.Application(middlewares=mws, client_max_size=MAX_REQUEST_BYTES)
             assert self._app is not None
             # Native routes + multiplex /p/<profile>/ mirrors (the prefix middleware validates and
