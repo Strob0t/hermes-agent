@@ -31,6 +31,11 @@ from typing import Optional
 
 _INITIALIZED_PATHS: set[str] = set()
 _INIT_LOCK = threading.RLock()
+# Boards (resolved db paths) whose ``.dispatch.lock`` this thread already holds; lets
+# ``_common_write_lock`` skip re-locking (flock on a second fd would self-deadlock).
+_WRITE_LOCK_LOCAL = threading.local()
+# ``kanban.shared_write_lock``: None = not read yet. Read once per process.
+_SHARED_WRITE_LOCK: Optional[bool] = None
 _SQLITE_HEADER = b"SQLite format 3\x00"
 DEFAULT_BUSY_TIMEOUT_MS = 120_000
 
@@ -156,6 +161,66 @@ def _cross_process_init_lock(path: Path):
             handle.close()
 
 
+def _held_boards() -> set:
+    held = getattr(_WRITE_LOCK_LOCAL, "held", None)
+    if held is None:
+        held = _WRITE_LOCK_LOCAL.held = set()
+    return held
+
+
+def _shared_write_lock_enabled() -> bool:
+    """``kanban.shared_write_lock`` (default False), read once per process."""
+    global _SHARED_WRITE_LOCK
+    if _SHARED_WRITE_LOCK is None:
+        try:
+            from hermes_cli.config import load_config_readonly
+            raw = ((load_config_readonly() or {}).get("kanban") or {}).get("shared_write_lock", False)
+            _SHARED_WRITE_LOCK = raw is True or str(raw).strip().lower() in ("1", "true", "yes", "on")
+        except Exception:
+            _SHARED_WRITE_LOCK = False
+    return _SHARED_WRITE_LOCK
+
+
+@contextlib.contextmanager
+def _common_write_lock(conn: sqlite3.Connection):
+    """Opt-in: serialize every board write with the dispatcher's blocking
+    cross-process ``.dispatch.lock``. A no-op when ``kanban.shared_write_lock``
+    is off, for in-memory DBs, and when this thread already holds the lock
+    (dispatcher tick or an outer ``write_txn``)."""
+    main_file = _main_db_file(conn) if _shared_write_lock_enabled() else None
+    if not main_file:
+        yield
+        return
+    db_path = Path(main_file).resolve()
+    key = str(db_path)
+    held = _held_boards()
+    if key in held:
+        yield
+        return
+    lock_path = db_path.with_name(db_path.name + ".dispatch.lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    handle = lock_path.open("a+b")
+    try:
+        if _kb._IS_WINDOWS:
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        held.add(key)
+        try:
+            yield
+        finally:
+            held.discard(key)
+            with contextlib.suppress(OSError, AttributeError):
+                _unlock(handle)
+    finally:
+        handle.close()
+
+
 @contextlib.contextmanager
 def _dispatch_tick_lock(db_path: Path):
     """Non-blocking single-writer guard around one dispatcher tick; yields
@@ -191,9 +256,15 @@ def _dispatch_tick_lock(db_path: Path):
         # a no-op so a probe failure never blocks dispatch.
         acquired = True
         handle = None
+    held_key = None
+    if acquired and handle is not None:
+        held_key = str(db_path.resolve())
+        _held_boards().add(held_key)
     try:
         yield acquired
     finally:
+        if held_key is not None:
+            _held_boards().discard(held_key)
         if handle is not None:
             try:
                 if acquired:
@@ -1278,26 +1349,27 @@ def write_txn(conn: sqlite3.Connection, *, allow_nested: bool = False):
             conn.execute(f"RELEASE {savepoint}")
         return
 
-    _execute_boundary_with_retry(conn, "BEGIN IMMEDIATE")
-    try:
-        yield conn
-    except Exception:
-        # SQLite may already have auto-rolled-back (EIO, contention, corruption);
-        # don't let this secondary failure shadow the real one.
-        with contextlib.suppress(sqlite3.OperationalError):
-            conn.execute("ROLLBACK")
-        raise
-    else:
+    with _common_write_lock(conn):
+        _execute_boundary_with_retry(conn, "BEGIN IMMEDIATE")
         try:
-            _execute_boundary_with_retry(conn, "COMMIT")
+            yield conn
         except Exception:
-            # COMMIT exhausted retries with the txn still open; roll back so the
-            # connection isn't poisoned for the next BEGIN IMMEDIATE.
+            # SQLite may already have auto-rolled-back (EIO, contention, corruption);
+            # don't let this secondary failure shadow the real one.
             with contextlib.suppress(sqlite3.OperationalError):
                 conn.execute("ROLLBACK")
             raise
-        # Post-commit torn-extend check — raise now rather than silently corrupt.
-        _check_file_length_invariant(conn)
+        else:
+            try:
+                _execute_boundary_with_retry(conn, "COMMIT")
+            except Exception:
+                # COMMIT exhausted retries with the txn still open; roll back so the
+                # connection isn't poisoned for the next BEGIN IMMEDIATE.
+                with contextlib.suppress(sqlite3.OperationalError):
+                    conn.execute("ROLLBACK")
+                raise
+            # Post-commit torn-extend check — raise now rather than silently corrupt.
+            _check_file_length_invariant(conn)
 
 
 # Late-bound origin namespace (see module docstring); imported LAST so this
