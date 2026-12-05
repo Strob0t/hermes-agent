@@ -1230,6 +1230,7 @@ def _apply_agent_section(agent, _agent_cfg):
         _agent_section.get("budget_warning_ratio")
     )
     agent.steer_defers_pending_tools = _agent_section.get("steer_defers_pending_tools", False) is True
+    agent.verification_gate = _agent_section.get("verification_gate", False) is True
     # Both: "auto" (model-list match), true, false, or list of model substrings; independent
     # of each other (gates in agent/system_prompt.py).
     agent._tool_use_enforcement = _agent_section.get("tool_use_enforcement", "auto")

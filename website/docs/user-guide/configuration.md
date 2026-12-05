@@ -1423,6 +1423,7 @@ agent:
                                # "unlimited"/"inf"/"infinity"/"infinite"/0/-1 = no limit
   budget_warning_ratio: null   # Optional one-time checkpoint warning, e.g. 0.75
   steer_defers_pending_tools: false  # Opt-in: a pending /steer defers tool calls that have not started
+  verification_gate: false     # Opt-in: evidence prompts get 1 nudge when the answer used no tool
   api_max_retries: 3           # Retries per provider before fallback engages (default: 3)
   auto_recovery_cycles: 5      # Wait-and-retry cycles after retries + fallback are spent on an outage (0 = off)
   rate_limit_tail_wait_seconds: 0  # Wait once for a short rate-limit cooldown, then retry once (0 = off, max 60)
@@ -1437,6 +1438,8 @@ agent:
 `agent.budget_warning_ratio` is off by default for ordinary and delegated conversations. When set to a value strictly between `0` and `1` alongside a finite `max_turns`, Hermes appends one model-visible checkpoint notice to the latest tool result after the threshold is reached. The notice rearms each conversation turn and uses each agent's own iteration budget. It only appends to a current tool-result tail, never an older turn, and does not add a synthetic user/system message or change the existing exhaustion grace call. Dispatcher-owned Kanban workers receive a completion checkpoint at 90% by default (an explicit ratio changes that threshold), while their tools are still available. The checkpoint asks for verified completion or a durable progress comment, not premature success.
 
 `agent.steer_defers_pending_tools` (default `false`) changes what `/steer` does in the middle of a tool batch. When on, a pending steer stops new tool calls from starting: queued concurrent calls are cancelled, and every call that did not start gets one `deferred` tool result so the model can process the guidance first. Tools that already run finish. The concurrent wait loop then polls every 0.25 s instead of 5 s. When off, all queued tools run as before.
+
+`agent.verification_gate` (default `false`) is an opt-in gate for answers without evidence. When the user prompt has an evidence marker (English or Chinese keywords such as "verify", "check", "log", "核验", "检查", "日志", a file path, or a URL) and the model gives a final answer with no substantive tool call in the turn, Hermes keeps the reply as an interim row and sends one "inspect the evidence with tools" nudge, then continues. `memory`, `todo` and `skill_manage` calls do not count as evidence. The nudge uses the shared continuation counter (max 2 per turn) and fires at most once per turn. The key is read once when the agent starts. With the default `false` the turn ends on the answer as before.
 
 `agent.api_max_retries` controls how many times Hermes retries a provider API call on transient errors (rate limits, connection drops, 5xx) **before** fallback-provider switching engages. The default is `3` — four attempts total. If you have [fallback providers](./features/fallback-providers.md) configured and want to fail over faster, drop this to `0` so the first transient error on your primary immediately hands off to the fallback instead of churning retries against the flaky endpoint.
 

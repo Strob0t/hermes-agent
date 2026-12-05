@@ -683,6 +683,7 @@ _PER_TURN_RESET_STATE: tuple[tuple[str, Any], ...] = (
     # local patch: the generic pre_stop gate counts continuations per turn; an agent that the
     # API server keeps for a session must start each turn at 0, or the gate never fires again.
     ("_pre_stop_nudges", 0),
+    ("_verification_gate_retried", False),
 )
 
 
