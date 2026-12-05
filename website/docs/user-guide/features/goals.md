@@ -257,6 +257,7 @@ Every goal key in `~/.hermes/config.yaml`, with its default. With all defaults t
 | `goals.judge.response_window` | `head` | `head`, `head_tail` | Part of the last reply the judge sees: first 4000 chars, or first 2000 + last 2000. |
 | `goals.judge.mode` | `llm` | `llm`, `verifier` | `llm` rates the last reply; `verifier` runs a fresh child with read-only tools that re-runs the goal check. |
 | `goals.judge.verifier_fallback` | `llm` | `llm`, `none` | When the verifier cannot run: ask the llm judge, or fail closed (verdict `continue`, never `done`). |
+| `goals.judge.verifier_toolsets` | `inherit` | `inherit`, `read` | Toolsets of the verifier child: `inherit` narrows `file`/`terminal` to what the judged turn has; `read` gives `file` + `terminal` on every platform, read-only. |
 | `goals.judge.on_error` | `continue` | `continue`, `pause` | On judge failures keep looping, or pause after `max_errors` failures in a row. |
 | `goals.judge.max_errors` | `3` | integer > 0 | Judge failures in a row before `on_error: pause` pauses the goal. |
 | `goals.relay_judge_feedback` | `false` | `true`, `false` | Add the judge's last continue reason (max 2000 chars) to the continuation prompt. |
@@ -269,9 +270,11 @@ Every goal key in `~/.hermes/config.yaml`, with its default. With all defaults t
 | `goals.resume_on_start` | `false` | `true`, `false` | A goal turn that a restart cut off gets exactly 1 continuation after the next gateway start. |
 | `goals.max_restart_resumes` | `3` | integer > 0 | Restart resumes of one goal before it is paused instead (read only with `resume_on_start: true`). |
 
-Webhook routes: a goal set from a webhook turn needs `toolsets: [file, terminal]` in its route config.
+Webhook routes: a webhook turn has only the `hermes-webhook` toolset, with no `file` and no `terminal`.
 With `goals.judge.mode: verifier` and `goals.judge.verifier_fallback: none`, the fail-closed verifier must read files to give a `done` verdict.
-Without these toolsets the verifier cannot read, and the goal never reaches done.
+Set `goals.judge.verifier_toolsets: read` to verify webhook goals: the verifier child then gets `file` and `terminal` without a route `toolsets:` grant.
+The child stays read-only: the read-only tool whitelist applies, and a command guard refuses terminal commands that can change state (for example `rm`, `mv`, `touch`, `sed -i`, `git commit`, output redirects, `python -c`).
+With the default `inherit`, a webhook goal needs `toolsets: [file, terminal]` in its route config, or the verifier cannot read and the goal never reaches done.
 
 ## Example walkthrough
 

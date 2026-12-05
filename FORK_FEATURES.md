@@ -596,7 +596,17 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - config: none
 - keywords: webhook goal, goal continuation, webhook_complete, admit_route_wake, route toolsets, fail-closed verifier
 - decision: fork (upstream queues the continuation in the adapter FIFO, which a webhook route never reads)
-- switch: none. A webhook source admits the continuation with admit_route_wake, as LOCAL does. The webhook finalizer waits for the pending admissions of the session, then ends it with webhook_complete. With no active goal nothing is admitted. The route needs toolsets with file or terminal: the fail-closed verifier reads files, and without them the goal never reaches done.
+- switch: none. A webhook source admits the continuation with admit_route_wake, as LOCAL does. The webhook finalizer waits for the pending admissions of the session, then ends it with webhook_complete. With no active goal nothing is admitted. The fail-closed verifier reads files: set goals.judge.verifier_toolsets: read, or give the route toolsets with file or terminal; without one of them the goal never reaches done.
+
+## Goal verifier: read toolsets
+- purpose: Opt-in read toolsets for the verifier child, so webhook goals (toolset hermes-webhook, no file, no terminal) get verified without a route toolsets grant.
+- commits: 62d4f98358
+- files: M agent/subagent_lifecycle.py; M hermes_cli/config_defaults.py; M hermes_cli/goal_verifier.py; M hermes_cli/plugins.py; M tools/delegate_tool_toolsets.py; A local-tests/test_goal_verifier_toolsets.py
+- tests: local-tests/test_goal_verifier_toolsets.py
+- config: goals.judge.verifier_toolsets goals.judge.mode goals.judge.verifier_fallback
+- keywords: goal verifier, verifier toolsets, read toolsets, webhook goal, read-only terminal, command guard, grant_read_toolsets
+- decision: fork (upstream /goal has no verifier child)
+- switch: goals.judge.verifier_toolsets (default inherit, option read). With inherit the verifier gets file/terminal narrowed to the parent's toolsets, as before. With read the verifier child gets file and terminal on every platform, also when the parent turn has neither. This is how webhook goals get verified. The grant is accepted only together with read_only_tools and only for file and terminal. The child stays read-only: the read-only tool whitelist applies, and a terminal command guard (MUTATING_COMMAND_RE in hermes_cli/plugins.py) refuses commands that can change state, for example rm, mv, touch, sed -i, git commit, output redirects and python -c.
 
 ## Goal loop config keys
 Every key is opt-in; with all defaults the loop behaves like `main`.
@@ -607,6 +617,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 | `goals.judge.response_window` | `head` | `head`, `head_tail` | Part of the last reply the judge sees: first 4000 chars, or first 2000 + last 2000. |
 | `goals.judge.mode` | `llm` | `llm`, `verifier` | `llm` rates the last reply; `verifier` runs a fresh child with read-only tools that re-runs the goal check. |
 | `goals.judge.verifier_fallback` | `llm` | `llm`, `none` | When the verifier cannot run: ask the llm judge, or fail closed (verdict `continue`, never `done`). |
+| `goals.judge.verifier_toolsets` | `inherit` | `inherit`, `read` | Toolsets of the verifier child: `inherit` narrows `file`/`terminal` to what the judged turn has; `read` gives `file` + `terminal` on every platform, read-only. |
 | `goals.judge.on_error` | `continue` | `continue`, `pause` | On judge failures keep looping, or pause after `max_errors` failures in a row. |
 | `goals.judge.max_errors` | `3` | integer > 0 | Judge failures in a row before `on_error: pause` pauses the goal. |
 | `goals.relay_judge_feedback` | `false` | `true`, `false` | Add the judge's last continue reason (max 2000 chars) to the continuation prompt. |
