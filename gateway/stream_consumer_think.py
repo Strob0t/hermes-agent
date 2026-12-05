@@ -55,6 +55,9 @@ class StreamThinkFilterMixin:
         Partial tags at buffer boundaries are held in ``_think_buffer`` until
         enough characters arrive to decide.
         """
+        text = self._tool_call_scrubber.feed(text)
+        if not text:
+            return
         buf = self._think_buffer + text
         self._think_buffer = ""
 
@@ -96,6 +99,9 @@ class StreamThinkFilterMixin:
 
     def _flush_think_buffer(self) -> None:
         """On stream end, flush text held back waiting for a possible open tag."""
+        tool_tail = self._tool_call_scrubber.flush()
+        if tool_tail:
+            self._filter_and_accumulate(tool_tail)
         if self._think_buffer and not self._in_think_block:
             self._append_accumulated(self._strip_orphan_close_tags(self._think_buffer))
             self._think_buffer = ""

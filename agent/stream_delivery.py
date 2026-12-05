@@ -9,6 +9,7 @@ import threading
 from typing import Any, Dict, List
 
 from agent.memory_context import fence_recalled_context
+from agent.tool_call_scrubber import strip_tool_call_markup
 from session_rules.turns import sanitize_context, flatten_message_text
 from agent.history_commentary import COMMENTARY_WITHHELD, commentary_items, visible_commentary
 
@@ -131,11 +132,20 @@ class StreamDeliveryMixin:
         # across deltas (e.g. MiniMax-M2.7 sends '<think>' and its content as separate deltas — regex case 2
         # erased the first delta, so the CLI/gateway state machine never saw the open tag and leaked the
         # reasoning content as regular response text).
+        tool_scrubber = getattr(self, "_stream_tool_call_scrubber", None)
+
+        def through_tool_scrubber(tail: str) -> str:
+            return tool_scrubber.feed(tail) if tail and tool_scrubber is not None else tail
+
         if think_scrubber is not None:
             think_tail = think_scrubber.flush()
-            deliver(ctx_scrubber.feed(think_tail) if think_tail and ctx_scrubber is not None else think_tail)
+            deliver(through_tool_scrubber(
+                ctx_scrubber.feed(think_tail) if think_tail and ctx_scrubber is not None else think_tail
+            ))
         if ctx_scrubber is not None:
-            deliver(ctx_scrubber.flush())
+            deliver(through_tool_scrubber(ctx_scrubber.flush()))
+        if tool_scrubber is not None:
+            deliver(tool_scrubber.flush())
         self._current_streamed_assistant_text = ""
 
     @property
@@ -385,6 +395,8 @@ class StreamDeliveryMixin:
             if hidden and not getattr(self, "_native_reasoning_streamed", False):
                 self._fire_reasoning_delta(hidden, inline=True)
             text = scrubber.feed(text) if scrubber is not None else sanitize_context(text)
+            tool_scrubber = getattr(self, "_stream_tool_call_scrubber", None)
+            text = tool_scrubber.feed(text) if tool_scrubber is not None else strip_tool_call_markup(text)
             # Only strip leading newlines on the first delta — mid-stream "\n" is legitimate markdown.
             # Check the parts list, not the joined property (joining per token copies the whole reply).
             if not prepended_break and not getattr(self, "_streamed_assistant_text_parts", None):
