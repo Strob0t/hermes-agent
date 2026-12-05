@@ -100,28 +100,36 @@ class VerifierParentGatewayTest(unittest.TestCase):
         goals._DB_CACHE.clear()
         self.addCleanup(goals._DB_CACHE.clear)
 
-    def test_empty_running_slot_still_hands_the_turn_agent_to_the_verifier(self):
-        for platform in (Platform.WEBHOOK, Platform.TELEGRAM):
-            with self.subTest(platform=platform):
-                agent = _TurnAgent()
-                mgr = _spy_manager()
-                runner = _Runner(mgr, running={})
+    def _check_empty_running_slot_still_hands_the_turn_agent_to_the_verifier(self, platform):
+        agent = _TurnAgent()
+        mgr = _spy_manager()
+        runner = _Runner(mgr, running={})
 
-                _hooks(runner, _source(platform), turn_agent=agent)
+        _hooks(runner, _source(platform), turn_agent=agent)
 
-                mgr.evaluate_after_turn.assert_called_once()
-                self.assertIs(mgr.evaluate_after_turn.call_args.kwargs["parent_agent"], agent)
+        mgr.evaluate_after_turn.assert_called_once()
+        self.assertIs(mgr.evaluate_after_turn.call_args.kwargs["parent_agent"], agent)
 
-    def test_the_handed_in_agent_wins_over_a_later_turns_registry_slot(self):
-        for platform in (Platform.WEBHOOK, Platform.TELEGRAM):
-            with self.subTest(platform=platform):
-                finished, later = _TurnAgent(), _TurnAgent()
-                mgr = _spy_manager()
-                runner = _Runner(mgr, running={"agent:main:" + platform.value: later})
+    def test_empty_running_slot_still_hands_the_turn_agent_to_the_verifier_0(self):
+        self._check_empty_running_slot_still_hands_the_turn_agent_to_the_verifier(Platform.WEBHOOK)
 
-                _hooks(runner, _source(platform), turn_agent=finished)
+    def test_empty_running_slot_still_hands_the_turn_agent_to_the_verifier_1(self):
+        self._check_empty_running_slot_still_hands_the_turn_agent_to_the_verifier(Platform.TELEGRAM)
 
-                self.assertIs(mgr.evaluate_after_turn.call_args.kwargs["parent_agent"], finished)
+    def _check_the_handed_in_agent_wins_over_a_later_turns_registry_slot(self, platform):
+        finished, later = _TurnAgent(), _TurnAgent()
+        mgr = _spy_manager()
+        runner = _Runner(mgr, running={"agent:main:" + platform.value: later})
+
+        _hooks(runner, _source(platform), turn_agent=finished)
+
+        self.assertIs(mgr.evaluate_after_turn.call_args.kwargs["parent_agent"], finished)
+
+    def test_the_handed_in_agent_wins_over_a_later_turns_registry_slot_0(self):
+        self._check_the_handed_in_agent_wins_over_a_later_turns_registry_slot(Platform.WEBHOOK)
+
+    def test_the_handed_in_agent_wins_over_a_later_turns_registry_slot_1(self):
+        self._check_the_handed_in_agent_wins_over_a_later_turns_registry_slot(Platform.TELEGRAM)
 
     def test_without_a_handed_in_agent_the_registry_lookup_stays_the_fallback(self):
         live = _TurnAgent()

@@ -53,35 +53,63 @@ class _HomeCase(unittest.TestCase):
 
 
 class TestEveryCallerPlatform(_HomeCase):
-    def test_the_key_on_offers_the_goal_tools(self):
-        for platform in CALLER_PLATFORMS:
-            with self.subTest(platform=platform):
-                resolved = _resolved_tools(_config(agent_tools=True, multi=True), platform)
+    def _check_the_key_on_offers_the_goal_tools(self, platform):
+        resolved = _resolved_tools(_config(agent_tools=True, multi=True), platform)
 
-                self.assertLessEqual(set(GOAL_TOOLS), resolved, platform)
+        self.assertLessEqual(set(GOAL_TOOLS), resolved, platform)
 
-    def test_the_key_off_offers_none_of_them(self):
-        for platform in CALLER_PLATFORMS:
-            with self.subTest(platform=platform):
-                resolved = _resolved_tools(_config(agent_tools=False, multi=True), platform)
+    def test_the_key_on_offers_the_goal_tools_0(self):
+        self._check_the_key_on_offers_the_goal_tools(CALLER_PLATFORMS[0])
 
-                self.assertFalse(set(GOAL_TOOLS) & resolved, platform)
+    def test_the_key_on_offers_the_goal_tools_1(self):
+        self._check_the_key_on_offers_the_goal_tools(CALLER_PLATFORMS[1])
 
-    def test_no_goals_key_at_all_offers_none_of_them(self):
-        for platform in CALLER_PLATFORMS:
-            with self.subTest(platform=platform):
-                resolved = _resolved_tools({}, platform)
+    def test_the_key_on_offers_the_goal_tools_2(self):
+        self._check_the_key_on_offers_the_goal_tools(CALLER_PLATFORMS[2])
 
-                self.assertFalse(set(GOAL_TOOLS) & resolved, platform)
+    def _check_the_key_off_offers_none_of_them(self, platform):
+        resolved = _resolved_tools(_config(agent_tools=False, multi=True), platform)
 
-    def test_the_toolset_itself_is_added(self):
+        self.assertFalse(set(GOAL_TOOLS) & resolved, platform)
+
+    def test_the_key_off_offers_none_of_them_0(self):
+        self._check_the_key_off_offers_none_of_them(CALLER_PLATFORMS[0])
+
+    def test_the_key_off_offers_none_of_them_1(self):
+        self._check_the_key_off_offers_none_of_them(CALLER_PLATFORMS[1])
+
+    def test_the_key_off_offers_none_of_them_2(self):
+        self._check_the_key_off_offers_none_of_them(CALLER_PLATFORMS[2])
+
+    def _check_no_goals_key_at_all_offers_none_of_them(self, platform):
+        resolved = _resolved_tools({}, platform)
+
+        self.assertFalse(set(GOAL_TOOLS) & resolved, platform)
+
+    def test_no_goals_key_at_all_offers_none_of_them_0(self):
+        self._check_no_goals_key_at_all_offers_none_of_them(CALLER_PLATFORMS[0])
+
+    def test_no_goals_key_at_all_offers_none_of_them_1(self):
+        self._check_no_goals_key_at_all_offers_none_of_them(CALLER_PLATFORMS[1])
+
+    def test_no_goals_key_at_all_offers_none_of_them_2(self):
+        self._check_no_goals_key_at_all_offers_none_of_them(CALLER_PLATFORMS[2])
+
+    def _check_the_toolset_itself_is_added(self, platform):
         from hermes_cli.tools_config import _get_platform_tools
 
-        for platform in CALLER_PLATFORMS:
-            with self.subTest(platform=platform):
-                self.assertIn("goals", _get_platform_tools(_config(agent_tools=True), platform), platform)
-                self.assertNotIn(
-                    "goals", _get_platform_tools(_config(agent_tools=False), platform), platform)
+        self.assertIn("goals", _get_platform_tools(_config(agent_tools=True), platform), platform)
+        self.assertNotIn(
+            "goals", _get_platform_tools(_config(agent_tools=False), platform), platform)
+
+    def test_the_toolset_itself_is_added_0(self):
+        self._check_the_toolset_itself_is_added(CALLER_PLATFORMS[0])
+
+    def test_the_toolset_itself_is_added_1(self):
+        self._check_the_toolset_itself_is_added(CALLER_PLATFORMS[1])
+
+    def test_the_toolset_itself_is_added_2(self):
+        self._check_the_toolset_itself_is_added(CALLER_PLATFORMS[2])
 
 
 class TestItStaysOptIn(_HomeCase):
@@ -117,19 +145,43 @@ class TestItStaysOptIn(_HomeCase):
         self.assertEqual(on - off, {"goals"})
         self.assertEqual(off - on, set())
 
-    def test_the_key_is_read_as_a_bool_like_the_goal_code_reads_it(self):
+    def _check_the_key_is_read_as_a_bool_like_the_goal_code_reads_it(self, value, expected):
         """Same truthiness as ``goals.agent_tools_enabled``, so the two can never disagree."""
         from hermes_cli.tools_config import _get_platform_tools
 
-        cases = [
-            (True, True), ("true", True), ("yes", True), ("on", True), ("1", True),
-            (False, False), ("false", False), ("no", False), (None, False), ("", False),
-        ]
-        for value, expected in cases:
-            with self.subTest(value=value, expected=expected):
-                present = "goals" in _get_platform_tools(_config(agent_tools=value), "cli")
+        present = "goals" in _get_platform_tools(_config(agent_tools=value), "cli")
 
-                self.assertIs(present, expected)
+        self.assertIs(present, expected)
+
+    def test_the_key_is_read_as_a_bool_like_the_goal_code_reads_it_0(self):
+        self._check_the_key_is_read_as_a_bool_like_the_goal_code_reads_it(True, True)
+
+    def test_the_key_is_read_as_a_bool_like_the_goal_code_reads_it_1(self):
+        self._check_the_key_is_read_as_a_bool_like_the_goal_code_reads_it("true", True)
+
+    def test_the_key_is_read_as_a_bool_like_the_goal_code_reads_it_2(self):
+        self._check_the_key_is_read_as_a_bool_like_the_goal_code_reads_it("yes", True)
+
+    def test_the_key_is_read_as_a_bool_like_the_goal_code_reads_it_3(self):
+        self._check_the_key_is_read_as_a_bool_like_the_goal_code_reads_it("on", True)
+
+    def test_the_key_is_read_as_a_bool_like_the_goal_code_reads_it_4(self):
+        self._check_the_key_is_read_as_a_bool_like_the_goal_code_reads_it("1", True)
+
+    def test_the_key_is_read_as_a_bool_like_the_goal_code_reads_it_5(self):
+        self._check_the_key_is_read_as_a_bool_like_the_goal_code_reads_it(False, False)
+
+    def test_the_key_is_read_as_a_bool_like_the_goal_code_reads_it_6(self):
+        self._check_the_key_is_read_as_a_bool_like_the_goal_code_reads_it("false", False)
+
+    def test_the_key_is_read_as_a_bool_like_the_goal_code_reads_it_7(self):
+        self._check_the_key_is_read_as_a_bool_like_the_goal_code_reads_it("no", False)
+
+    def test_the_key_is_read_as_a_bool_like_the_goal_code_reads_it_8(self):
+        self._check_the_key_is_read_as_a_bool_like_the_goal_code_reads_it(None, False)
+
+    def test_the_key_is_read_as_a_bool_like_the_goal_code_reads_it_9(self):
+        self._check_the_key_is_read_as_a_bool_like_the_goal_code_reads_it("", False)
 
     def test_a_garbage_goals_section_is_not_an_opt_in(self):
         from hermes_cli.tools_config import _get_platform_tools

@@ -92,15 +92,19 @@ class VerifierToolsetsTest(unittest.TestCase):
         self.assertEqual(set(request.allowed_toolsets), {"file", "terminal"})
         self.assertTrue(request.grant_read_toolsets is True and request.read_only_tools)
 
-    def test_inherit_mode_webhook_parent_has_no_read_toolsets(self):
+    def _check_inherit_mode_webhook_parent_has_no_read_toolsets(self, mode):
         from hermes_cli.goal_verifier import run_verifier
 
-        for mode in ("inherit", None):
-            with self.subTest(mode=mode):
-                self._config(mode)
-                service = _CapturingService()
-                self.assertIsNone(run_verifier("g", "c", service=service, parent_agent=WEBHOOK_PARENT))
-                self.assertEqual(service.requests, [])
+        self._config(mode)
+        service = _CapturingService()
+        self.assertIsNone(run_verifier("g", "c", service=service, parent_agent=WEBHOOK_PARENT))
+        self.assertEqual(service.requests, [])
+
+    def test_inherit_mode_webhook_parent_has_no_read_toolsets_0(self):
+        self._check_inherit_mode_webhook_parent_has_no_read_toolsets("inherit")
+
+    def test_inherit_mode_webhook_parent_has_no_read_toolsets_1(self):
+        self._check_inherit_mode_webhook_parent_has_no_read_toolsets(None)
 
     def test_read_mode_child_cannot_write_file_or_patch(self):
         from agent.subagent_lifecycle import _read_only_dispatch
