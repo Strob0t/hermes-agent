@@ -8,8 +8,11 @@ the key the continuation lands in the session queue, which ``_manual_compress_tu
 from __future__ import annotations
 
 import json
-
-import pytest
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from hermes_cli import goals
 from tui_gateway import prompt_turn
@@ -25,60 +28,64 @@ class _Lock:
         return False
 
 
-@pytest.fixture
-def home(tmp_path, monkeypatch):
-    home = tmp_path / ".hermes"
-    home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    goals._DB_CACHE.clear()
-    yield home
-    goals._DB_CACHE.clear()
-
-
-def _run(monkeypatch, home, goal_keys, session):
-    (home / "config.yaml").write_text(json.dumps({"goals": goal_keys}), encoding="utf-8")
-    sent = []
-    queued = []
-    for name, value in {
-        "_drain_queued_prompt": lambda *a, **k: False,
-        "_session_turn_admission": lambda s: _Lock(),
-        "_emit": lambda *a, **k: None,
-        "_hook_failure": lambda *a, **k: None,
-        "_run_prompt_submit": lambda rid, sid, sess, prompt: sent.append(prompt),
-        "_enqueue_prompt": lambda sess, text, transport: queued.append(text),
-    }.items():
-        monkeypatch.setattr(prompt_turn, name, value, raising=False)
-    prompt_turn._run_post_turn_followups(None, "s1", session, {}, CONT)
-    return sent, queued
-
-
 def _compressing_session():
     return {"session_key": "k", "running": True, "_manual_compress_active": True, "transport": None}
 
 
-def test_default_drops_the_continuation_during_compress(monkeypatch, home):
-    sent, queued = _run(monkeypatch, home, {}, _compressing_session())
+class RequeueDuringCompressTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(dir="/tmp")
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name) / ".hermes"
+        self.home.mkdir()
+        env = patch.dict(os.environ, {"HERMES_HOME": str(self.home)})
+        env.start()
+        self.addCleanup(env.stop)
+        goals._DB_CACHE.clear()
+        self.addCleanup(goals._DB_CACHE.clear)
 
-    assert sent == [] and queued == []
+    def _run(self, goal_keys, session):
+        (self.home / "config.yaml").write_text(json.dumps({"goals": goal_keys}), encoding="utf-8")
+        sent = []
+        queued = []
+        for name, value in {
+            "_drain_queued_prompt": lambda *a, **k: False,
+            "_session_turn_admission": lambda s: _Lock(),
+            "_emit": lambda *a, **k: None,
+            "_hook_failure": lambda *a, **k: None,
+            "_run_prompt_submit": lambda rid, sid, sess, prompt: sent.append(prompt),
+            "_enqueue_prompt": lambda sess, text, transport: queued.append(text),
+        }.items():
+            patcher = patch.object(prompt_turn, name, value, create=True)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        prompt_turn._run_post_turn_followups(None, "s1", session, {}, CONT)
+        return sent, queued
+
+    def test_default_drops_the_continuation_during_compress(self):
+        sent, queued = self._run({}, _compressing_session())
+
+        self.assertTrue(sent == [] and queued == [])
+
+    def test_opt_in_queues_the_continuation_during_compress(self):
+        sent, queued = self._run({"requeue_during_compress": True}, _compressing_session())
+
+        self.assertTrue(sent == [] and queued == [CONT])
+
+    def test_opt_in_does_not_queue_behind_a_normal_running_turn(self):
+        session = {"session_key": "k", "running": True, "transport": None}
+
+        sent, queued = self._run({"requeue_during_compress": True}, session)
+
+        self.assertTrue(sent == [] and queued == [])
+
+    def test_opt_in_idle_session_still_dispatches(self):
+        session = {"session_key": "k", "running": False, "transport": None}
+
+        sent, queued = self._run({"requeue_during_compress": True}, session)
+
+        self.assertTrue(sent == [CONT] and queued == [])
 
 
-def test_opt_in_queues_the_continuation_during_compress(monkeypatch, home):
-    sent, queued = _run(monkeypatch, home, {"requeue_during_compress": True}, _compressing_session())
-
-    assert sent == [] and queued == [CONT]
-
-
-def test_opt_in_does_not_queue_behind_a_normal_running_turn(monkeypatch, home):
-    session = {"session_key": "k", "running": True, "transport": None}
-
-    sent, queued = _run(monkeypatch, home, {"requeue_during_compress": True}, session)
-
-    assert sent == [] and queued == []
-
-
-def test_opt_in_idle_session_still_dispatches(monkeypatch, home):
-    session = {"session_key": "k", "running": False, "transport": None}
-
-    sent, queued = _run(monkeypatch, home, {"requeue_during_compress": True}, session)
-
-    assert sent == [CONT] and queued == []
+if __name__ == "__main__":
+    unittest.main()

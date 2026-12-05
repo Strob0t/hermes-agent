@@ -12,29 +12,12 @@ from __future__ import annotations
 import asyncio
 import os
 import tempfile
+import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-import pytest
-
 from gateway.config import Platform
 from gateway.run_goals import GatewayGoalsMixin
-
-
-@pytest.fixture()
-def home(monkeypatch):
-    with tempfile.TemporaryDirectory(prefix="api-goal-loop-") as tmp:
-        monkeypatch.setenv("HERMES_HOME", tmp)
-        from hermes_cli import goals
-
-        goals._DB_CACHE.clear()
-        yield tmp
-        goals._DB_CACHE.clear()
-
-
-def _config(home, text: str) -> None:
-    with open(os.path.join(home, "config.yaml"), "w", encoding="utf-8") as fh:
-        fh.write(text)
 
 
 def _source(platform):
@@ -52,31 +35,50 @@ def _run_hook(source):
     return runner._post_turn_manager
 
 
-def test_inline_mode_makes_the_gateway_hook_stand_down(home):
-    _config(home, "goals:\n  api_server: inline\n")
-    assert _run_hook(_source(Platform.API_SERVER)).await_count == 0
+class ApiServerSingleLoopTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="api-goal-loop-", dir="/tmp")
+        self.addCleanup(tmp.cleanup)
+        self.home = tmp.name
+        env = patch.dict(os.environ, {"HERMES_HOME": self.home})
+        env.start()
+        self.addCleanup(env.stop)
+        from hermes_cli import goals
+
+        goals._DB_CACHE.clear()
+        self.addCleanup(goals._DB_CACHE.clear)
+
+    def _config(self, text: str) -> None:
+        with open(os.path.join(self.home, "config.yaml"), "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def test_inline_mode_makes_the_gateway_hook_stand_down(self):
+        self._config("goals:\n  api_server: inline\n")
+        self.assertEqual(_run_hook(_source(Platform.API_SERVER)).await_count, 0)
+
+    def test_off_mode_keeps_the_gateway_hook_for_api_server(self):
+        """Default (off): the gateway hook is the only goal loop for an api_server turn — unchanged."""
+        self._config("goals:\n  api_server: off\n")
+        self.assertEqual(_run_hook(_source(Platform.API_SERVER)).await_count, 1)
+
+    def test_other_platforms_keep_the_gateway_hook_under_inline(self):
+        """Inline only owns api_server turns; a Telegram turn still judges here."""
+        self._config("goals:\n  api_server: inline\n")
+        self.assertEqual(_run_hook(_source(Platform.TELEGRAM)).await_count, 1)
+
+    def test_owns_turn_predicate(self):
+        self._config("goals:\n  api_server: inline\n")
+        self.assertIs(GatewayGoalsMixin._inline_api_goal_owns_turn(_source(Platform.API_SERVER)), True)
+        self.assertIs(GatewayGoalsMixin._inline_api_goal_owns_turn(_source(Platform.TELEGRAM)), False)
+        self.assertIs(GatewayGoalsMixin._inline_api_goal_owns_turn(None), False)
+
+        self._config("goals:\n  api_server: off\n")
+        from hermes_cli import config as cfg
+
+        with patch.object(cfg, "load_config", return_value={"goals": {"api_server": "off"}}):
+            self.assertIs(
+                GatewayGoalsMixin._inline_api_goal_owns_turn(_source(Platform.API_SERVER)), False)
 
 
-def test_off_mode_keeps_the_gateway_hook_for_api_server(home):
-    """Default (off): the gateway hook is the only goal loop for an api_server turn — unchanged."""
-    _config(home, "goals:\n  api_server: off\n")
-    assert _run_hook(_source(Platform.API_SERVER)).await_count == 1
-
-
-def test_other_platforms_keep_the_gateway_hook_under_inline(home):
-    """Inline only owns api_server turns; a Telegram turn still judges here."""
-    _config(home, "goals:\n  api_server: inline\n")
-    assert _run_hook(_source(Platform.TELEGRAM)).await_count == 1
-
-
-def test_owns_turn_predicate(home):
-    _config(home, "goals:\n  api_server: inline\n")
-    assert GatewayGoalsMixin._inline_api_goal_owns_turn(_source(Platform.API_SERVER)) is True
-    assert GatewayGoalsMixin._inline_api_goal_owns_turn(_source(Platform.TELEGRAM)) is False
-    assert GatewayGoalsMixin._inline_api_goal_owns_turn(None) is False
-
-    _config(home, "goals:\n  api_server: off\n")
-    from hermes_cli import config as cfg
-
-    with patch.object(cfg, "load_config", return_value={"goals": {"api_server": "off"}}):
-        assert GatewayGoalsMixin._inline_api_goal_owns_turn(_source(Platform.API_SERVER)) is False
+if __name__ == "__main__":
+    unittest.main()

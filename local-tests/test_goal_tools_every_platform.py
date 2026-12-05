@@ -14,21 +14,16 @@ explicitly saved EMPTY list still means no toolsets, and ``agent.disabled_toolse
 from __future__ import annotations
 
 import json
-
-import pytest
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 # The platform key each of the 4 goal loop callers resolves its toolsets under. The CLI and the
 # webapp share ``cli`` (tui_gateway/agent_factory.py), the gateway hook uses the chat platform.
 CALLER_PLATFORMS = ("cli", "telegram", "api_server")
 GOAL_TOOLS = ("goal_set", "goal_claim")
-
-
-@pytest.fixture
-def home(tmp_path, monkeypatch):
-    home = tmp_path / ".hermes"
-    home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    yield home
 
 
 def _config(**goal_keys) -> dict:
@@ -46,96 +41,119 @@ def _resolved_tools(config: dict, platform: str) -> set[str]:
     return names
 
 
-class TestEveryCallerPlatform:
-    @pytest.mark.parametrize("platform", CALLER_PLATFORMS)
-    def test_the_key_on_offers_the_goal_tools(self, home, platform):
-        resolved = _resolved_tools(_config(agent_tools=True, multi=True), platform)
+class _HomeCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(dir="/tmp")
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name) / ".hermes"
+        self.home.mkdir()
+        env = patch.dict(os.environ, {"HERMES_HOME": str(self.home)})
+        env.start()
+        self.addCleanup(env.stop)
 
-        assert set(GOAL_TOOLS) <= resolved, platform
 
-    @pytest.mark.parametrize("platform", CALLER_PLATFORMS)
-    def test_the_key_off_offers_none_of_them(self, home, platform):
-        resolved = _resolved_tools(_config(agent_tools=False, multi=True), platform)
+class TestEveryCallerPlatform(_HomeCase):
+    def test_the_key_on_offers_the_goal_tools(self):
+        for platform in CALLER_PLATFORMS:
+            with self.subTest(platform=platform):
+                resolved = _resolved_tools(_config(agent_tools=True, multi=True), platform)
 
-        assert not set(GOAL_TOOLS) & resolved, platform
+                self.assertLessEqual(set(GOAL_TOOLS), resolved, platform)
 
-    @pytest.mark.parametrize("platform", CALLER_PLATFORMS)
-    def test_no_goals_key_at_all_offers_none_of_them(self, home, platform):
-        resolved = _resolved_tools({}, platform)
+    def test_the_key_off_offers_none_of_them(self):
+        for platform in CALLER_PLATFORMS:
+            with self.subTest(platform=platform):
+                resolved = _resolved_tools(_config(agent_tools=False, multi=True), platform)
 
-        assert not set(GOAL_TOOLS) & resolved, platform
+                self.assertFalse(set(GOAL_TOOLS) & resolved, platform)
 
-    @pytest.mark.parametrize("platform", CALLER_PLATFORMS)
-    def test_the_toolset_itself_is_added(self, home, platform):
+    def test_no_goals_key_at_all_offers_none_of_them(self):
+        for platform in CALLER_PLATFORMS:
+            with self.subTest(platform=platform):
+                resolved = _resolved_tools({}, platform)
+
+                self.assertFalse(set(GOAL_TOOLS) & resolved, platform)
+
+    def test_the_toolset_itself_is_added(self):
         from hermes_cli.tools_config import _get_platform_tools
 
-        assert "goals" in _get_platform_tools(_config(agent_tools=True), platform), platform
-        assert "goals" not in _get_platform_tools(_config(agent_tools=False), platform), platform
+        for platform in CALLER_PLATFORMS:
+            with self.subTest(platform=platform):
+                self.assertIn("goals", _get_platform_tools(_config(agent_tools=True), platform), platform)
+                self.assertNotIn(
+                    "goals", _get_platform_tools(_config(agent_tools=False), platform), platform)
 
 
-class TestItStaysOptIn:
-    def test_a_saved_platform_list_still_gets_them(self, home):
+class TestItStaysOptIn(_HomeCase):
+    def test_a_saved_platform_list_still_gets_them(self):
         """The key is the opt-in, so an explicit list the user saved earlier is not a block."""
         config = {**_config(agent_tools=True), "platform_toolsets": {"cli": ["hermes-cli"]}}
 
-        assert set(GOAL_TOOLS) <= _resolved_tools(config, "cli")
+        self.assertLessEqual(set(GOAL_TOOLS), _resolved_tools(config, "cli"))
 
-    def test_an_explicitly_empty_list_still_means_none(self, home):
+    def test_an_explicitly_empty_list_still_means_none(self):
         """An explicitly saved empty list is authoritative: zero toolsets stays zero."""
         from hermes_cli.tools_config import _get_platform_tools
 
         config = {**_config(agent_tools=True), "platform_toolsets": {"cli": []}}
 
-        assert "goals" not in _get_platform_tools(config, "cli")
+        self.assertNotIn("goals", _get_platform_tools(config, "cli"))
 
-    def test_disabled_toolsets_still_overrides_the_key(self, home):
+    def test_disabled_toolsets_still_overrides_the_key(self):
         """``agent.disabled_toolsets`` is the global suppression list and runs last."""
         from hermes_cli.tools_config import _get_platform_tools
 
         config = {**_config(agent_tools=True), "agent": {"disabled_toolsets": ["goals"]}}
 
-        assert "goals" not in _get_platform_tools(config, "cli")
+        self.assertNotIn("goals", _get_platform_tools(config, "cli"))
 
-    def test_the_other_toolsets_of_a_platform_are_untouched(self, home):
+    def test_the_other_toolsets_of_a_platform_are_untouched(self):
         """Only ``goals`` is added: the platform's own default stays exactly as it was."""
         from hermes_cli.tools_config import _get_platform_tools
 
         off = _get_platform_tools(_config(agent_tools=False), "cli")
         on = _get_platform_tools(_config(agent_tools=True), "cli")
 
-        assert on - off == {"goals"}
-        assert off - on == set()
+        self.assertEqual(on - off, {"goals"})
+        self.assertEqual(off - on, set())
 
-    @pytest.mark.parametrize("value,expected", [
-        (True, True), ("true", True), ("yes", True), ("on", True), ("1", True),
-        (False, False), ("false", False), ("no", False), (None, False), ("", False),
-    ])
-    def test_the_key_is_read_as_a_bool_like_the_goal_code_reads_it(self, home, value, expected):
+    def test_the_key_is_read_as_a_bool_like_the_goal_code_reads_it(self):
         """Same truthiness as ``goals.agent_tools_enabled``, so the two can never disagree."""
         from hermes_cli.tools_config import _get_platform_tools
 
-        present = "goals" in _get_platform_tools(_config(agent_tools=value), "cli")
+        cases = [
+            (True, True), ("true", True), ("yes", True), ("on", True), ("1", True),
+            (False, False), ("false", False), ("no", False), (None, False), ("", False),
+        ]
+        for value, expected in cases:
+            with self.subTest(value=value, expected=expected):
+                present = "goals" in _get_platform_tools(_config(agent_tools=value), "cli")
 
-        assert present is expected
+                self.assertIs(present, expected)
 
-    def test_a_garbage_goals_section_is_not_an_opt_in(self, home):
+    def test_a_garbage_goals_section_is_not_an_opt_in(self):
         from hermes_cli.tools_config import _get_platform_tools
 
-        assert "goals" not in _get_platform_tools({"goals": "nonsense"}, "cli")
+        self.assertNotIn("goals", _get_platform_tools({"goals": "nonsense"}, "cli"))
 
 
-def test_the_tools_reach_the_model_definitions_on_a_caller_platform(home):
-    """End of the chain: the resolved toolsets really produce the tool definitions a model sees."""
-    import model_tools
-    import tools.goal_tools  # noqa: F401
-    from hermes_cli.tools_config import _get_platform_tools
-    from tools.registry import invalidate_check_fn_cache
+class TestModelDefinitions(_HomeCase):
+    def test_the_tools_reach_the_model_definitions_on_a_caller_platform(self):
+        """End of the chain: the resolved toolsets really produce the tool definitions a model sees."""
+        import model_tools
+        import tools.goal_tools  # noqa: F401
+        from hermes_cli.tools_config import _get_platform_tools
+        from tools.registry import invalidate_check_fn_cache
 
-    (home / "config.yaml").write_text(
-        json.dumps(_config(agent_tools=True, multi=True)), encoding="utf-8")
-    invalidate_check_fn_cache()
-    toolsets = sorted(_get_platform_tools(_config(agent_tools=True, multi=True), "cli"))
-    names = {td["function"]["name"] for td in model_tools.get_tool_definitions(
-        enabled_toolsets=toolsets, quiet_mode=True, skip_tool_search_assembly=True)}
+        (self.home / "config.yaml").write_text(
+            json.dumps(_config(agent_tools=True, multi=True)), encoding="utf-8")
+        invalidate_check_fn_cache()
+        toolsets = sorted(_get_platform_tools(_config(agent_tools=True, multi=True), "cli"))
+        names = {td["function"]["name"] for td in model_tools.get_tool_definitions(
+            enabled_toolsets=toolsets, quiet_mode=True, skip_tool_search_assembly=True)}
 
-    assert set(GOAL_TOOLS) <= names
+        self.assertLessEqual(set(GOAL_TOOLS), names)
+
+
+if __name__ == "__main__":
+    unittest.main()

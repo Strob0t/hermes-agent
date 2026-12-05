@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
-
-import pytest
 
 from gateway.config import Platform
 from gateway.run_goals import GatewayGoalsMixin
@@ -86,63 +88,68 @@ def _hooks(runner, source, **kw):
         agent_result={"final_response": ANSWER, "messages": []}, source=source, is_internal=False, **kw))
 
 
-@pytest.fixture
-def home(tmp_path, monkeypatch):
-    home = tmp_path / ".hermes"
-    home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    goals._DB_CACHE.clear()
-    yield home
-    goals._DB_CACHE.clear()
+class VerifierParentGatewayTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(dir="/tmp")
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name) / ".hermes"
+        self.home.mkdir()
+        env = patch.dict(os.environ, {"HERMES_HOME": str(self.home)})
+        env.start()
+        self.addCleanup(env.stop)
+        goals._DB_CACHE.clear()
+        self.addCleanup(goals._DB_CACHE.clear)
+
+    def test_empty_running_slot_still_hands_the_turn_agent_to_the_verifier(self):
+        for platform in (Platform.WEBHOOK, Platform.TELEGRAM):
+            with self.subTest(platform=platform):
+                agent = _TurnAgent()
+                mgr = _spy_manager()
+                runner = _Runner(mgr, running={})
+
+                _hooks(runner, _source(platform), turn_agent=agent)
+
+                mgr.evaluate_after_turn.assert_called_once()
+                self.assertIs(mgr.evaluate_after_turn.call_args.kwargs["parent_agent"], agent)
+
+    def test_the_handed_in_agent_wins_over_a_later_turns_registry_slot(self):
+        for platform in (Platform.WEBHOOK, Platform.TELEGRAM):
+            with self.subTest(platform=platform):
+                finished, later = _TurnAgent(), _TurnAgent()
+                mgr = _spy_manager()
+                runner = _Runner(mgr, running={"agent:main:" + platform.value: later})
+
+                _hooks(runner, _source(platform), turn_agent=finished)
+
+                self.assertIs(mgr.evaluate_after_turn.call_args.kwargs["parent_agent"], finished)
+
+    def test_without_a_handed_in_agent_the_registry_lookup_stays_the_fallback(self):
+        live = _TurnAgent()
+        mgr = _spy_manager()
+        runner = _Runner(mgr, running={"agent:main:webhook": live})
+
+        _hooks(runner, _source(Platform.WEBHOOK))
+
+        self.assertIs(mgr.evaluate_after_turn.call_args.kwargs["parent_agent"], live)
+
+    def test_llm_mode_result_is_unchanged_with_a_handed_in_agent(self):
+        (self.home / "config.yaml").write_text(
+            json.dumps({"goals": {"judge": {"mode": "llm"}}}), encoding="utf-8")
+        from hermes_cli import goal_verifier
+
+        real = goals.GoalManager(session_id=SID)
+        real.set("write /tmp/report.txt")
+        runner = _Runner(real)
+        verdict = ("done", "the judge rated it done", False, None, False)
+
+        with (patch.object(goals, "judge_goal", return_value=verdict) as judge,
+              patch.object(goal_verifier, "run_verifier") as run_verifier):
+            _hooks(runner, _source(Platform.WEBHOOK), turn_agent=_TurnAgent())
+
+        judge.assert_called_once()
+        run_verifier.assert_not_called()
+        self.assertEqual(real.state.status, "done")
 
 
-@pytest.mark.parametrize("platform", [Platform.WEBHOOK, Platform.TELEGRAM])
-def test_empty_running_slot_still_hands_the_turn_agent_to_the_verifier(home, platform):
-    agent = _TurnAgent()
-    mgr = _spy_manager()
-    runner = _Runner(mgr, running={})
-
-    _hooks(runner, _source(platform), turn_agent=agent)
-
-    mgr.evaluate_after_turn.assert_called_once()
-    assert mgr.evaluate_after_turn.call_args.kwargs["parent_agent"] is agent
-
-
-@pytest.mark.parametrize("platform", [Platform.WEBHOOK, Platform.TELEGRAM])
-def test_the_handed_in_agent_wins_over_a_later_turns_registry_slot(home, platform):
-    finished, later = _TurnAgent(), _TurnAgent()
-    mgr = _spy_manager()
-    runner = _Runner(mgr, running={"agent:main:" + platform.value: later})
-
-    _hooks(runner, _source(platform), turn_agent=finished)
-
-    assert mgr.evaluate_after_turn.call_args.kwargs["parent_agent"] is finished
-
-
-def test_without_a_handed_in_agent_the_registry_lookup_stays_the_fallback(home):
-    live = _TurnAgent()
-    mgr = _spy_manager()
-    runner = _Runner(mgr, running={"agent:main:webhook": live})
-
-    _hooks(runner, _source(Platform.WEBHOOK))
-
-    assert mgr.evaluate_after_turn.call_args.kwargs["parent_agent"] is live
-
-
-def test_llm_mode_result_is_unchanged_with_a_handed_in_agent(home):
-    (home / "config.yaml").write_text(
-        json.dumps({"goals": {"judge": {"mode": "llm"}}}), encoding="utf-8")
-    from hermes_cli import goal_verifier
-
-    real = goals.GoalManager(session_id=SID)
-    real.set("write /tmp/report.txt")
-    runner = _Runner(real)
-    verdict = ("done", "the judge rated it done", False, None, False)
-
-    with (patch.object(goals, "judge_goal", return_value=verdict) as judge,
-          patch.object(goal_verifier, "run_verifier") as run_verifier):
-        _hooks(runner, _source(Platform.WEBHOOK), turn_agent=_TurnAgent())
-
-    judge.assert_called_once()
-    run_verifier.assert_not_called()
-    assert real.state.status == "done"
+if __name__ == "__main__":
+    unittest.main()

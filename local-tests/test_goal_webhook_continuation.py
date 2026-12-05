@@ -11,12 +11,14 @@ import dataclasses
 import hashlib
 import hmac
 import json
+import os
+import tempfile
+import unittest
 from contextlib import suppress
+from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
-import pytest
-import pytest_asyncio
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
@@ -28,14 +30,6 @@ from tests.gateway.fixtures.webhook_route_authority import mount_authority
 CONT_PROMPT = "Still open: item 2. Continue with it."
 
 
-@pytest.fixture(autouse=True)
-def home(tmp_path, monkeypatch):
-    home = tmp_path / ".hermes"
-    home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    return home
-
-
 def _manager(*, should_continue: bool = True) -> MagicMock:
     mgr = MagicMock()
     mgr.is_active.return_value = should_continue
@@ -45,19 +39,30 @@ def _manager(*, should_continue: bool = True) -> MagicMock:
     return mgr
 
 
-@pytest_asyncio.fixture
-async def hook():
-    adapter = WebhookAdapter(PlatformConfig(enabled=True, extra={
-        "secret": "owned-secret", "routes": {"fixture": {"prompt": "{text}", "deliver": "log"}}}))
-    app = web.Application()
-    mount_authority(app, adapter)
-    app.router.add_post("/webhooks/{route_name}", adapter._handle_webhook)
-    async with TestClient(TestServer(app)) as client:
+class WebhookContinuationTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        tmp = tempfile.TemporaryDirectory(dir="/tmp")
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name) / ".hermes"
+        home.mkdir()
+        env = patch.dict(os.environ, {"HERMES_HOME": str(home)})
+        env.start()
+        self.addCleanup(env.stop)
+
+        adapter = WebhookAdapter(PlatformConfig(enabled=True, extra={
+            "secret": "owned-secret", "routes": {"fixture": {"prompt": "{text}", "deliver": "log"}}}))
+        app = web.Application()
+        mount_authority(app, adapter)
+        app.router.add_post("/webhooks/{route_name}", adapter._handle_webhook)
+        client = TestClient(TestServer(app))
+        await client.__aenter__()
+        self.addAsyncCleanup(client.__aexit__, None, None, None)
+
         body = json.dumps({"text": "set the goal"}).encode()
         headers = {"X-GitHub-Delivery": "goal-delivery-1", "X-Hub-Signature-256": "sha256=" + hmac.new(
             b"owned-secret", body, hashlib.sha256).hexdigest()}
         response = await client.post("/webhooks/fixture", data=body, headers=headers)
-        assert response.status == 202, await response.text()
+        self.assertEqual(response.status, 202, await response.text())
         for task in list(adapter._background_tasks):
             task.cancel()
             with suppress(asyncio.CancelledError, Exception):
@@ -66,74 +71,75 @@ async def hook():
         authority = runner.session_authority
         sid = next(iter(authority.sessions))
         first = authority.persistence.admissions.list(session_id=sid, pending_only=False)[0]
-        yield SimpleNamespace(adapter=adapter, runner=runner, authority=authority, sid=sid, first=first,
-                              source=restore_native(dict(first.payload), runner).source)
+        self.hook = SimpleNamespace(adapter=adapter, runner=runner, authority=authority, sid=sid,
+                                    first=first, source=restore_native(dict(first.payload), runner).source)
+
+    def _rows(self):
+        return self.hook.authority.persistence.admissions.list(session_id=self.hook.sid, pending_only=False)
+
+    def _settle_head(self):
+        hook = self.hook
+        store = hook.authority.persistence.admissions
+        claimed = store.claim(epoch=hook.authority.epoch, session_id=hook.sid)
+        store.settle(epoch=hook.authority.epoch, admission_id=claimed.admission_id,
+                     generation=claimed.generation, outcome="completed")
+
+    async def _goal_turn(self, mgr):
+        hook = self.hook
+
+        async def manager(*_args):
+            return mgr
+
+        hook.runner._post_turn_manager = manager
+        entry = hook.runner.session_store.lookup_by_session_key(hook.runner._session_key_for_source(hook.source))
+        await hook.runner._post_turn_goal_continuation(
+            session_entry=SimpleNamespace(session_id=entry.session_id), source=hook.source,
+            final_response="I wrote the intro.", agent_result={"messages": []})
+
+    def _finalizer(self):
+        hook = self.hook
+        receipt = hook.authority._receipt(dataclasses.asdict(
+            hook.authority.persistence.admissions.get(admission_id=hook.first.admission_id)))
+        return asyncio.create_task(hook.adapter._finalize_delivery(
+            SimpleNamespace(source=hook.source), hook.authority, receipt))
+
+    async def test_continuing_goal_admits_one_continuation_in_the_same_session(self):
+        self._settle_head()
+        await self._goal_turn(_manager())
+
+        rows = self._rows()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1].payload["text"], CONT_PROMPT)
+        self.assertEqual(
+            rows[1].payload["native_text_v1"]["source"]["chat_id"],
+            self.hook.first.payload["native_text_v1"]["source"]["chat_id"])
+
+    async def test_no_active_goal_admits_nothing_and_the_session_is_finalized(self):
+        self._settle_head()
+        await self._goal_turn(_manager(should_continue=False))
+
+        self.assertEqual(len(self._rows()), 1)
+        await asyncio.wait_for(self._finalizer(), 5)
+        self.assertEqual(
+            self.hook.authority.persistence.sessions.get(self.hook.sid).end_reason, "webhook_complete")
+
+    async def test_session_is_finalized_only_after_the_continuation_settles(self):
+        hook = self.hook
+        self._settle_head()
+        await self._goal_turn(_manager())
+        finalizer = self._finalizer()
+        await asyncio.sleep(0.2)
+
+        self.assertFalse(finalizer.done())
+        self.assertIsNone(hook.authority.persistence.sessions.get(hook.sid).ended_at)
+
+        self._settle_head()
+        for waiter in list(hook.authority.waiters.values()):
+            if not waiter.done():
+                waiter.set_result(None)
+        await asyncio.wait_for(finalizer, 5)
+        self.assertEqual(hook.authority.persistence.sessions.get(hook.sid).end_reason, "webhook_complete")
 
 
-def _rows(hook):
-    return hook.authority.persistence.admissions.list(session_id=hook.sid, pending_only=False)
-
-
-def _settle_head(hook):
-    store = hook.authority.persistence.admissions
-    claimed = store.claim(epoch=hook.authority.epoch, session_id=hook.sid)
-    store.settle(epoch=hook.authority.epoch, admission_id=claimed.admission_id,
-                 generation=claimed.generation, outcome="completed")
-
-
-async def _goal_turn(hook, mgr):
-    async def manager(*_args):
-        return mgr
-
-    hook.runner._post_turn_manager = manager
-    entry = hook.runner.session_store.lookup_by_session_key(hook.runner._session_key_for_source(hook.source))
-    await hook.runner._post_turn_goal_continuation(
-        session_entry=SimpleNamespace(session_id=entry.session_id), source=hook.source,
-        final_response="I wrote the intro.", agent_result={"messages": []})
-
-
-def _finalizer(hook):
-    receipt = hook.authority._receipt(dataclasses.asdict(
-        hook.authority.persistence.admissions.get(admission_id=hook.first.admission_id)))
-    return asyncio.create_task(hook.adapter._finalize_delivery(
-        SimpleNamespace(source=hook.source), hook.authority, receipt))
-
-
-@pytest.mark.asyncio
-async def test_continuing_goal_admits_one_continuation_in_the_same_session(hook):
-    _settle_head(hook)
-    await _goal_turn(hook, _manager())
-
-    rows = _rows(hook)
-    assert len(rows) == 2
-    assert rows[1].payload["text"] == CONT_PROMPT
-    assert rows[1].payload["native_text_v1"]["source"]["chat_id"] == \
-        hook.first.payload["native_text_v1"]["source"]["chat_id"]
-
-
-@pytest.mark.asyncio
-async def test_no_active_goal_admits_nothing_and_the_session_is_finalized(hook):
-    _settle_head(hook)
-    await _goal_turn(hook, _manager(should_continue=False))
-
-    assert len(_rows(hook)) == 1
-    await asyncio.wait_for(_finalizer(hook), 5)
-    assert hook.authority.persistence.sessions.get(hook.sid).end_reason == "webhook_complete"
-
-
-@pytest.mark.asyncio
-async def test_session_is_finalized_only_after_the_continuation_settles(hook):
-    _settle_head(hook)
-    await _goal_turn(hook, _manager())
-    finalizer = _finalizer(hook)
-    await asyncio.sleep(0.2)
-
-    assert not finalizer.done()
-    assert hook.authority.persistence.sessions.get(hook.sid).ended_at is None
-
-    _settle_head(hook)
-    for waiter in list(hook.authority.waiters.values()):
-        if not waiter.done():
-            waiter.set_result(None)
-    await asyncio.wait_for(finalizer, 5)
-    assert hook.authority.persistence.sessions.get(hook.sid).end_reason == "webhook_complete"
+if __name__ == "__main__":
+    unittest.main()
