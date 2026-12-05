@@ -458,6 +458,12 @@ def _dispatch_followup_turn(rid, sid: str, session: dict, prompt: Any, what: str
         _notif_release_claim(session, claim)
 
 
+def _goal_requeue_enabled() -> bool:
+    """goals.requeue_during_compress: a goal continuation that meets a manual /compress is queued, not dropped."""
+    from hermes_cli.goals import _as_bool, _goals_option
+    return _goals_option("requeue_during_compress", False, _as_bool)
+
+
 def _run_post_turn_followups(
     rid, sid: str, session: dict, result: Any, goal_followup: str | None) -> None:
     """Chain whatever should run after ``running`` was released.  Order: a mid-turn user
@@ -472,6 +478,9 @@ def _run_post_turn_followups(
         return
     if goal_followup:
         with _session_turn_admission(session) as admitted:
+            if admitted and session.get("running") and session.get("_manual_compress_active") and _goal_requeue_enabled():
+                _enqueue_prompt(session, goal_followup, session.get("transport"))  # compress release drains it
+                return
             if not admitted or session.get("running"):
                 return  # user already sent something — their turn wins
             if session.get("_turn_cancel_requested"):
