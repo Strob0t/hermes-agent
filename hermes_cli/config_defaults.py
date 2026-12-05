@@ -649,6 +649,11 @@ DEFAULT_CONFIG = {
         # sent history and breaks the prompt-cache prefix EVERY turn; enable only if the amortized
         # stall beats the cached-prefix discount. See website/docs/developer-guide/micro-compaction.md.
         "micro_compact": False,
+        # turn_end: opt-in — right after a completed reply, run the threshold compaction (same
+        # trigger and guards as preflight) and persist again, so the next turn starts compacted
+        # instead of waiting on the summarizer. Shares the per-turn max_attempts cap. Off = the
+        # turn-start preflight is the only threshold pass.
+        "turn_end": False,
         # Cadence: run a pass every Nth completed turn (1 = one cache break per turn, 5 = a fifth of
         # the breaks). Clamped >= 1; ignored unless micro_compact is true.
         "micro_compact_every_n_turns": 1,

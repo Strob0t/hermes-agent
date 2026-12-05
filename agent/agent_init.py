@@ -1447,6 +1447,7 @@ def _parse_compression_config(agent, _agent_cfg) -> CompressionSettings:
         in_place=is_truthy_value(cfg.get("in_place"), default=True),
         # Opt-in: micro-compaction rewrites sent history per turn (breaks the cache prefix).
         micro_compact=is_truthy_value(cfg.get("micro_compact"), default=False),
+        turn_end=is_truthy_value(cfg.get("turn_end"), default=False),
         # Pass cadence in completed turns; each pass costs one prompt-cache break (>= 1).
         micro_compact_every_n_turns=max(
             1, _parse_config_int(cfg.get("micro_compact_every_n_turns", 1), 1)
@@ -1919,6 +1920,7 @@ def _build_context_engine(agent, _agent_cfg, cs, _custom_providers, _effective_c
     )
     agent.max_compression_attempts = cs.max_attempts
     agent.compression_idle_compact_after_seconds = cs.idle_compact_after_seconds
+    agent.compression_turn_end = cs.turn_end
 
 
 def _enforce_minimum_context(agent):
