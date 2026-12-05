@@ -61,6 +61,38 @@ KANBAN_SHOW_SCHEMA = _schema(
     [],
 )
 
+
+_SHOW_SLIM_DESC = (
+    "Read a task's state: body, assignee, parent handoffs, attempts, comments. "
+    "It also carries the title and recent events. Use this to (re)orient yourself before "
+    "starting work, especially on retries. The response includes a "
+    "pre-formatted ``worker_context`` string suitable for inclusion "
+    "verbatim in your reasoning. Outside a dispatcher-spawned worker "
+    "there is no default task: a bare call returns a pointer to "
+    "``kanban_list`` instead of task state. The response is "
+    "trimmed: lifecycle events only, at most three non-rate-limited "
+    "runs, and nothing said twice (the task body is rendered inside "
+    "``worker_context``, not repeated in ``task.body``). Pass "
+    "``full=true`` for the complete, untrimmed state."
+)
+
+
+def kanban_show_schema(slim: bool = False) -> dict[str, Any]:
+    """``KANBAN_SHOW_SCHEMA``; with ``slim`` (``kanban.slim_show``) the trimmed-view wording and ``full`` flag."""
+    if not slim:
+        return KANBAN_SHOW_SCHEMA
+    return _schema(
+        "kanban_show", _SHOW_SLIM_DESC,
+        {
+            "task_id": _prop("string", _DESC_TASK_ID_DEFAULT),
+            "full": _prop("boolean",
+                          "Return the complete untrimmed state (every run, the "
+                          "last 50 events of any kind, the full worker context "
+                          "and task.body). Default false - the trimmed view."),
+        },
+        [],
+    )
+
 KANBAN_LIST_SCHEMA = _schema(
     "kanban_list",
     (

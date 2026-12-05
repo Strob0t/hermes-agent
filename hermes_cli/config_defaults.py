@@ -1897,6 +1897,10 @@ DEFAULT_CONFIG = {
         # Opt-in: kanban_attach refuses a base64 payload that decodes to a filesystem-path-looking
         # fragment (/home/..., /tmp/..., ../) as a presumed fabricated placeholder.
         "attach_path_heuristic": False,
+        # Opt-in: kanban_show returns a trimmed payload by default (lifecycle events, at most 3 useful
+        # runs, no duplicated task body / attempts / comments); kanban_show(full=true) gets all of it.
+        # Also switches the worker guidance and the kanban_show schema. Read once at start.
+        "slim_show": False,
         # Auto-claim tasks in the review column and spawn the assigned profile with the bundled
         # sdlc-review skill. Disable where every review is done manually from the dashboard.
         "review_dispatch": True,
