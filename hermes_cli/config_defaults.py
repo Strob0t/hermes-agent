@@ -2275,6 +2275,10 @@ DEFAULT_CONFIG = {
             # vision descriptions before the agent runs. Off by default: each new image costs one
             # vision call per request and a data:image file in the image cache.
             "image_vision_routing": False,
+            # In SSE /v1/chat/completions streams, rewrite inline data: URLs in the reply text to
+            # /v1/files/<id> download URLs and serve GET /v1/files/<id> (same auth as the other
+            # routes). Off by default: streams stay unchanged and the /v1/files route is not registered.
+            "stream_data_url_exports": False,
         },
     },
     # Real-time token streaming to messaging platforms (gateway; restart after enabling). Off by

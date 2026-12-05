@@ -1172,7 +1172,8 @@ class OpenAICompatRoutesMixin:
         """Stream ``chat.completion.chunk`` frames from the agent's delta queue. On client
         disconnect the agent is interrupted (stops LLM calls), then its task wrapper cancelled."""
         from gateway.platforms.api_server import (
-            _chat_usage_payload, _redact_api_error_text, _resolve_media_to_data_urls, _sse_frame)
+            _StreamDataURLFilter, _chat_usage_payload, _redact_api_error_text,
+            _resolve_media_to_data_urls, _sse_frame)
         from gateway.platforms.api_server_authority_runs import abandon_authority_agent_task
 
         async def _interrupt_disconnected_turn():
@@ -1196,6 +1197,8 @@ class OpenAICompatRoutesMixin:
                     "model": model,
                     "choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}], **extra}
         content_sent = False
+        url_filter = (
+            _StreamDataURLFilter(self, request) if getattr(self, "_stream_data_url_exports", False) else None)
         try:
             await response.write(_sse_frame(_chunk({"role": "assistant"})))
             async for delta in _iter_stream_items(stream_q, agent_task, response):
@@ -1215,9 +1218,18 @@ class OpenAICompatRoutesMixin:
                 elif isinstance(delta, tuple) and len(delta) == 2 and delta[0] == "__approval__":
                     await response.write(_sse_frame(delta[1], event="approval.request"))
                 else:
+                    if url_filter is not None:
+                        delta = url_filter.feed(delta)
+                        if not delta:
+                            continue
                     if delta:
                         content_sent = True
                     await response.write(_sse_frame(_chunk({"content": delta})))
+            if url_filter is not None:
+                rest = url_filter.flush()
+                if rest:
+                    content_sent = True
+                    await response.write(_sse_frame(_chunk({"content": rest})))
             # The agent can fail after the queue drains (task raises / result flagged failed or
             # partial): surface a non-"stop" finish_reason like the non-streaming path.
             usage = {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}

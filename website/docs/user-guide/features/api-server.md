@@ -851,6 +851,7 @@ gateway:
     history_tool_output_max_chars: 0   # cap tool outputs in stored /v1/responses history; 0 = verbatim
     persist_data_url_images: false   # save inbound data:image URLs to the image cache
     image_vision_routing: false   # describe inline images via auxiliary vision in text image mode
+    stream_data_url_exports: false   # rewrite data: URLs in SSE chat streams to /v1/files/<id>
 ```
 
 `port`, `key`, `host`, `cors_origins`, and `model_name` are automatically bridged into the platform's `extra` settings, so they behave exactly like their `API_SERVER_*` environment-variable counterparts. Environment variables take precedence over `config.yaml` values. The block is also accepted under `gateway.platforms.api_server:` or a top-level `platforms.api_server:` section.
@@ -866,6 +867,10 @@ Each stored `/v1/responses` snapshot embeds the full cumulative conversation his
 ### Persisting inline data-URL images
 
 By default an inline `data:image/...;base64,...` image part is only forwarded to the model. Set `gateway.api_server.persist_data_url_images: true` (default **false**) to also save the decoded bytes in the gateway image cache as `api_inbound_<sha256>.<ext>` and add one text part `[image '<name>' saved at: <path>]` next to the image part, so tools can re-read the image after the turn. The image part itself is unchanged. The file name comes from the bytes, so a replayed turn (`conversation_history`, `previous_response_id`) writes no second file and adds no second note. Each new image costs disk space in the image cache until the normal cache cleanup removes it; payloads that are not valid images are not saved. Remote `http(s)` image URLs are never downloaded.
+
+### Exporting inline data URLs in streams
+
+By default the SSE stream of `POST /v1/chat/completions` forwards the reply text unchanged, so a model reply such as `![x](data:image/png;base64,...)` reaches the client as a base64 blob. Set `gateway.api_server.stream_data_url_exports: true` (default **false**) to rewrite each `data:` URL in the streamed text to a `/v1/files/<id>.<ext>` URL, also when the URL is split over many chunks. The decoded bytes are saved in the gateway media cache. The new route `GET /v1/files/<id>[.<ext>]` serves the file and uses the same `Authorization: Bearer` check as the other routes; it is not registered when the key is off. Entries expire after 4 hours (at most 256 are kept). If a payload cannot be decoded or saved, the original `data:` URL stays in the text. The environment variables `API_SERVER_FILE_RESPONSE_FORCE_HOST` and `API_SERVER_FILE_RESPONSE_FORCE_PORT` replace the host and port in the returned URLs (for example behind a reverse proxy). The key is read once when the server starts.
 
 ### Vision routing for inline images
 

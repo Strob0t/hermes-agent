@@ -93,6 +93,67 @@ CONTINUATION_PROMPT_WITH_SUBGOALS_TEMPLATE = (
     "and stop."
 )
 
+# No-ask variants for goals set with ``dont_ask_user_input``: the "blocked and need input from
+# the user, say so and stop" sentence is replaced by autonomous guidance. Private on purpose:
+# callers go through ``_build_continuation_prompt`` so the flag-off output stays the base templates.
+_CONTINUATION_PROMPT_NO_ASK_TEMPLATE = (
+    "[Continuing toward your standing goal]\n"
+    "Goal: {goal}\n\n"
+    "Continue working toward this goal. Take the next concrete step. "
+    "If you believe the goal is complete, state so explicitly and stop. "
+    "If you are blocked, work around it, use your best judgment, and keep going."
+)
+
+_CONTINUATION_PROMPT_WITH_CONTRACT_NO_ASK_TEMPLATE = (
+    "[Continuing toward your standing goal]\n"
+    "Goal: {goal}\n\n"
+    "Completion contract:\n"
+    "{contract_block}\n\n"
+    "Continue working toward the outcome above. Take the next concrete step. "
+    "Stay within the stated boundaries and do not violate the constraints. "
+    "Before claiming the goal is done, satisfy the Verification criterion and "
+    "show the concrete evidence (command output, file contents, test result). "
+    "If you hit the stated stop condition or are otherwise blocked, work "
+    "around it, use your best judgment, and keep going."
+)
+
+_CONTINUATION_PROMPT_WITH_SUBGOALS_NO_ASK_TEMPLATE = (
+    "[Continuing toward your standing goal]\n"
+    "Goal: {goal}\n\n"
+    "Additional criteria the user added mid-loop:\n"
+    "{subgoals_block}\n\n"
+    "Continue working toward the goal AND all additional criteria. Take "
+    "the next concrete step. If you believe the goal and every "
+    "additional criterion are complete, state so explicitly and stop. "
+    "If you are blocked, work around it, use your best judgment, and "
+    "keep going."
+)
+
+
+def _build_continuation_prompt(
+    goal: str,
+    *,
+    contract_block: Optional[str] = None,
+    subgoals_block: Optional[str] = None,
+    dont_ask_user_input: bool = False,
+) -> str:
+    """Continuation prompt for a goal. A contract block wins over a subgoals block. With
+    ``dont_ask_user_input=False`` (default) the result equals the base templates."""
+    if dont_ask_user_input:
+        if contract_block is not None:
+            return _CONTINUATION_PROMPT_WITH_CONTRACT_NO_ASK_TEMPLATE.format(
+                goal=goal, contract_block=contract_block)
+        if subgoals_block is not None:
+            return _CONTINUATION_PROMPT_WITH_SUBGOALS_NO_ASK_TEMPLATE.format(
+                goal=goal, subgoals_block=subgoals_block)
+        return _CONTINUATION_PROMPT_NO_ASK_TEMPLATE.format(goal=goal)
+    if contract_block is not None:
+        return CONTINUATION_PROMPT_WITH_CONTRACT_TEMPLATE.format(goal=goal, contract_block=contract_block)
+    if subgoals_block is not None:
+        return CONTINUATION_PROMPT_WITH_SUBGOALS_TEMPLATE.format(goal=goal, subgoals_block=subgoals_block)
+    return CONTINUATION_PROMPT_TEMPLATE.format(goal=goal)
+
+
 # Fed back when a quality gate fails: bounded output is the evidence to repair against (no judge).
 CONTINUATION_PROMPT_GATE_FAILED_TEMPLATE = (
     "[Continuing toward your standing goal — a quality gate failed]\n"
@@ -451,6 +512,12 @@ class GoalState:
     contract: GoalContract = field(default_factory=GoalContract)
     # /goal gate add <cmd>: ALL must pass before the judge may declare done.
     gates: list[GoalGate] = field(default_factory=list)
+    # Per-goal flags, default off (old state rows load unchanged). no_park: a judge ``wait``
+    # verdict is treated as ``continue``. dont_ask_user_input: the continuation prompt never
+    # tells the agent to stop and ask the user, and a judge ``blocked`` verdict is treated as
+    # ``continue``.
+    no_park: bool = False
+    dont_ask_user_input: bool = False
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)
@@ -477,6 +544,8 @@ class GoalState:
                 GoalGate.from_dict(g) for g in (data.get("gates") or [])
                 if isinstance(g, dict) and str(g.get("command") or "").strip()
             ],
+            no_park=bool(data.get("no_park", False)),
+            dont_ask_user_input=bool(data.get("dont_ask_user_input", False)),
             **ints, **floats,
         )
 
@@ -1157,7 +1226,10 @@ class GoalManager:
         self._pause_state(paused_reason)
         return _decision("paused", False, None, verdict, reason, message)
 
-    def set(self, goal: str, *, max_turns: Optional[int] = None, contract: Optional[GoalContract] = None) -> GoalState:
+    def set(
+        self, goal: str, *, max_turns: Optional[int] = None, contract: Optional[GoalContract] = None,
+        no_park: bool = False, dont_ask_user_input: bool = False,
+    ) -> GoalState:
         goal = (goal or "").strip()
         if not goal:
             raise ValueError("goal text is empty")
@@ -1165,6 +1237,7 @@ class GoalManager:
             goal=goal, status="active", turns_used=0, created_at=time.time(), last_turn_at=0.0,
             max_turns=int(max_turns) if max_turns else self.default_max_turns,
             contract=contract if contract is not None else GoalContract(),
+            no_park=no_park, dont_ask_user_input=dont_ask_user_input,
         )
         return self._save()
 
@@ -1500,6 +1573,10 @@ class GoalManager:
             state.goal, last_response, subgoals=state.subgoals or None, background_processes=background_processes,
             contract=state.contract if state.has_contract() else None, active_delegations=active_delegations,
         )
+        if state.no_park and verdict == "wait":
+            verdict, wait_directive = "continue", None
+        if state.dont_ask_user_input and verdict == "blocked":
+            verdict = "continue"
         state.last_verdict = verdict
         state.last_reason = reason
         # Parse failures reset on any usable reply INCLUDING transport errors, so a flaky network
@@ -1560,14 +1637,17 @@ class GoalManager:
         if not s or s.status != "active":
             return None
         # Contract first (it carries the verification surface); subgoals fold in as extra criteria.
+        contract_block = None
         if s.has_contract():
             contract_block = s.contract.render_block()
             if s.subgoals:
                 contract_block = f"{contract_block}\n{_render_extra_criteria(s.subgoals)}"
-            return CONTINUATION_PROMPT_WITH_CONTRACT_TEMPLATE.format(goal=s.goal, contract_block=contract_block)
-        if s.subgoals:
-            return CONTINUATION_PROMPT_WITH_SUBGOALS_TEMPLATE.format(goal=s.goal, subgoals_block=s.render_subgoals_block())
-        return CONTINUATION_PROMPT_TEMPLATE.format(goal=s.goal)
+        return _build_continuation_prompt(
+            s.goal,
+            contract_block=contract_block,
+            subgoals_block=s.render_subgoals_block() if contract_block is None and s.subgoals else None,
+            dont_ask_user_input=s.dont_ask_user_input,
+        )
 
     def render_contract(self) -> str:
         """Public helper for the /goal show + /goal draft slash commands."""
