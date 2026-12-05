@@ -72,6 +72,9 @@ DEFAULT_CONFIG = {
         # Opt-in: a pending /steer stops new tool calls from starting. Unstarted calls get a 'deferred'
         # result (one per tool_call id); running tools finish. Concurrent wait polls every 0.25s, not 5s.
         "steer_defers_pending_tools": False,
+        # Opt-in: a prompt with evidence markers (en/zh keywords, file path, URL) may not end on a final
+        # answer with no substantive tool call (memory/todo/skill_manage do not count): 1 nudge per turn.
+        "verification_gate": False,
         # Wall-clock budget (seconds) per run. null = off. When set: one-time wrap-up notice at 80%
         # elapsed; implicit provider stale timeouts capped to remaining budget. CLI equivalent:
         # `hermes chat --run-budget N`.

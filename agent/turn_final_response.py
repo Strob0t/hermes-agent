@@ -51,6 +51,81 @@ _POST_TOOL_PLACEHOLDER_NUDGE = (
 )
 
 
+# Opt-in (agent.verification_gate): a prompt that asks for evidence (marker words in English or
+# Chinese, a file path or a URL) may not end on a no-tool answer. One nudge per turn.
+_VERIFICATION_NON_EVIDENCE_TOOLS = frozenset({"memory", "todo", "skill_manage"})
+_VERIFICATION_ASCII_MARKERS = (
+    "do not answer from memory", "don't answer from memory", "not from memory", "without guessing",
+    "don't guess", "verify", "confirm", "inspect", "check", "debug", "look at this", "take a look",
+    "traceback", "stack trace", "exception", "error:", "warning:", "failed", "failure", "logs", "log",
+    "screenshot", "image", "attached", "api", "github", "pull request", "issue",
+)
+_VERIFICATION_CJK_MARKERS = (
+    "不要凭记忆", "别凭记忆", "不要猜", "别猜", "核验", "验证", "确认", "检查", "查一下", "看一下",
+    "看看这个", "帮我看看", "报错", "错误", "日志", "截图", "图片", "当前", "现在", "最新",
+)
+_VERIFICATION_MARKER_RE = re.compile(
+    r"(?<![A-Za-z0-9_])(?:" + "|".join(re.escape(m) for m in _VERIFICATION_ASCII_MARKERS) + r")(?![A-Za-z0-9_])"
+    + "|" + "|".join(re.escape(m) for m in _VERIFICATION_CJK_MARKERS),
+    re.IGNORECASE,
+)
+_VERIFICATION_PATH_OR_URL_RE = re.compile(
+    r"(?i)(https?://\S+|(?:^|\s)(?:~?/|\./|\.\./)[^\s]+|"
+    r"\b[\w.-]+\.(?:py|js|ts|tsx|jsx|go|rs|java|c|cpp|h|md|json|ya?ml|toml|log|txt)\b)"
+)
+_VERIFICATION_NUDGE = (
+    "[System: This user request requires verification before a final answer. Use the relevant "
+    "tool calls now to inspect the evidence, then answer based on those results. Do not answer "
+    "from memory or inference alone.]"
+)
+
+
+def _verification_text(value: Any) -> str:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return "\n".join(_verification_text(v) for v in value)
+    if isinstance(value, dict):
+        parts = [_verification_text(value[k]) for k in ("text", "content", "url", "image_url", "path")
+                 if value.get(k) is not None]
+        if value.get("type"):
+            parts.append(str(value["type"]))
+        return "\n".join(parts)
+    return ""
+
+
+def _verification_prompt_needs_evidence(user_message: Any) -> bool:
+    text = _verification_text(user_message)
+    return bool(text) and bool(_VERIFICATION_MARKER_RE.search(text) or _VERIFICATION_PATH_OR_URL_RE.search(text))
+
+
+def _verification_turn_has_evidence(messages: Any, user_message: Any) -> bool:
+    from agent.turn_context import reanchor_current_turn_user_idx
+
+    start = max(reanchor_current_turn_user_idx(messages, user_message), 0)
+    for msg in (messages or [])[start:]:
+        if not (isinstance(msg, dict) and msg.get("role") == "assistant"):
+            continue
+        for call in msg.get("tool_calls") or ():
+            fn = call.get("function") if isinstance(call, dict) else getattr(call, "function", None)
+            name = fn.get("name") if isinstance(fn, dict) else getattr(fn, "name", None)
+            if name and name not in _VERIFICATION_NON_EVIDENCE_TOOLS:
+                return True
+    return False
+
+
+def _verification_gate_nudge(agent: Any, user_message: Any, messages: Any) -> bool:
+    """True once per turn when the gate is on, the prompt asks for evidence, the turn made no
+    substantive tool call and a substantive tool exists."""
+    return bool(
+        getattr(agent, "verification_gate", False) is True
+        and not getattr(agent, "_verification_gate_retried", False)
+        and any(n not in _VERIFICATION_NON_EVIDENCE_TOOLS for n in (agent.valid_tool_names or ()))
+        and _verification_prompt_needs_evidence(user_message)
+        and not _verification_turn_has_evidence(messages, user_message)
+    )
+
+
 def _post_tool_placeholder_nudge_enabled() -> bool:
     try:
         from hermes_cli.config import cfg_get, load_config_readonly
@@ -284,6 +359,8 @@ def finish_text_response(
         _continuation_kind = "ack"
     elif _false_stop_nudge(agent, _stall_text, messages):
         _continuation_kind = "false_stop"
+    elif codex_ack_continuations < 2 and _verification_gate_nudge(agent, user_message, messages):
+        _continuation_kind = "verification"
     else:
         _continuation_kind = None
     if _continuation_kind:
@@ -305,7 +382,11 @@ def finish_text_response(
                 "Progress-only reply after tool calls (%r) — nudging model to continue (%d/2)",
                 _stall_text.strip()[:80], codex_ack_continuations + 1,
             )
-        if _continuation_kind == "false_stop":
+        if _continuation_kind == "verification":
+            agent._verification_gate_retried = True
+            codex_ack_continuations += 1
+            logger.info("Verification gate: no-tool final answer to an evidence prompt — nudging once")
+        elif _continuation_kind == "false_stop":
             agent._false_stop_nudges = getattr(agent, "_false_stop_nudges", 0) + 1
             logger.info(
                 "False stop after a tool round (%r) — nudging model to make the call (%d/%d)",
@@ -326,6 +407,7 @@ def finish_text_response(
                 _DEGENERATE_FINAL_NUDGE if _continuation_kind == "degenerate"
                 else _POST_TOOL_PLACEHOLDER_NUDGE if _continuation_kind == "placeholder"
                 else FALSE_STOP_NUDGE if _continuation_kind == "false_stop"
+                else _VERIFICATION_NUDGE if _continuation_kind == "verification"
                 else _CODEX_ACK_CONTINUATION_NUDGE
             ),
         })
