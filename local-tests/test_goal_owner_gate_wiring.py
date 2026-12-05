@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import tempfile
+import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
-
-import pytest
 
 from hermes_cli import goals
 
@@ -25,14 +26,17 @@ OWNER_OTHER = "please also check X"
 CONTINUATION = goals.CONTINUATION_PROMPT_TEMPLATE.format(goal="write the report")
 
 
-@pytest.fixture
-def home(tmp_path, monkeypatch):
-    home = tmp_path / ".hermes"
-    home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    goals._DB_CACHE.clear()
-    yield home
-    goals._DB_CACHE.clear()
+class _HomeCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(dir="/tmp")
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name) / ".hermes"
+        self.home.mkdir()
+        env = patch.dict(os.environ, {"HERMES_HOME": str(self.home)})
+        env.start()
+        self.addCleanup(env.stop)
+        goals._DB_CACHE.clear()
+        self.addCleanup(goals._DB_CACHE.clear)
 
 
 def _config(home, gate: bool) -> None:
@@ -75,7 +79,7 @@ class _CLI:
         return CLILoopsMixin._apply_owner_message_to_goal(self, text)
 
 
-class TestCLI:
+class TestCLI(_HomeCase):
     def test_call_site_runs_before_the_turn(self):
         src = _source("hermes_cli/cli_tui_runtime_mixin.py")
         call = "self._apply_owner_message_to_goal(notification_preview or user_input)"
@@ -83,32 +87,32 @@ class TestCLI:
         # Before chat(): a "go" must release the loop for this very turn, not the next one.
         assert src.index(call) < src.index("self.chat(notification_preview or user_input")
 
-    def test_owner_go_reaches_the_manager(self, home):
-        _config(home, True)
+    def test_owner_go_reaches_the_manager(self):
+        _config(self.home, True)
         mgr = _manager_mock()
 
         _CLI(mgr)._apply_owner_message_to_goal(OWNER_GO)
 
         mgr.on_owner_message.assert_called_once_with(OWNER_GO)
 
-    def test_any_other_owner_message_reaches_the_manager(self, home):
-        _config(home, True)
+    def test_any_other_owner_message_reaches_the_manager(self):
+        _config(self.home, True)
         mgr = _manager_mock()
 
         _CLI(mgr)._apply_owner_message_to_goal(OWNER_OTHER)
 
         mgr.on_owner_message.assert_called_once_with(OWNER_OTHER)
 
-    def test_not_called_with_the_gate_off(self, home):
-        _config(home, False)
+    def test_not_called_with_the_gate_off(self):
+        _config(self.home, False)
         mgr = _manager_mock()
 
         _CLI(mgr)._apply_owner_message_to_goal(OWNER_GO)
 
         mgr.on_owner_message.assert_not_called()
 
-    def test_not_called_for_a_goal_continuation(self, home):
-        _config(home, True)
+    def test_not_called_for_a_goal_continuation(self):
+        _config(self.home, True)
         mgr = _manager_mock()
         # The CLI queues its own continuation into _pending_input, which re-enters this path.
         mgr.on_owner_message.side_effect = AssertionError("must not change the goal")
@@ -122,7 +126,7 @@ class TestCLI:
 # ── entry point 2: the webapp (prompt.submit) ─────────────────────────
 
 
-class TestPromptSubmit:
+class TestPromptSubmit(_HomeCase):
     def test_call_site_runs_inside_prompt_submit(self):
         src = _source("tui_gateway/methods_prompt.py")
         call = "_apply_owner_message_to_goal(session, text)"
@@ -135,8 +139,8 @@ class TestPromptSubmit:
         from tui_gateway.prompt_turn import _apply_owner_message_to_goal
         return _apply_owner_message_to_goal
 
-    def test_owner_go_reaches_the_manager(self, home):
-        _config(home, True)
+    def test_owner_go_reaches_the_manager(self):
+        _config(self.home, True)
         mgr = _manager_mock()
         with patch("hermes_cli.goals.GoalManager", return_value=mgr) as cls:
             self._hook()({"session_key": SID}, OWNER_GO)
@@ -144,26 +148,26 @@ class TestPromptSubmit:
         cls.assert_called_once_with(session_id=SID)
         mgr.on_owner_message.assert_called_once_with(OWNER_GO)
 
-    def test_any_other_owner_message_reaches_the_manager(self, home):
-        _config(home, True)
+    def test_any_other_owner_message_reaches_the_manager(self):
+        _config(self.home, True)
         mgr = _manager_mock()
         with patch("hermes_cli.goals.GoalManager", return_value=mgr):
             self._hook()({"session_key": SID}, OWNER_OTHER)
 
         mgr.on_owner_message.assert_called_once_with(OWNER_OTHER)
 
-    def test_not_called_with_the_gate_off(self, home):
-        _config(home, False)
+    def test_not_called_with_the_gate_off(self):
+        _config(self.home, False)
         mgr = _manager_mock()
         with patch("hermes_cli.goals.GoalManager", return_value=mgr):
             self._hook()({"session_key": SID}, OWNER_GO)
 
         mgr.on_owner_message.assert_not_called()
 
-    def test_a_goal_continuation_never_pauses_the_loop(self, home):
+    def test_a_goal_continuation_never_pauses_the_loop(self):
         """prompt_turn dispatches its own continuation through _run_prompt_submit, which does not
         pass prompt.submit — and the manager drops a continuation text in any case."""
-        _config(home, True)
+        _config(self.home, True)
         mgr = goals.GoalManager(session_id=SID, default_max_turns=20)
         mgr.set("write the report")
         mgr.on_owner_message("go")
@@ -174,8 +178,8 @@ class TestPromptSubmit:
         assert state.status == "active"
         assert state.paused_reason is None
 
-    def test_a_session_without_a_key_is_skipped(self, home):
-        _config(home, True)
+    def test_a_session_without_a_key_is_skipped(self):
+        _config(self.home, True)
         mgr = _manager_mock()
         with patch("hermes_cli.goals.GoalManager", return_value=mgr):
             self._hook()({}, OWNER_GO)
@@ -213,7 +217,7 @@ class _Runner:
         return await GatewayGoalsMixin._apply_owner_message_to_goal(self, event)
 
 
-class TestGatewayInbound:
+class TestGatewayInbound(_HomeCase):
     def test_call_site_runs_before_the_turn(self):
         src = _source("gateway/run_inbound.py")
         call = "await self._apply_owner_message_to_goal(event)"
@@ -222,41 +226,41 @@ class TestGatewayInbound:
         assert "if not is_internal and not event.get_command():" in src
         assert src.index(call) < src.index("_agent_result = await self._handle_message_with_agent(")
 
-    def test_owner_go_reaches_the_manager(self, home):
-        _config(home, True)
+    def test_owner_go_reaches_the_manager(self):
+        _config(self.home, True)
         mgr = _manager_mock()
 
         asyncio.run(_Runner(mgr)._apply_owner_message_to_goal(_Event(OWNER_GO)))
 
         mgr.on_owner_message.assert_called_once_with(OWNER_GO)
 
-    def test_any_other_owner_message_reaches_the_manager(self, home):
-        _config(home, True)
+    def test_any_other_owner_message_reaches_the_manager(self):
+        _config(self.home, True)
         mgr = _manager_mock()
 
         asyncio.run(_Runner(mgr)._apply_owner_message_to_goal(_Event(OWNER_OTHER)))
 
         mgr.on_owner_message.assert_called_once_with(OWNER_OTHER)
 
-    def test_not_called_with_the_gate_off(self, home):
-        _config(home, False)
+    def test_not_called_with_the_gate_off(self):
+        _config(self.home, False)
         mgr = _manager_mock()
 
         asyncio.run(_Runner(mgr)._apply_owner_message_to_goal(_Event(OWNER_GO)))
 
         mgr.on_owner_message.assert_not_called()
 
-    def test_not_called_for_a_goal_continuation(self, home):
+    def test_not_called_for_a_goal_continuation(self):
         """The gateway injects its continuation as a synthetic TEXT event into the same FIFO."""
-        _config(home, True)
+        _config(self.home, True)
         mgr = _manager_mock()
 
         asyncio.run(_Runner(mgr)._apply_owner_message_to_goal(_Event(CONTINUATION)))
 
         mgr.on_owner_message.assert_not_called()
 
-    def test_not_called_without_a_goal(self, home):
-        _config(home, True)
+    def test_not_called_without_a_goal(self):
+        _config(self.home, True)
         mgr = _manager_mock()
         mgr.has_goal.return_value = False
 
@@ -291,7 +295,7 @@ def _inline_runner(home, gate: bool):
     return make_goal_run_agent(_Adapter("I am on it."))
 
 
-class TestApiServerInline:
+class TestApiServerInline(_HomeCase):
     def test_call_site_runs_before_the_turn(self):
         src = _source("gateway/platforms/api_server_goals.py")
         call = 'mgr.on_owner_message(run_kwargs.get("user_message"))'
@@ -300,8 +304,8 @@ class TestApiServerInline:
         # Before the first turn of the request (goals.resume_on_start wraps it in run_marked_turn).
         assert src.index(call) < src.index("result, usage = await run_marked_turn(**run_kwargs)")
 
-    def test_owner_go_reaches_the_manager(self, home):
-        run = _inline_runner(home, True)
+    def test_owner_go_reaches_the_manager(self):
+        run = _inline_runner(self.home, True)
         assert run is not None
         mgr = _manager_mock()
         with patch("hermes_cli.goals.GoalManager", return_value=mgr):
@@ -309,26 +313,26 @@ class TestApiServerInline:
 
         mgr.on_owner_message.assert_called_once_with(OWNER_GO)
 
-    def test_any_other_owner_message_reaches_the_manager(self, home):
-        run = _inline_runner(home, True)
+    def test_any_other_owner_message_reaches_the_manager(self):
+        run = _inline_runner(self.home, True)
         mgr = _manager_mock()
         with patch("hermes_cli.goals.GoalManager", return_value=mgr):
             asyncio.run(run(user_message=OWNER_OTHER, conversation_history=[], session_id=SID))
 
         mgr.on_owner_message.assert_called_once_with(OWNER_OTHER)
 
-    def test_not_called_with_the_gate_off(self, home):
-        run = _inline_runner(home, False)
+    def test_not_called_with_the_gate_off(self):
+        run = _inline_runner(self.home, False)
         mgr = _manager_mock()
         with patch("hermes_cli.goals.GoalManager", return_value=mgr):
             asyncio.run(run(user_message=OWNER_GO, conversation_history=[], session_id=SID))
 
         mgr.on_owner_message.assert_not_called()
 
-    def test_not_called_for_its_own_continuation(self, home):
+    def test_not_called_for_its_own_continuation(self):
         """The inline runner feeds its continuation straight to ``adapter._run_agent``; it never
         re-enters ``run_agent``, so one request applies exactly one owner message."""
-        _inline_runner(home, True)  # writes the config
+        _inline_runner(self.home, True)  # writes the config
         from gateway.platforms.api_server_goals import make_goal_run_agent
 
         adapter = _Adapter("first turn", "second turn")
@@ -346,13 +350,14 @@ class TestApiServerInline:
         mgr.on_owner_message.assert_called_once_with(OWNER_GO)
 
 
-def test_every_entry_point_is_wired():
-    """No goal loop entry point may miss the gate."""
-    sites = {
-        "cli": ("hermes_cli/cli_tui_runtime_mixin.py", "_apply_owner_message_to_goal("),
-        "webapp": ("tui_gateway/methods_prompt.py", "_apply_owner_message_to_goal(session, text)"),
-        "gateway": ("gateway/run_inbound.py", "await self._apply_owner_message_to_goal(event)"),
-        "api_server": ("gateway/platforms/api_server_goals.py", "mgr.on_owner_message("),
-    }
-    missing = [name for name, (src, call) in sites.items() if call not in _source(src)]
-    assert missing == []
+class TestEveryEntryPoint(unittest.TestCase):
+    def test_every_entry_point_is_wired(self):
+        """No goal loop entry point may miss the gate."""
+        sites = {
+            "cli": ("hermes_cli/cli_tui_runtime_mixin.py", "_apply_owner_message_to_goal("),
+            "webapp": ("tui_gateway/methods_prompt.py", "_apply_owner_message_to_goal(session, text)"),
+            "gateway": ("gateway/run_inbound.py", "await self._apply_owner_message_to_goal(event)"),
+            "api_server": ("gateway/platforms/api_server_goals.py", "mgr.on_owner_message("),
+        }
+        missing = [name for name, (src, call) in sites.items() if call not in _source(src)]
+        assert missing == []

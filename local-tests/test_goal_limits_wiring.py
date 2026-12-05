@@ -12,10 +12,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import tempfile
+import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
-
-import pytest
 
 from hermes_cli import goals
 
@@ -43,14 +44,17 @@ TURN_RESULT = {
 EXPECTED_TOOL_CALLS = 2
 
 
-@pytest.fixture
-def home(tmp_path, monkeypatch):
-    home = tmp_path / ".hermes"
-    home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    goals._DB_CACHE.clear()
-    yield home
-    goals._DB_CACHE.clear()
+class _HomeCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(dir="/tmp")
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name) / ".hermes"
+        self.home.mkdir()
+        env = patch.dict(os.environ, {"HERMES_HOME": str(self.home)})
+        env.start()
+        self.addCleanup(env.stop)
+        goals._DB_CACHE.clear()
+        self.addCleanup(goals._DB_CACHE.clear)
 
 
 def _config(home, **goal_keys) -> None:
@@ -107,22 +111,22 @@ class _CLI:
         return CLILoopsMixin._maybe_continue_goal_after_turn(self)
 
 
-class TestCLI:
+class TestCLI(_HomeCase):
     def test_call_site_reads_the_turn_result(self):
         src = _source("hermes_cli/cli_loops_mixin.py")
         assert 'count_turn_tool_calls(getattr(self, "_last_turn_result", None))' in src
         assert "tool_calls=_tool_calls" in src
 
-    def test_the_turns_tool_calls_reach_the_manager(self, home):
-        _config(home, limits={"idle_pause_after": 3})
+    def test_the_turns_tool_calls_reach_the_manager(self):
+        _config(self.home, limits={"idle_pause_after": 3})
         mgr = _manager_mock()
 
         _CLI(mgr, TURN_RESULT)._maybe_continue_goal_after_turn()
 
         assert _passed_tool_calls(mgr) == EXPECTED_TOOL_CALLS
 
-    def test_a_turn_without_a_tool_call_is_zero_not_unknown(self, home):
-        _config(home, limits={"idle_pause_after": 3})
+    def test_a_turn_without_a_tool_call_is_zero_not_unknown(self):
+        _config(self.home, limits={"idle_pause_after": 3})
         mgr = _manager_mock()
         result = dict(TURN_RESULT, messages=[
             {"role": "user", "content": GOAL}, {"role": "assistant", "content": ANSWER}],
@@ -136,7 +140,7 @@ class TestCLI:
 # ── entry point 2: the webapp (prompt.submit) ─────────────────────────
 
 
-class TestPromptSubmit:
+class TestPromptSubmit(_HomeCase):
     def test_call_site_reads_the_turn_result(self):
         src = _source("tui_gateway/prompt_turn.py")
         assert "tool_calls=count_turn_tool_calls(result)" in src
@@ -156,16 +160,16 @@ class TestPromptSubmit:
               patch.object(prompt_turn, "_plan_goal_compression_recovery", return_value=(None, None))):
             prompt_turn._goal_followup_after_turn(SID, session, result, "complete", ANSWER)
 
-    def test_the_turns_tool_calls_reach_the_manager(self, home):
-        _config(home, limits={"idle_pause_after": 3})
+    def test_the_turns_tool_calls_reach_the_manager(self):
+        _config(self.home, limits={"idle_pause_after": 3})
         mgr = _manager_mock()
 
         self._drive(mgr, TURN_RESULT)
 
         assert _passed_tool_calls(mgr) == EXPECTED_TOOL_CALLS
 
-    def test_a_turn_without_a_tool_call_is_zero_not_unknown(self, home):
-        _config(home, limits={"idle_pause_after": 3})
+    def test_a_turn_without_a_tool_call_is_zero_not_unknown(self):
+        _config(self.home, limits={"idle_pause_after": 3})
         mgr = _manager_mock()
         result = dict(TURN_RESULT, messages=[
             {"role": "user", "content": GOAL}, {"role": "assistant", "content": ANSWER}],
@@ -209,15 +213,15 @@ class _Runner:
         return await GatewayGoalsMixin._post_turn_goal_continuation(self, **kw)
 
 
-class TestGatewayPostTurn:
+class TestGatewayPostTurn(_HomeCase):
     def test_call_site_forwards_the_result_envelope(self):
         src = _source("gateway/run_goals.py")
         assert '{"agent_result": agent_result, "turn_agent": turn_agent}' in src
         assert "count_turn_tool_calls(agent_result)" in src
         assert "tool_calls=_tool_calls" in src
 
-    def test_the_turns_tool_calls_reach_the_manager(self, home):
-        _config(home, limits={"idle_pause_after": 3})
+    def test_the_turns_tool_calls_reach_the_manager(self):
+        _config(self.home, limits={"idle_pause_after": 3})
         mgr = _manager_mock()
 
         asyncio.run(_Runner(mgr)._post_turn_goal_continuation(
@@ -226,8 +230,8 @@ class TestGatewayPostTurn:
 
         assert _passed_tool_calls(mgr) == EXPECTED_TOOL_CALLS
 
-    def test_a_turn_without_a_tool_call_is_zero_not_unknown(self, home):
-        _config(home, limits={"idle_pause_after": 3})
+    def test_a_turn_without_a_tool_call_is_zero_not_unknown(self):
+        _config(self.home, limits={"idle_pause_after": 3})
         mgr = _manager_mock()
         result = dict(TURN_RESULT, messages=[
             {"role": "user", "content": GOAL}, {"role": "assistant", "content": ANSWER}],
@@ -256,7 +260,7 @@ class _Adapter:
         return []
 
 
-class TestApiServerInline:
+class TestApiServerInline(_HomeCase):
     def test_call_site_reads_the_turn_result(self):
         src = _source("gateway/platforms/api_server_goals.py")
         assert "goals.count_turn_tool_calls(result)" in src
@@ -270,21 +274,21 @@ class TestApiServerInline:
         assert run is not None
         return run
 
-    def test_the_turns_tool_calls_reach_the_manager(self, home):
+    def test_the_turns_tool_calls_reach_the_manager(self):
         adapter = _Adapter(TURN_RESULT)
-        run = self._runner(home, adapter)
+        run = self._runner(self.home, adapter)
         mgr = _manager_mock()
         with patch("hermes_cli.goals.GoalManager", return_value=mgr):
             asyncio.run(run(user_message=GOAL, conversation_history=[], session_id=SID))
 
         assert _passed_tool_calls(mgr) == EXPECTED_TOOL_CALLS
 
-    def test_a_turn_without_a_tool_call_is_zero_not_unknown(self, home):
+    def test_a_turn_without_a_tool_call_is_zero_not_unknown(self):
         result = dict(TURN_RESULT, messages=[
             {"role": "user", "content": GOAL}, {"role": "assistant", "content": ANSWER}],
             current_turn_user_idx=0)
         adapter = _Adapter(result)
-        run = self._runner(home, adapter)
+        run = self._runner(self.home, adapter)
         mgr = _manager_mock()
         with patch("hermes_cli.goals.GoalManager", return_value=mgr):
             asyncio.run(run(user_message=GOAL, conversation_history=[], session_id=SID))
@@ -292,13 +296,14 @@ class TestApiServerInline:
         assert _passed_tool_calls(mgr) == 0
 
 
-def test_every_entry_point_passes_tool_calls():
-    """No goal loop entry point may leave the tool-call count unknown."""
-    sites = {
-        "cli": ("hermes_cli/cli_loops_mixin.py", "tool_calls=_tool_calls"),
-        "webapp": ("tui_gateway/prompt_turn.py", "tool_calls=count_turn_tool_calls(result)"),
-        "gateway": ("gateway/run_goals.py", "tool_calls=_tool_calls"),
-        "api_server": ("gateway/platforms/api_server_goals.py", "tool_calls=_tool_calls"),
-    }
-    missing = [name for name, (src, call) in sites.items() if call not in _source(src)]
-    assert missing == []
+class TestEveryEntryPoint(unittest.TestCase):
+    def test_every_entry_point_passes_tool_calls(self):
+        """No goal loop entry point may leave the tool-call count unknown."""
+        sites = {
+            "cli": ("hermes_cli/cli_loops_mixin.py", "tool_calls=_tool_calls"),
+            "webapp": ("tui_gateway/prompt_turn.py", "tool_calls=count_turn_tool_calls(result)"),
+            "gateway": ("gateway/run_goals.py", "tool_calls=_tool_calls"),
+            "api_server": ("gateway/platforms/api_server_goals.py", "tool_calls=_tool_calls"),
+        }
+        missing = [name for name, (src, call) in sites.items() if call not in _source(src)]
+        assert missing == []

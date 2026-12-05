@@ -17,10 +17,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import tempfile
+import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
-
-import pytest
 
 from hermes_cli import goals
 
@@ -42,14 +43,17 @@ TURN_RESULT = {
 }
 
 
-@pytest.fixture
-def home(tmp_path, monkeypatch):
-    home = tmp_path / ".hermes"
-    home.mkdir()
-    monkeypatch.setenv("HERMES_HOME", str(home))
-    goals._DB_CACHE.clear()
-    yield home
-    goals._DB_CACHE.clear()
+class _HomeCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(dir="/tmp")
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name) / ".hermes"
+        self.home.mkdir()
+        env = patch.dict(os.environ, {"HERMES_HOME": str(self.home)})
+        env.start()
+        self.addCleanup(env.stop)
+        goals._DB_CACHE.clear()
+        self.addCleanup(goals._DB_CACHE.clear)
 
 
 def _config(home, **goal_keys) -> None:
@@ -110,31 +114,31 @@ class _CLI:
         return CLILoopsMixin._maybe_continue_goal_after_turn(self)
 
 
-class TestCLI:
+class TestCLI(_HomeCase):
     def test_call_site_queues_the_continuation_prompt(self):
         src = _source("hermes_cli/cli_loops_mixin.py")
         assert 'prompt = decision.get("continuation_prompt")' in src
         assert "self._pending_input.put(prompt)" in src
 
-    def test_the_item_prompt_becomes_the_next_turns_input(self, home):
-        _config(home, multi=True)
+    def test_the_item_prompt_becomes_the_next_turns_input(self):
+        _config(self.home, multi=True)
         cli = _CLI(_manager_mock())
 
         cli._maybe_continue_goal_after_turn()
 
         assert cli._pending_input.items == [CONT_PROMPT]
 
-    def test_no_continuation_queues_nothing(self, home):
-        _config(home, multi=True)
+    def test_no_continuation_queues_nothing(self):
+        _config(self.home, multi=True)
         cli = _CLI(_manager_mock(should_continue=False))
 
         cli._maybe_continue_goal_after_turn()
 
         assert cli._pending_input.items == []
 
-    def test_an_empty_prompt_queues_nothing(self, home):
+    def test_an_empty_prompt_queues_nothing(self):
         """A continue decision without a prompt must not send an empty user turn."""
-        _config(home, multi=True)
+        _config(self.home, multi=True)
         cli = _CLI(_manager_mock(prompt=""))
 
         cli._maybe_continue_goal_after_turn()
@@ -145,7 +149,23 @@ class TestCLI:
 # ── caller 2: the webapp (prompt.submit) ──────────────────────────────
 
 
-class TestWebapp:
+class _NullLock:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class _Admitted:
+    def __enter__(self):
+        return True
+
+    def __exit__(self, *exc):
+        return False
+
+
+class TestWebapp(_HomeCase):
     def test_call_site_returns_the_prompt_as_the_followup(self):
         src = _source("tui_gateway/prompt_turn.py")
         assert 'cont_prompt := decision.get("continuation_prompt") or ""' in src
@@ -162,17 +182,17 @@ class TestWebapp:
               patch.object(prompt_turn, "_plan_goal_compression_recovery", return_value=(None, None))):
             return prompt_turn._goal_followup_after_turn(SID, session, TURN_RESULT, "complete", ANSWER)
 
-    def test_the_item_prompt_becomes_the_followup_turn(self, home):
-        _config(home, multi=True)
+    def test_the_item_prompt_becomes_the_followup_turn(self):
+        _config(self.home, multi=True)
 
         assert self._followup(_manager_mock()) == CONT_PROMPT
 
-    def test_no_continuation_chains_nothing(self, home):
-        _config(home, multi=True)
+    def test_no_continuation_chains_nothing(self):
+        _config(self.home, multi=True)
 
         assert not self._followup(_manager_mock(should_continue=False))
 
-    def test_the_followup_is_submitted_as_a_user_prompt(self, home):
+    def test_the_followup_is_submitted_as_a_user_prompt(self):
         """``_run_post_turn_followups`` hands the prompt to the submit path, not to a notice.
 
         The bodies in this module reference server.py globals bare (``method_ctx.bind_module``
@@ -194,22 +214,6 @@ class TestWebapp:
             prompt_turn._run_post_turn_followups(None, SID, session, TURN_RESULT, CONT_PROMPT)
 
         assert sent == [CONT_PROMPT]
-
-
-class _NullLock:
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-
-class _Admitted:
-    def __enter__(self):
-        return True
-
-    def __exit__(self, *exc):
-        return False
 
 
 # ── caller 3: the gateway post-turn hook ──────────────────────────────
@@ -268,7 +272,7 @@ class _Runner:
         return await GatewayGoalsMixin._post_turn_goal_continuation(self, **kw)
 
 
-class TestGateway:
+class TestGateway(_HomeCase):
     def test_call_site_enqueues_the_prompt_as_an_event(self):
         src = _source("gateway/run_goals.py")
         assert 'prompt = decision.get("continuation_prompt") or ""' in src
@@ -281,8 +285,8 @@ class TestGateway:
             agent_result=TURN_RESULT))
         return runner
 
-    def test_the_item_prompt_becomes_the_next_turns_event_text(self, home):
-        _config(home, multi=True)
+    def test_the_item_prompt_becomes_the_next_turns_event_text(self):
+        _config(self.home, multi=True)
 
         runner = self._drive(_manager_mock())
 
@@ -291,24 +295,24 @@ class TestGateway:
         assert session_key == SID
         assert event.text == CONT_PROMPT
 
-    def test_the_continuation_event_is_a_user_text_turn(self, home):
+    def test_the_continuation_event_is_a_user_text_turn(self):
         """Not an internal event: the model must see it as the user's next message."""
         from gateway.platforms.event import MessageType
 
-        _config(home, multi=True)
+        _config(self.home, multi=True)
 
         _, event, _ = self._drive(_manager_mock()).enqueued[0]
 
         assert event.message_type == MessageType.TEXT
         assert event.internal is False
 
-    def test_no_continuation_enqueues_nothing(self, home):
-        _config(home, multi=True)
+    def test_no_continuation_enqueues_nothing(self):
+        _config(self.home, multi=True)
 
         assert self._drive(_manager_mock(should_continue=False)).enqueued == []
 
-    def test_an_empty_prompt_enqueues_nothing(self, home):
-        _config(home, multi=True)
+    def test_an_empty_prompt_enqueues_nothing(self):
+        _config(self.home, multi=True)
 
         assert self._drive(_manager_mock(prompt="")).enqueued == []
 
@@ -329,7 +333,7 @@ class _InlineAdapter:
         return [{"role": "assistant", "content": ANSWER}]
 
 
-class TestApiServerInline:
+class TestApiServerInline(_HomeCase):
     def test_call_site_reruns_the_turn_with_the_prompt_as_user_message(self):
         src = _source("gateway/platforms/api_server_goals.py")
         assert 'prompt = decision.get("continuation_prompt") or ""' in src
@@ -343,10 +347,10 @@ class TestApiServerInline:
         assert run is not None
         return run
 
-    def test_the_item_prompt_becomes_the_next_turns_user_message(self, home):
+    def test_the_item_prompt_becomes_the_next_turns_user_message(self):
         # Two turns: the first is judged "continue", the second ends the loop.
         adapter = _InlineAdapter(TURN_RESULT, TURN_RESULT)
-        run = self._runner(home, adapter)
+        run = self._runner(self.home, adapter)
         mgr = _manager_mock()
         mgr.evaluate_after_turn.side_effect = [
             {"should_continue": True, "continuation_prompt": CONT_PROMPT, "message": "",
@@ -361,18 +365,18 @@ class TestApiServerInline:
         assert adapter.calls[0]["user_message"] == GOAL
         assert adapter.calls[1]["user_message"] == CONT_PROMPT
 
-    def test_no_continuation_runs_one_turn(self, home):
+    def test_no_continuation_runs_one_turn(self):
         adapter = _InlineAdapter(TURN_RESULT)
-        run = self._runner(home, adapter)
+        run = self._runner(self.home, adapter)
         mgr = _manager_mock(should_continue=False)
         with patch("hermes_cli.goals.GoalManager", return_value=mgr):
             asyncio.run(run(user_message=GOAL, conversation_history=[], session_id=SID))
 
         assert len(adapter.calls) == 1
 
-    def test_an_empty_prompt_runs_one_turn(self, home):
+    def test_an_empty_prompt_runs_one_turn(self):
         adapter = _InlineAdapter(TURN_RESULT)
-        run = self._runner(home, adapter)
+        run = self._runner(self.home, adapter)
         mgr = _manager_mock(prompt="")
         with patch("hermes_cli.goals.GoalManager", return_value=mgr):
             asyncio.run(run(user_message=GOAL, conversation_history=[], session_id=SID))
@@ -380,13 +384,14 @@ class TestApiServerInline:
         assert len(adapter.calls) == 1
 
 
-def test_every_caller_sends_the_continuation_as_the_next_turn():
-    """No goal loop caller may read the item prompt and then drop it."""
-    sites = {
-        "cli": ("hermes_cli/cli_loops_mixin.py", "self._pending_input.put(prompt)"),
-        "webapp": ("tui_gateway/prompt_turn.py", "goal_followup = cont_prompt"),
-        "gateway": ("gateway/run_goals.py", "self._synthetic_prompt_event(source, prompt)"),
-        "api_server": ("gateway/platforms/api_server_goals.py", "user_message=prompt"),
-    }
-    missing = [name for name, (src, call) in sites.items() if call not in _source(src)]
-    assert missing == []
+class TestEveryCaller(unittest.TestCase):
+    def test_every_caller_sends_the_continuation_as_the_next_turn(self):
+        """No goal loop caller may read the item prompt and then drop it."""
+        sites = {
+            "cli": ("hermes_cli/cli_loops_mixin.py", "self._pending_input.put(prompt)"),
+            "webapp": ("tui_gateway/prompt_turn.py", "goal_followup = cont_prompt"),
+            "gateway": ("gateway/run_goals.py", "self._synthetic_prompt_event(source, prompt)"),
+            "api_server": ("gateway/platforms/api_server_goals.py", "user_message=prompt"),
+        }
+        missing = [name for name, (src, call) in sites.items() if call not in _source(src)]
+        assert missing == []
