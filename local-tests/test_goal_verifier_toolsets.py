@@ -73,24 +73,24 @@ class VerifierToolsetsTest(unittest.TestCase):
             self.addCleanup(patcher.stop)
         return SubagentLifecycleService(lambda: WEBHOOK_PARENT), seen
 
-    def test_read_mode_webhook_parent_gets_file_and_terminal_and_verdict(self):
+    def test_read_mode_webhook_parent_without_read_toolsets_falls_back(self):
         from hermes_cli.goal_verifier import run_verifier
 
         self._config("read")
         service, seen = self._real_service()
-        result = run_verifier("make file x", "done", service=service, parent_agent=WEBHOOK_PARENT)
-        self.assertTrue(result is not None and result[0] == "done")
-        self.assertEqual(set(seen["toolsets"]), {"file", "terminal"})
+        self.assertIsNone(run_verifier("make file x", "done", service=service, parent_agent=WEBHOOK_PARENT))
+        self.assertEqual(seen, {})
 
-    def test_read_mode_request_carries_the_flag_and_both_toolsets(self):
+    def test_read_mode_request_is_the_intersection_with_the_parent(self):
         from hermes_cli.goal_verifier import run_verifier
 
         self._config("read")
         service = _CapturingService()
-        run_verifier("g", "c", service=service, parent_agent=WEBHOOK_PARENT)
+        parent = SimpleNamespace(session_id="p", enabled_toolsets=["file", "web"])
+        run_verifier("g", "c", service=service, parent_agent=parent)
         request = service.requests[0]
-        self.assertEqual(set(request.allowed_toolsets), {"file", "terminal"})
-        self.assertTrue(request.grant_read_toolsets is True and request.read_only_tools)
+        self.assertEqual(set(request.allowed_toolsets), {"file"})
+        self.assertTrue(request.read_only_tools)
 
     def _check_inherit_mode_webhook_parent_has_no_read_toolsets(self, mode):
         from hermes_cli.goal_verifier import run_verifier
@@ -139,13 +139,9 @@ class VerifierToolsetsTest(unittest.TestCase):
         service = SubagentLifecycleService(lambda: WEBHOOK_PARENT)
         with self.assertRaisesRegex(SubagentLifecycleError, "broaden"):
             service.launch(SubagentLaunchRequest(goal="g", allowed_toolsets=("file", "terminal")))
-        with self.assertRaisesRegex(SubagentLifecycleError, "only together with read_only_tools"):
+        with self.assertRaisesRegex(SubagentLifecycleError, "broaden"):
             service.launch(SubagentLaunchRequest(
-                goal="g", allowed_toolsets=("file",), grant_read_toolsets=True))
-        with self.assertRaisesRegex(SubagentLifecycleError, "only file and terminal"):
-            service.launch(SubagentLaunchRequest(
-                goal="g", allowed_toolsets=("web",), read_only_tools=("terminal",),
-                grant_read_toolsets=True))
+                goal="g", allowed_toolsets=("file",), read_only_tools=("read_file",)))
 
 
 if __name__ == "__main__":

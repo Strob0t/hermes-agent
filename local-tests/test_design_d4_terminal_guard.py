@@ -41,12 +41,11 @@ def _detector_blocks(command: str) -> bool:
 
 
 def _table() -> str:
-    rows = ["command | regex blocks | detect_dangerous_command blocks | guard blocks"]
+    rows = ["command | detect_dangerous_command blocks | guard blocks"]
     for kind, commands in (("mutating", MUTATING), ("read-only", READ_ONLY)):
         for command in commands:
             rows.append(" | ".join((
                 f"{command}  [{kind}]",
-                str(bool(plugins.MUTATING_COMMAND_RE.search(command))),
                 str(_detector_blocks(command)),
                 str(_guard_blocks(command)),
             )))

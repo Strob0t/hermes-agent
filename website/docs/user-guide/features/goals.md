@@ -257,7 +257,6 @@ Every goal key in `~/.hermes/config.yaml`, with its default. With all defaults t
 | `goals.judge.response_window` | `head` | `head`, `head_tail` | Part of the last reply the judge sees: first 4000 chars, or first 2000 + last 2000. |
 | `goals.judge.mode` | `llm` | `llm`, `verifier` | `llm` rates the last reply; `verifier` runs a fresh child with read-only tools that re-runs the goal check. |
 | `goals.judge.verifier_fallback` | `llm` | `llm`, `none` | When the verifier cannot run: ask the llm judge, or fail closed (verdict `continue`, never `done`). |
-| `goals.judge.verifier_toolsets` | `inherit` | `inherit`, `read` | Toolsets of the verifier child: `inherit` narrows `file`/`terminal` to what the judged turn has; `read` gives `file` + `terminal` on every platform, read-only. |
 | `goals.judge.verifier_subgoals` | `false` | `true`, `false` | With `judge.mode: verifier`: give the `/subgoal` criteria to the verifier child as extra completion criteria. Off = only the llm judge sees them. |
 | `goals.judge.on_error` | `continue` | `continue`, `pause` | On judge failures keep looping, or pause after `max_errors` failures in a row. |
 | `goals.judge.max_errors` | `3` | integer > 0 | Judge failures in a row before `on_error: pause` pauses the goal. |
@@ -275,9 +274,9 @@ Every goal key in `~/.hermes/config.yaml`, with its default. With all defaults t
 
 Webhook routes: a webhook turn has only the `hermes-webhook` toolset, with no `file` and no `terminal`.
 With `goals.judge.mode: verifier` and `goals.judge.verifier_fallback: none`, the fail-closed verifier must read files to give a `done` verdict.
-Set `goals.judge.verifier_toolsets: read` to verify webhook goals: the verifier child then gets `file` and `terminal` without a route `toolsets:` grant.
-The child stays read-only: the read-only tool whitelist applies, and a command guard refuses terminal commands that can change state (for example `rm`, `mv`, `touch`, `sed -i`, `git commit`, output redirects, `python -c`).
-With the default `inherit`, a webhook goal needs `toolsets: [file, terminal]` in its route config, or the verifier cannot read and the goal never reaches done.
+The verifier child gets `file` and `terminal` only as the intersection with the toolsets of the judged turn; it never gains reach.
+The child stays read-only: the read-only tool whitelist applies, and the central dangerous-command detector guards its terminal.
+A webhook goal needs `toolsets: [file, terminal]` in its route config, or the verifier cannot read and the goal never reaches done.
 
 ## Example walkthrough
 
