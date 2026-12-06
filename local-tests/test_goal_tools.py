@@ -125,7 +125,7 @@ class TestGoalSet(HomeCase):
         result = _two_goals("s-gt-1")
 
         mgr = goals.GoalManager(session_id="s-gt-1", default_max_turns=20)
-        self.assertEqual([(i.id, i.text, i.check, i.status) for i in mgr.state.items], [
+        self.assertEqual([(i.id, i.text, i.check, i.status) for i in mgr.state.subgoals], [
             ("a", "write the changelog", "test -s CHANGELOG.md", "open"),
             ("b", "tag the release", "git tag | grep v1", "open"),
         ])

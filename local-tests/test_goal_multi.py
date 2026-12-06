@@ -117,7 +117,7 @@ class TestMulti(HomeCase):
         mgr = _manager(self.home, True, "s-multi-7")
         reloaded = goals.GoalManager(session_id="s-multi-7", default_max_turns=20)
 
-        self.assertEqual([i.id for i in reloaded.state.items], ["a", "b"])
+        self.assertEqual([i.id for i in reloaded.state.subgoals], ["a", "b"])
         self.assertEqual(reloaded.item("b").check, "git tag | grep v1")
 
     def test_state_without_items_loads_unchanged(self):
@@ -126,7 +126,7 @@ class TestMulti(HomeCase):
 
         state = goals.GoalState.from_json(raw)
 
-        self.assertEqual(state.items, [])
+        self.assertEqual(state.subgoals, [])
         self.assertEqual(state.goal, "old goal")
 
 

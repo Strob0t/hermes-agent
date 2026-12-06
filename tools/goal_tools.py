@@ -192,6 +192,7 @@ def goal_set(goals: Any, session_id: Optional[str] = None) -> str:
             else:
                 mgr.update_item(item_id, text, check)
                 rescoped.append(item_id)
+                mgr.reopen_answered(item_id)
         except (ValueError, KeyError, RuntimeError) as exc:
             return tool_error(f"{item_id}: {exc}")
     note = ", ".join(part for part in (
@@ -213,7 +214,7 @@ def goal_status(session_id: Optional[str] = None) -> str:
     if not mgr.has_goal():
         return "No goal is set for this session. Use goal_set first."
     lines = [_items_report(mgr)]
-    for item in mgr.state.items:
+    for item in mgr.state.checked_subgoals():
         detail = [f"{item.id}: status {item.status}", f"check: {item.check or '(none)'}"]
         if item.last_verdict:
             detail.append(f"last judge verdict: {item.last_verdict}")

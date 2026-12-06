@@ -78,7 +78,7 @@ class TestResume(HomeCase):
 
         self.assertEqual(state.status, "done")
         self.assertEqual(mgr.state.status, "done")
-        self.assertTrue(all(i.status == "done" for i in mgr.state.items))
+        self.assertTrue(all(i.status == "done" for i in mgr.state.subgoals))
 
     def test_resume_command_reports_the_goal_stays_done(self):
         from hermes_cli import goal_command
@@ -119,7 +119,7 @@ class TestNewSessionGoal(HomeCase):
         mgr.set("ship the hotfix")
 
         self.assertIsNone(mgr.item("b"))
-        self.assertEqual([i.id for i in mgr.state.items], ["a"])
+        self.assertEqual([i.id for i in mgr.state.subgoals], ["a"])
 
     def test_a_done_item_is_not_judged_again_under_the_new_goal(self):
         mgr = _confirmed(self, self.home, "s-sticky-8")
@@ -190,4 +190,4 @@ class TestMultiOff(HomeCase):
 
         mgr.set("ship the hotfix")
 
-        self.assertEqual(mgr.state.items, [])
+        self.assertEqual(mgr.state.subgoals, [])
