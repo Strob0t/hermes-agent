@@ -14,6 +14,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from hermes_cli import goal_restart, goals
@@ -64,12 +65,14 @@ class _Runner:
     """The runner contract ``resume_interrupted_goals`` drives."""
 
     def __init__(self, *, resume_pending: bool = False, queue_ok: bool = True):
-        self._resume_pending = resume_pending
+        entry = SimpleNamespace(session_id=SID, session_key="telegram:dm:1")
+        self.session_store = SimpleNamespace(lookup_by_session_id=lambda sid: entry)
+        self._running = resume_pending
         self._queue_ok = queue_ok
         self.queued: list[tuple[str, str, str]] = []
 
-    def _goal_restart_resume_pending(self, session_id):
-        return self._resume_pending
+    def _is_session_running(self, session_key):
+        return self._running
 
     async def _queue_goal_restart_continuation(self, session_id, platform, prompt):
         self.queued.append((session_id, platform, prompt))
@@ -391,8 +394,10 @@ class TestWiring(_HomeCase):
     def test_the_runner_implements_the_contract(self):
         from gateway.run_goals import GatewayGoalsMixin
 
-        for hook in ("_goal_restart_resume_pending", "_queue_goal_restart_continuation",
-                     "_resume_interrupted_goals", "_goal_turn_session_id"):
+        from gateway.run import GatewayRunner
+
+        assert callable(getattr(GatewayRunner, "_goal_restart_resume_pending", None))
+        for hook in ("_queue_goal_restart_continuation", "_resume_interrupted_goals", "_goal_turn_session_id"):
             assert callable(getattr(GatewayGoalsMixin, hook, None)), hook
 
     def test_the_api_server_platform_takes_the_inline_route(self):
@@ -440,24 +445,23 @@ class TestWiring(_HomeCase):
 
         assert ok is False
 
-    def test_resume_pending_reads_the_session_entry(self):
-        from gateway.run_goals import GatewayGoalsMixin
-
+    def test_ownership_follows_the_slot_not_the_flag(self):
         runner = MagicMock()
+        runner.session_authority = None
+        runner.session_authorities = None
         runner.session_store.lookup_by_session_id.return_value = MagicMock(resume_pending=True)
-        assert GatewayGoalsMixin._goal_restart_resume_pending(runner, SID) is True
+        runner._is_session_running.return_value = False
+        assert goal_restart.session_owned(runner, SID) is False
 
-        runner.session_store.lookup_by_session_id.return_value = MagicMock(resume_pending=False)
-        assert GatewayGoalsMixin._goal_restart_resume_pending(runner, SID) is False
+        runner._is_session_running.return_value = True
+        assert goal_restart.session_owned(runner, SID) is True
 
-    def test_a_failed_session_lookup_defers_to_the_existing_path(self):
+    def test_a_failed_session_lookup_defers_to_the_existing_owner(self):
         """Unknown must not risk a double turn."""
-        from gateway.run_goals import GatewayGoalsMixin
-
         runner = MagicMock()
         runner.session_store.lookup_by_session_id.side_effect = RuntimeError("db down")
 
-        assert GatewayGoalsMixin._goal_restart_resume_pending(runner, SID) is True
+        assert goal_restart.session_owned(runner, SID) is True
 
     def test_the_gateway_marker_session_id_is_empty_without_the_key(self):
         _config(self.home)

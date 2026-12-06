@@ -148,10 +148,13 @@ def make_goal_run_agent(adapter: Any) -> Optional[Callable[..., Awaitable[tuple]
         async def run_marked_turn(**kwargs: Any) -> tuple:
             sid = kwargs.get("session_id") or session_id
             await _in_executor(lambda: note_goal_turn_start(sid, "api_server"))
+            turn = None
             try:
-                return await adapter._run_agent(**kwargs)
+                turn = await adapter._run_agent(**kwargs)
+                return turn
             finally:
-                await _in_executor(lambda: note_goal_turn_end(sid))
+                _res = turn[0] if isinstance(turn, tuple) and turn else None
+                await _in_executor(lambda: note_goal_turn_end(sid, _res))
 
         responses: list[str] = []
         result, usage = await run_marked_turn(**run_kwargs)

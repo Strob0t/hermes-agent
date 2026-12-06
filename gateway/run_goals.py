@@ -490,19 +490,6 @@ class GatewayGoalsMixin:
             return ""
         return str(getattr(entry, "session_id", "") or "")
 
-    def _goal_restart_resume_pending(self, session_id: str) -> bool:
-        """True when the existing resume_pending path already owns this session's next turn.
-
-        ``_schedule_resume_pending_sessions`` (gateway/run_startup.py) resumes a push-platform
-        session the shutdown marked; a goal continuation on top of it would be a second turn.
-        """
-        try:
-            entry = self.session_store.lookup_by_session_id(str(session_id))
-        except Exception as exc:
-            logger.debug("goal restart: session lookup failed for %s: %s", session_id, exc)
-            return True  # unknown: let the existing path own it rather than risk a double turn
-        return bool(entry is not None and getattr(entry, "resume_pending", False))
-
     async def _queue_goal_restart_continuation(
         self, session_id: str, platform: str, prompt: str,
     ) -> bool:
