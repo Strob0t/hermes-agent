@@ -1,7 +1,7 @@
 """``goals.resume_on_start``: a goal turn a restart cut off gets exactly one continuation.
 
 Hermes resumes a restart-interrupted session only for sessions in ``GatewayRunner._running_agents``
-(``gateway/run_shutdown.py::_mark_running_sessions_resume_pending``). An API-server run is not in
+(``gateway/run_shutdown.py``, the pre-drain mark). An API-server run is not in
 that map (``gateway/run_shutdown.py`` counts it separately as ``_active_api_run_count``), and a
 local or authority turn settles as ``interrupted`` and is never replayed. So a goal loop that was
 mid-turn when the process went down simply stops: the goal stays ``active`` with nobody driving it.
@@ -13,7 +13,8 @@ This module closes that gap for goal turns only:
    session id, the platform, this process's ``boot_id``, the start time and how many restart
    resumes this turn already had.
 2. ``note_goal_turn_end`` removes the marker when the turn ends — on the normal path and on an
-   exception after the turn, so only a process that DIED mid-turn leaves one behind.
+   exception after the turn. A turn the shutdown drain interrupted keeps it, as does a process
+   that DIED mid-turn.
 3. ``resume_interrupted_goals`` runs once per gateway start. Every marker of another boot whose goal
    is still active is a goal turn the restart cut off: it is claimed (one atomic ``state_meta``
    write, so a second scan queues nothing) and exactly one continuation is queued for that session
@@ -27,8 +28,7 @@ With the key off no marker is written and the scan returns 0 without reading any
 upsert to the empty string; an empty or unparseable value reads as no marker.
 
 Runner contract of ``resume_interrupted_goals`` (implemented by ``GatewayGoalsMixin``):
-``_goal_restart_resume_pending(session_id)`` is True when the existing resume_pending path already
-owns that session's next turn, and ``_queue_goal_restart_continuation(session_id, platform, prompt)``
+``session_owned`` reads the runner's session store, slot and admissions; ``_queue_goal_restart_continuation(session_id, platform, prompt)``
 queues the one continuation and reports whether it did.
 """
 
@@ -44,6 +44,7 @@ logger = logging.getLogger(__name__)
 
 MARKER_PREFIX = "goal:running:"
 RESTART_LIMIT_REASON = "restart limit"
+DRAIN_EXIT_REASON = "interrupted_by_system(gateway_shutdown)"
 DEFAULT_MAX_RESTART_RESUMES = 3
 
 # Identity of THIS process start. A marker carrying it belongs to a live turn of this process (or to
@@ -140,9 +141,17 @@ def note_goal_turn_start(session_id: Any, platform: Any) -> Optional[dict]:
     return marker
 
 
-def note_goal_turn_end(session_id: Any) -> None:
-    """Drop the running marker of a finished goal turn. Never raises: a turn must end either way."""
-    if not session_id or not resume_on_start_enabled():
+def drain_interrupted(result: Any) -> bool:
+    """True when the gateway drain cut the turn short: the restart resume still owes it a turn."""
+    return isinstance(result, dict) and result.get("turn_exit_reason") == DRAIN_EXIT_REASON
+
+
+def note_goal_turn_end(session_id: Any, result: Any = None) -> None:
+    """Drop the running marker of a finished goal turn. Never raises: a turn must end either way.
+
+    A turn the shutdown drain interrupted (``result``) keeps its marker for the next start.
+    """
+    if not session_id or not resume_on_start_enabled() or drain_interrupted(result):
         return
     db = _session_db()
     if db is None:
@@ -186,9 +195,9 @@ async def resume_interrupted_goals(boot: str, runner: Any) -> int:
             # The goal was finished, paused or cleared before the restart: nothing to continue.
             note_goal_turn_end(session_id)
             continue
-        if _resume_pending(runner, session_id):
-            # The existing resume_pending path already owns this session's next turn; a second one
-            # would double the continuation.
+        if session_owned(runner, session_id):
+            # A running turn or a committed admission already owns this session's next turn; a
+            # second one would double the continuation.
             note_goal_turn_end(session_id)
             continue
         resumes = int(marker.get("resumes") or 0)
@@ -226,15 +235,24 @@ async def resume_interrupted_goals(boot: str, runner: Any) -> int:
     return resumed
 
 
-def _resume_pending(runner: Any, session_id: str) -> bool:
-    hook = getattr(runner, "_goal_restart_resume_pending", None)
-    if hook is None:
-        return False
+def session_owned(runner: Any, session_id: str) -> bool:
+    """True when a running turn slot or a committed admission already owns the session's next turn.
+
+    Same ownership test as the startup auto-resume: skip a session that holds an admission, and one
+    whose slot is running or claimed (``_AGENT_PENDING_SENTINEL``). The restart flag on the
+    session entry is not read.
+    """
     try:
-        return bool(hook(session_id))
+        entry = runner.session_store.lookup_by_session_id(str(session_id))
+        if entry is None:
+            return False
+        from gateway.session_authorities import all_authorities, holds_admission
+        if any(holds_admission(authority, entry.session_id) for authority in all_authorities(runner)):
+            return True
+        return bool(runner._is_session_running(entry.session_key))
     except Exception as exc:
-        logger.debug("goal restart: resume_pending check failed for %s: %s", session_id, exc)
-        return True  # unknown: let the existing path own it rather than risk a double turn
+        logger.debug("goal restart: ownership check failed for %s: %s", session_id, exc)
+        return True  # unknown: let the existing owner keep it rather than risk a double turn
 
 
 async def _queue(runner: Any, session_id: str, platform: str, prompt: str) -> bool:
@@ -249,7 +267,7 @@ async def _queue(runner: Any, session_id: str, platform: str, prompt: str) -> bo
 
 
 __all__ = [
-    "MARKER_PREFIX", "RESTART_LIMIT_REASON", "boot_id", "max_restart_resumes",
-    "note_goal_turn_end", "note_goal_turn_start", "read_marker", "resume_interrupted_goals",
+    "MARKER_PREFIX", "RESTART_LIMIT_REASON", "boot_id", "drain_interrupted", "max_restart_resumes",
+    "note_goal_turn_end", "note_goal_turn_start", "read_marker", "resume_interrupted_goals", "session_owned",
     "resume_on_start_enabled",
 ]

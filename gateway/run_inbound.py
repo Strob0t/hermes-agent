@@ -1450,6 +1450,7 @@ class GatewayInboundMixin(
             _goal_turn_sid = await self._goal_turn_session_id(event, source)
             await asyncio.to_thread(
                 note_goal_turn_start, _goal_turn_sid, getattr(source.platform, "value", source.platform))
+            _agent_result = None
             try:
                 # Filled by the turn with its agent: the running-agent slot is released before the
                 # post-turn hooks below run, so they cannot look the agent up any more.
@@ -1476,9 +1477,8 @@ class GatewayInboundMixin(
                     logger.debug("post-turn hook failed: %s", _goal_exc)
                 return _agent_result
             finally:
-                # Also on an exception after the turn: only a process that DIED mid-turn may leave
-                # a marker behind.
-                await asyncio.to_thread(note_goal_turn_end, _goal_turn_sid)
+                # Also on an exception after the turn; a drain-interrupted turn keeps its marker.
+                await asyncio.to_thread(note_goal_turn_end, _goal_turn_sid, _agent_result)
         finally:
             # One-shot restore (/moa, /model --once) must run on EVERY exit path (success,
             # exception, interrupt); the generation guard makes a displaced turn's finalizer a no-op.
