@@ -95,7 +95,7 @@ class TestGoalDecisionBlock(unittest.TestCase):
 
         # no open items are left, so the session pauses on the owner item rather than finishing.
         mgr = goals.GoalManager(session_id="s-gd-3", default_max_turns=20)
-        self.assertEqual([i.status for i in mgr.state.items], ["owner", "blocked"])
+        self.assertEqual([i.status for i in mgr.state.subgoals], ["owner", "blocked"])
         self.assertNotEqual(mgr.state.status, "done")
 
     def test_a_done_item_is_refused(self):

@@ -15,6 +15,7 @@ import logging
 import threading
 import time
 
+from hermes_cli.goal_subgoals import subgoal_texts
 from .method_ctx import HandlerRegistry, bind_module
 
 _registry = HandlerRegistry()
@@ -56,7 +57,7 @@ def _safe_goal_snapshot(state) -> dict | None:
         "turns_used": state.turns_used,
         "max_turns": state.max_turns,
         "contract": state.contract.to_dict(),
-        "subgoals": list(state.subgoals),
+        "subgoals": subgoal_texts(state),
         "gates": [
             {
                 "command": gate.command,
