@@ -490,6 +490,12 @@ class GatewayGoalsMixin:
             return ""
         return str(getattr(entry, "session_id", "") or "")
 
+    def _goal_restart_resume_pending(self, session_id: str) -> bool:
+        """Whether an admission or a claimed session slot already owns the session's next turn."""
+        from hermes_cli import goal_restart
+        return goal_restart.session_owned(self, session_id)
+
+
     async def _queue_goal_restart_continuation(
         self, session_id: str, platform: str, prompt: str,
     ) -> bool:
