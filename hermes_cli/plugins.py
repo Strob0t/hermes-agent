@@ -1200,12 +1200,56 @@ class _PreToolCallDirective:
     modified_args: Optional[dict[str, Any]] = None
 
 
-MUTATING_COMMAND_RE = re.compile(
-    r"(^|[;&|(`]\s*|\bsudo\s+|\bxargs\s+)(rm|mv|cp|tee|chmod|chown|ln|mkdir|rmdir|touch|truncate|dd|install"
-    r"|kill|pkill|systemctl|docker|pip|apt|apt-get|npm|curl\s+[^|]*-X\s*(POST|PUT|DELETE|PATCH))\b"
-    r"|sed\s+-i|\bgit\s+(commit|push|reset|checkout|merge|rebase|tag|branch\s+-[dD]|stash|clean)"
-    r"|(^|[^0-9&>])>{1,2}(?!&)|\bpython[0-9.]*\s+-c\b"
-)
+_READ_COMMANDS = frozenset({
+    "cat", "ls", "grep", "egrep", "fgrep", "rg", "head", "tail", "wc", "find", "stat", "file", "du", "df",
+    "pwd", "echo", "printf", "sort", "uniq", "cut", "tr", "diff", "cmp", "basename", "dirname", "realpath",
+    "readlink", "which", "whoami", "date", "true", "false", "test", "[", "nl", "tac", "column", "jq",
+    "sqlite3", "python", "python3", "git",
+})
+_READ_GIT_SUBCOMMANDS = frozenset({
+    "status", "log", "diff", "show", "blame", "rev-parse", "ls-files", "ls-tree", "cat-file", "describe",
+    "shortlog", "grep", "rev-list", "show-ref",
+})
+_SQL_WRITE_RE = re.compile(
+    r"\b(insert|update|delete|drop|alter|create|replace|attach|detach|pragma|vacuum|reindex)\b", re.I)
+_SEGMENT_SPLIT_RE = re.compile(r"&&|\|\||[;&|\n]")
+_SAFE_REDIRECT_RE = re.compile(r"\d*>&\d+|\d*>\s*/dev/null")
+
+
+def _segment_is_read_only(segment: str) -> bool:
+    words = segment.split()
+    if not words:
+        return False
+    command = words[0]
+    if command not in _READ_COMMANDS:
+        return False
+    args = words[1:]
+    if command == "git":
+        return bool(args) and args[0] in _READ_GIT_SUBCOMMANDS
+    if command.startswith("python"):
+        return args in (["--version"], ["-V"])
+    if command == "find":
+        return not any(a in ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls")
+                       for a in args)
+    if command == "sqlite3":
+        return not _SQL_WRITE_RE.search(" ".join(args)) and not any(a.startswith(".") for a in args)
+    return True
+
+
+def _terminal_command_is_read_only(command: str) -> bool:
+    """Fail closed: the central detector must not flag it, and every pipeline segment must start with a
+    known read command; write redirection and command substitution are refused."""
+    if not command.strip():
+        return False
+    from tools.approval_detection import detect_dangerous_command
+    if detect_dangerous_command(command)[0]:
+        return False
+    if "`" in command or "$(" in command or "<(" in command:
+        return False
+    stripped = _SAFE_REDIRECT_RE.sub(" ", command)
+    if ">" in stripped:
+        return False
+    return all(_segment_is_read_only(seg) for seg in _SEGMENT_SPLIT_RE.split(stripped))
 
 
 def set_thread_tool_whitelist(
@@ -1240,7 +1284,7 @@ def _get_pre_tool_call_directive_details(
         return _PreToolCallDirective(action="block", message=fmt.format(tool_name=tool_name))
     if allowed is not None and tool_name == "terminal" and getattr(_thread_tool_whitelist, "guard_terminal", False):
         command = (args or {}).get("command") if isinstance(args, dict) else None
-        if not isinstance(command, str) or MUTATING_COMMAND_RE.search(command):
+        if not isinstance(command, str) or not _terminal_command_is_read_only(command):
             return _PreToolCallDirective(
                 action="block",
                 message="Read-only terminal: this command may change state and is refused. Use read commands only.",

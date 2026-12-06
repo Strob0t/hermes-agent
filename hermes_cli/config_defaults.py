@@ -1417,10 +1417,6 @@ DEFAULT_CONFIG = {
             # asks the llm judge, as before. "none" fails closed: no llm judge, the verdict is
             # "continue" (never "done") and it counts as a judge failure for on_error/max_errors.
             "verifier_fallback": "llm",
-            # Which toolsets the verifier child gets. "inherit" (default) narrows file/terminal to
-            # what the judged turn has. "read" grants file + terminal even when the turn has
-            # neither (webhook turns); the child stays read-only and mutating commands are refused.
-            "verifier_toolsets": "inherit",
             # Opt-in: false (default) keeps /subgoal criteria out of the verifier child's prompt, as
             # before. true folds them into its completion criteria.
             "verifier_subgoals": False,

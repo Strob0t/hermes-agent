@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
-import contextvars
 import logging
 from typing import List, Optional
 
@@ -25,19 +23,6 @@ DELEGATE_BLOCKED_TOOLS = frozenset(
 )
 DEFAULT_TOOLSETS = ["terminal", "file", "web"]
 
-# Toolsets a read-only launch may be granted even when the parent turn lacks them (webhook turns).
-READ_GRANTABLE_TOOLSETS = frozenset({"file", "terminal"})
-_grant_read_toolsets: contextvars.ContextVar[bool] = contextvars.ContextVar("grant_read_toolsets", default=False)
-
-
-@contextlib.contextmanager
-def grant_read_toolsets_scope():
-    """Lift the parent narrowing for ``READ_GRANTABLE_TOOLSETS`` while a read-only child is built."""
-    token = _grant_read_toolsets.set(True)
-    try:
-        yield
-    finally:
-        _grant_read_toolsets.reset(token)
 
 def _is_mcp_toolset_name(name: str) -> bool:
     """Return True for canonical MCP toolsets and their registered aliases."""
@@ -114,8 +99,7 @@ def _resolve_child_toolsets(
 
     if toolsets:
         expanded_parent = _expand_parent_toolsets(parent_toolsets)
-        granted = READ_GRANTABLE_TOOLSETS if _grant_read_toolsets.get() else frozenset()
-        child_toolsets = [t for t in toolsets if t in expanded_parent or t in granted]
+        child_toolsets = [t for t in toolsets if t in expanded_parent]
         if _get_inherit_mcp_toolsets():
             # Append any parent MCP toolsets missing from the narrowed child.
             child_toolsets += [
