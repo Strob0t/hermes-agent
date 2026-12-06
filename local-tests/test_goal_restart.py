@@ -459,7 +459,7 @@ class TestWiring(_HomeCase):
     def test_a_failed_session_lookup_defers_to_the_existing_owner(self):
         """Unknown must not risk a double turn."""
         runner = MagicMock()
-        runner.session_store.lookup_by_session_id.side_effect = RuntimeError("db down")
+        runner.session_store.lookup_by_session_id.side_effect = OSError("db down")
 
         assert goal_restart.session_owned(runner, SID) is True
 

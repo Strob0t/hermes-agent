@@ -40,6 +40,8 @@ import secrets
 import time
 from typing import Any, Optional
 
+from persistence.core.errors import PersistenceError
+
 logger = logging.getLogger(__name__)
 
 MARKER_PREFIX = "goal:running:"
@@ -91,7 +93,7 @@ def _parse(raw: Any) -> Optional[dict]:
         return None
     try:
         marker = json.loads(raw)
-    except Exception:
+    except (ValueError, TypeError):
         return None
     return marker if isinstance(marker, dict) and marker.get("session_id") else None
 
@@ -105,7 +107,7 @@ def read_marker(session_id: str) -> Optional[dict]:
         return None
     try:
         return _parse(db.state_meta.get(_marker_key(session_id)))
-    except Exception as exc:
+    except PersistenceError as exc:
         logger.debug("goal restart: marker read failed for %s: %s", session_id, exc)
         return None
 
@@ -135,7 +137,7 @@ def note_goal_turn_start(session_id: Any, platform: Any) -> Optional[dict]:
     }
     try:
         _write(db, str(session_id), marker)
-    except Exception as exc:
+    except PersistenceError as exc:
         logger.debug("goal restart: marker write failed for %s: %s", session_id, exc)
         return None
     return marker
@@ -158,14 +160,14 @@ def note_goal_turn_end(session_id: Any, result: Any = None) -> None:
         return
     try:
         db.state_meta.set(_marker_key(str(session_id)), "")
-    except Exception as exc:
+    except PersistenceError as exc:
         logger.debug("goal restart: marker clear failed for %s: %s", session_id, exc)
 
 
 def _markers(db) -> list[dict]:
     try:
         entries = db.state_meta.list_prefix(MARKER_PREFIX)
-    except Exception as exc:
+    except PersistenceError as exc:
         logger.debug("goal restart: marker scan failed: %s", exc)
         return []
     return [m for m in (_parse(e.value) for e in entries) if m is not None]
@@ -221,7 +223,7 @@ async def resume_interrupted_goals(boot: str, runner: Any) -> int:
                 "session_id": session_id, "platform": platform, "boot_id": boot,
                 "started_at": time.time(), "resumes": resumes + 1,
             })
-        except Exception as exc:
+        except PersistenceError as exc:
             logger.debug("goal restart: claim failed for %s: %s", session_id, exc)
             continue
         if await _queue(runner, session_id, platform, prompt):
@@ -250,7 +252,7 @@ def session_owned(runner: Any, session_id: str) -> bool:
         if any(holds_admission(authority, entry.session_id) for authority in all_authorities(runner)):
             return True
         return bool(runner._is_session_running(entry.session_key))
-    except Exception as exc:
+    except (AttributeError, OSError, PersistenceError) as exc:
         logger.debug("goal restart: ownership check failed for %s: %s", session_id, exc)
         return True  # unknown: let the existing owner keep it rather than risk a double turn
 
@@ -261,7 +263,7 @@ async def _queue(runner: Any, session_id: str, platform: str, prompt: str) -> bo
         return False
     try:
         return bool(await hook(session_id, platform, prompt))
-    except Exception as exc:
+    except (OSError, RuntimeError, PersistenceError) as exc:
         logger.debug("goal restart: continuation failed for %s: %s", session_id, exc)
         return False
 

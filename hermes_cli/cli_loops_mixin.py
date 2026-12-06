@@ -831,10 +831,7 @@ class CLILoopsMixin:
         mgr = self._get_goal_manager()
         if mgr is None or not mgr.has_goal():
             return
-        try:
-            mgr.on_owner_message(text)
-        except Exception as exc:
-            logging.debug("goal owner gate failed: %s", exc)
+        mgr.on_owner_message(text)
 
     def _maybe_continue_goal_after_turn(self) -> None:
         """Post-turn hook: judge the goal and maybe re-queue a continuation. A real user

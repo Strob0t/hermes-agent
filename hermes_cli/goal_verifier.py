@@ -68,7 +68,7 @@ def judge_mode() -> str:
         mode = ((load_config().get("goals") or {}).get("judge") or {}).get("mode")
         if isinstance(mode, str) and mode.strip().lower() == "verifier":
             return "verifier"
-    except Exception as exc:
+    except (AttributeError, TypeError) as exc:
         logger.debug("goal verifier: config read failed (%s) — using the llm judge", exc)
     return "llm"
 
@@ -81,7 +81,7 @@ def verifier_fallback() -> str:
         value = ((load_config().get("goals") or {}).get("judge") or {}).get("verifier_fallback")
         if isinstance(value, str) and value.strip().lower() == "none":
             return "none"
-    except Exception as exc:
+    except (AttributeError, TypeError) as exc:
         logger.debug("goal verifier: config read failed (%s) — using the llm fallback", exc)
     return "llm"
 
@@ -93,7 +93,7 @@ def verifier_subgoals_enabled() -> bool:
 
         value = ((load_config().get("goals") or {}).get("judge") or {}).get("verifier_subgoals")
         return value is True or (isinstance(value, str) and value.strip().lower() in {"true", "1", "yes", "on"})
-    except Exception as exc:
+    except (AttributeError, TypeError) as exc:
         logger.debug("goal verifier: config read failed (%s) — no subgoals for the verifier", exc)
         return False
 
@@ -137,6 +137,7 @@ def run_verifier(
 
     from agent.subagent_lifecycle import (
         SubagentLaunchRequest,
+        SubagentLifecycleError,
         SubagentLifecycleService,
         bind_subagent_parent,
         get_active_subagent_parent,
@@ -185,7 +186,7 @@ def run_verifier(
                 logger.info("goal verifier: child did not finish within %ss — falling back", timeout)
                 return None
             summary = getattr(service.result(handle), "summary", None) or ""
-    except Exception as exc:
+    except (SubagentLifecycleError, OSError, RuntimeError, TimeoutError) as exc:
         logger.info("goal verifier: run failed (%s: %s) — falling back", type(exc).__name__, exc)
         return None
 

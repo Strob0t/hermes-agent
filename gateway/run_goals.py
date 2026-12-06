@@ -344,13 +344,9 @@ class GatewayGoalsMixin:
         """
         if getattr(source, "platform", None) != Platform.API_SERVER:
             return False
-        try:
-            from gateway.platforms.api_server_goals import api_server_goal_mode
+        from gateway.platforms.api_server_goals import api_server_goal_mode
 
-            return api_server_goal_mode() == "inline"
-        except Exception as exc:
-            logger.debug("goal continuation: inline api_server mode lookup failed: %s", exc)
-            return False
+        return api_server_goal_mode() == "inline"
 
     def _turn_agent_for_source(self, source: Any) -> Any:
         """Fallback lookup of a session's in-flight agent, for callers that hand in no ``turn_agent``.
@@ -361,12 +357,8 @@ class GatewayGoalsMixin:
         and only an explicitly handed-in ``turn_agent`` names the finished turn. Kept for callers
         without one (and for a session whose next turn is already running).
         """
-        try:
-            session_key = self._session_key_for_source(source)
-            return self._snapshot_running_agents().get(session_key) if session_key else None
-        except Exception as exc:
-            logger.debug("goal continuation: turn agent lookup failed: %s", exc)
-            return None
+        session_key = self._session_key_for_source(source)
+        return self._snapshot_running_agents().get(session_key) if session_key else None
 
     async def _post_turn_goal_continuation(
         self, *, session_entry: Any, source: Any, final_response: str,
@@ -453,11 +445,7 @@ class GatewayGoalsMixin:
         """
         if not resume_on_start_enabled():
             return ""
-        try:
-            entry = self.session_store.lookup_by_session_key(self._session_key_for_source(source))
-        except Exception as exc:
-            logger.debug("goal restart: session key lookup failed: %s", exc)
-            return ""
+        entry = self.session_store.lookup_by_session_key(self._session_key_for_source(source))
         return str(getattr(entry, "session_id", "") or "")
 
     def _goal_restart_resume_pending(self, session_id: str) -> bool:
@@ -476,11 +464,7 @@ class GatewayGoalsMixin:
         push), so its continuation runs inline through the adapter. False when nothing could
         carry it.
         """
-        try:
-            entry = self.session_store.lookup_by_session_id(str(session_id))
-        except Exception as exc:
-            logger.debug("goal restart: session lookup failed for %s: %s", session_id, exc)
-            return False
+        entry = self.session_store.lookup_by_session_id(str(session_id))
         if entry is None:
             return False
         if str(platform) == Platform.API_SERVER.value:
@@ -520,8 +504,8 @@ class GatewayGoalsMixin:
             history = await adapter._conversation_history_for_session(session_id)
             await adapter._run_agent(
                 user_message=prompt, conversation_history=history, session_id=session_id)
-        except Exception as exc:
-            logger.warning("goal restart: inline api_server continuation failed: %s", exc)
+        except Exception:
+            logger.exception("goal restart: inline api_server continuation failed")
             return False
         return True
 
