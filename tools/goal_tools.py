@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from tools.registry import no_cache_check_fn, registry, tool_error
+from tools.registry import no_cache_check_fn, registry, tool_error, tool_result
 
 
 @no_cache_check_fn
@@ -203,8 +203,9 @@ def goal_set(goals: Any, session_id: Optional[str] = None) -> str:
     from hermes_cli.goals import AWAITING_GO_TOOL_NOTE, owner_gate_enabled
 
     if owner_gate_enabled() and (new_goal or added):
-        return f"Goal items recorded ({note}).\n\n{_items_report(mgr)}\n\n{AWAITING_GO_TOOL_NOTE}"
-    return f"Goal items recorded ({note}).\n\n{_items_report(mgr)}"
+        return tool_result(
+            message=f"Goal items recorded ({note}).\n\n{_items_report(mgr)}\n\n{AWAITING_GO_TOOL_NOTE}")
+    return tool_result(message=f"Goal items recorded ({note}).\n\n{_items_report(mgr)}")
 
 
 def goal_status(session_id: Optional[str] = None) -> str:
@@ -212,7 +213,7 @@ def goal_status(session_id: Optional[str] = None) -> str:
     if refusal is not None:
         return tool_error(refusal)
     if not mgr.has_goal():
-        return "No goal is set for this session. Use goal_set first."
+        return tool_result(message="No goal is set for this session. Use goal_set first.")
     lines = [_items_report(mgr)]
     for item in mgr.state.checked_subgoals():
         detail = [f"{item.id}: status {item.status}", f"check: {item.check or '(none)'}"]
@@ -226,7 +227,7 @@ def goal_status(session_id: Optional[str] = None) -> str:
                                       for key in ("step", "evidence", "next", "at")
                                       if progress.get(key)))
         lines.append(" | ".join(detail))
-    return "\n".join(lines)
+    return tool_result(message="\n".join(lines))
 
 
 def goal_progress(goal_id: str, step: str, next_step: str, evidence: str = "",
@@ -240,8 +241,9 @@ def goal_progress(goal_id: str, step: str, next_step: str, evidence: str = "",
         item = mgr.set_item_progress(goal_id, step, evidence, next_step)
     except (KeyError, ValueError, RuntimeError) as exc:
         return tool_error(str(exc))
-    return (f"Progress of {item.id} recorded. It is shown in goal_status and stays with the item "
-            "until you report the next step. Only a judged claim makes the item done.")
+    return tool_result(
+        message=(f"Progress of {item.id} recorded. It is shown in goal_status and stays with the item "
+                 "until you report the next step. Only a judged claim makes the item done."))
 
 
 GOAL_DECISION_SCHEMA = {
@@ -296,12 +298,13 @@ def goal_decision(goal_id: str, question: str, options: Any = None, recommendati
     except (KeyError, ValueError, RuntimeError) as exc:
         return tool_error(str(exc))
     opts = ", ".join(item.decision.get("options") or [])
-    return (f"Decision recorded on {item.id}: {item.decision.get('question', '')}"
-            + (f" (options: {opts})" if opts else "")
-            + (f", recommendation: {item.decision.get('recommendation', '')}"
-               if item.decision.get("recommendation") else "")
-            + ". It is shown in goal_status as an open decision and the loop keeps going with the "
-            "other goals.")
+    return tool_result(message=(
+        f"Decision recorded on {item.id}: {item.decision.get('question', '')}"
+        + (f" (options: {opts})" if opts else "")
+        + (f", recommendation: {item.decision.get('recommendation', '')}"
+           if item.decision.get("recommendation") else "")
+        + ". It is shown in goal_status as an open decision and the loop keeps going with the "
+        "other goals."))
 
 
 def goal_block(goal_id: str, reason: str, session_id: Optional[str] = None) -> str:
@@ -312,8 +315,9 @@ def goal_block(goal_id: str, reason: str, session_id: Optional[str] = None) -> s
         item = mgr.set_item_blocked(goal_id, reason)
     except (KeyError, ValueError, RuntimeError) as exc:
         return tool_error(str(exc))
-    return (f"Goal {item.id} marked blocked: {reason}. It is listed as waiting and the loop keeps "
-            "going with the other goals.")
+    return tool_result(
+        message=(f"Goal {item.id} marked blocked: {reason}. It is listed as waiting and the loop keeps "
+                 "going with the other goals."))
 
 
 def goal_claim(goal_id: str, claim: Any, session_id: Optional[str] = None,
@@ -339,10 +343,10 @@ def goal_claim(goal_id: str, claim: Any, session_id: Optional[str] = None,
         return tool_error(str(exc))
     item = result["item"]
     if result["done"]:
-        return (f"Goal {item.id} confirmed by the judge ({result['verdict']}). It stays done. "
-                f"Reason: {result['reason']}")
-    mgr.set_item_status(item.id, item.status, item.last_reason)
-    return (f"not confirmed: {result['reason']}")
+        return tool_result(
+            message=(f"Goal {item.id} confirmed by the judge ({result['verdict']}). It stays done. "
+                     f"Reason: {result['reason']}"))
+    return tool_result(message=f"not confirmed: {result['reason']}")
 
 
 registry.register(

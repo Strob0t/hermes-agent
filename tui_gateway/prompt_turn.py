@@ -76,16 +76,13 @@ def _apply_owner_message_to_goal(session: dict, text: Any) -> None:
     """goals.owner_gate pre-turn hook: let one real owner prompt release or pause the goal loop
     before its turn runs. Off (the default) it never touches the goal."""
     from hermes_cli.goals import GoalManager, owner_gate_enabled
-    try:
-        if not owner_gate_enabled():
-            return
-        if not (session_key := str((session or {}).get("session_key") or "")):
-            return
-        mgr = GoalManager(session_id=session_key)
-        if mgr.has_goal():
-            mgr.on_owner_message(text)
-    except Exception as exc:
-        _hook_failure("goal owner gate", exc)
+    if not owner_gate_enabled():
+        return
+    if not (session_key := str((session or {}).get("session_key") or "")):
+        return
+    mgr = GoalManager(session_id=session_key)
+    if mgr.has_goal():
+        mgr.on_owner_message(text)
 
 
 def _plan_goal_compression_recovery(

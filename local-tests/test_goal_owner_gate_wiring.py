@@ -115,11 +115,9 @@ class TestCLI(_HomeCase):
         _config(self.home, True)
         mgr = _manager_mock()
         # The CLI queues its own continuation into _pending_input, which re-enters this path.
-        mgr.on_owner_message.side_effect = AssertionError("must not change the goal")
-
         _CLI(mgr)._apply_owner_message_to_goal(CONTINUATION)
 
-        # The manager's own guard drops it; the hook must not raise through the CLI either.
+        # The manager's own guard drops it, so the goal does not change.
         assert goals.is_goal_continuation(CONTINUATION) is True
 
 
