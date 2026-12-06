@@ -106,6 +106,10 @@ class GatewayGoalsMixin:
         loop before its turn runs. Off (the default) it never touches the goal."""
         from hermes_cli.goals import is_goal_continuation, owner_gate_enabled
         if not owner_gate_enabled():
+            mgr, _entry = await self._get_goal_manager_for_event(event)
+            if mgr is not None and mgr.has_goal():
+                with suppress(Exception):
+                    await self._run_in_executor_with_context(mgr.release_stored_hold)
             return
         text = getattr(event, "text", "") or ""
         # Our own continuation re-enters as a user-role event; it is this loop's voice, not the

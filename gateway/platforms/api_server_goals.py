@@ -45,12 +45,9 @@ def goal_max_turns(adapter: Any = None) -> int:
             return int(runner_helper() or DEFAULT_MAX_TURNS)
         except Exception:
             logger.debug("goal inline: runner max_turns lookup failed", exc_info=True)
-    try:
-        from hermes_cli.config import load_config
+    from hermes_cli.goals import goal_max_turns
 
-        return int((load_config().get("goals") or {}).get("max_turns", DEFAULT_MAX_TURNS) or DEFAULT_MAX_TURNS)
-    except Exception:
-        return DEFAULT_MAX_TURNS
+    return goal_max_turns()
 
 
 def _goal_command_arg(message: Any) -> Optional[str]:

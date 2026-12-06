@@ -150,11 +150,11 @@ GOAL_CLAIM_SCHEMA = {
 
 def _manager(session_id: Optional[str]):
     """The GoalManager for the session of this call, or an error text when the keys are off."""
-    from hermes_cli.goals import AGENT_TOOLS_NEED_MULTI, GoalManager, multi_enabled
+    from hermes_cli.goals import AGENT_TOOLS_NEED_MULTI, GoalManager, goal_max_turns, multi_enabled
 
     if not multi_enabled():
         return None, AGENT_TOOLS_NEED_MULTI
-    return GoalManager(session_id=str(session_id or "")), None
+    return GoalManager(session_id=str(session_id or ""), default_max_turns=goal_max_turns()), None
 
 
 def _items_report(mgr) -> str:
@@ -178,7 +178,8 @@ def goal_set(goals: Any, session_id: Optional[str] = None) -> str:
 
     from hermes_cli.goals import _DERIVED_GOAL_CHARS, _truncate
 
-    if not mgr.has_goal():
+    new_goal = not mgr.has_goal()
+    if new_goal:
         # The session goal is the context the item judge sees; derive it from the items so the
         # model does not have to repeat itself, and so /goal shows an owner-readable objective.
         mgr.set(_truncate("; ".join(text for _id, text, _check in entries), _DERIVED_GOAL_CHARS))
@@ -196,12 +197,11 @@ def goal_set(goals: Any, session_id: Optional[str] = None) -> str:
     note = ", ".join(part for part in (
         f"added {', '.join(added)}" if added else "",
         f"re-scoped {', '.join(rescoped)}" if rescoped else "") if part)
-    # goals.owner_gate: this list is the model's proposal, not approved work. Arm the gate (a
-    # re-scope-only call never went through add_item) and tell the model to ask for the go.
+    # goals.owner_gate: a new goal or a new id was parked on the gate by set()/add_item(); a
+    # re-scope of known ids must not take back a go the owner already gave.
     from hermes_cli.goals import AWAITING_GO_TOOL_NOTE, owner_gate_enabled
 
-    if owner_gate_enabled():
-        mgr.await_go()
+    if owner_gate_enabled() and (new_goal or added):
         return f"Goal items recorded ({note}).\n\n{_items_report(mgr)}\n\n{AWAITING_GO_TOOL_NOTE}"
     return f"Goal items recorded ({note}).\n\n{_items_report(mgr)}"
 

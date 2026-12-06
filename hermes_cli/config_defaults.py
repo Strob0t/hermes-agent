@@ -1463,6 +1463,8 @@ DEFAULT_CONFIG = {
         # Opt-in: with goals.multi, a continue verdict while the session owns a running background
         # process parks the goal on that process (judge verdict wait). Off = the loop continues.
         "park_on_background": False,
+        # Opt-in: a goal continuation that meets a manual /compress is queued, not dropped.
+        "requeue_during_compress": False,
     },
     # Loops — /loop re-runs a prompt or slash command on a cadence in-session. Fixed interval fires
     # on the user's clock; self-paced (no interval) starts at the floor and backs off exponentially
