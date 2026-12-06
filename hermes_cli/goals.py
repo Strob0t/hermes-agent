@@ -989,6 +989,11 @@ def owner_gate_enabled() -> bool:
     return _goals_option("owner_gate", False, _as_bool)
 
 
+def goal_max_turns() -> int:
+    """``goals.max_turns``: the one source of the /goal turn budget; garbage or 0 gives the default."""
+    return _goals_option("max_turns", DEFAULT_MAX_TURNS, int) or DEFAULT_MAX_TURNS
+
+
 def _goal_limit(key: str) -> int:
     """``goals.limits.<key>`` as a non-negative int; 0 (the default) turns the limit off."""
     value = _goal_setting("limits", key, 0, int)
@@ -1607,6 +1612,24 @@ class GoalManager:
         self._state.paused_reason = AWAITING_GO_REASON
         self._state.clear_wait()
         return self._save()
+
+    def release_stored_hold(self) -> bool:
+        """Gate off: a hold stored while ``goals.owner_gate`` was on no longer blocks. Clears the
+        flag and re-activates a goal that only the gate paused. True when the state changed."""
+        state = self._state
+        if state is None:
+            return False
+        gate_paused = state.status == "paused" and state.paused_reason in (
+            AWAITING_GO_REASON, PAUSED_BY_OWNER_MESSAGE)
+        if not (state.awaiting_go or gate_paused):
+            return False
+        state.awaiting_go = False
+        if gate_paused:
+            state.status = "active"
+            state.paused_reason = None
+            state.clear_wait()
+        self._save()
+        return True
 
     def on_owner_message(self, text: Any) -> Optional[str]:
         """goals.owner_gate: apply one real owner message to the goal BEFORE its turn runs.
@@ -2334,6 +2357,8 @@ class GoalManager:
         ``tool_calls`` is how many tool calls the finished turn made, for
         ``goals.limits.idle_pause_after``. The default None means "unknown" and is never counted as
         idle, so a caller that cannot prove the count leaves the limit inert."""
+        if not owner_gate_enabled():
+            self.release_stored_hold()
         state = self._state
         # goals.owner_gate: the owner holds the loop. Quiesce without a judge call and without
         # burning a turn — the next owner "go" releases it with the budget intact. Checked before
