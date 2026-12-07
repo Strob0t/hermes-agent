@@ -15,7 +15,6 @@ import logging
 import threading
 import time
 
-from hermes_cli.goal_subgoals import subgoal_texts
 from .method_ctx import HandlerRegistry, bind_module
 
 _registry = HandlerRegistry()
@@ -49,6 +48,11 @@ _VALID_ACTIONS = frozenset(_ACTION_COMMAND_MAP) | _MANAGER_ACTIONS
 
 def _safe_goal_snapshot(state) -> dict | None:
     """Return only stable, frontend-safe GoalState fields."""
+    # Import here: bind_module republishes this function onto the server
+    # module and skips plain module-level imports, so a top-level name is
+    # not visible at call time.
+    from hermes_cli.goal_subgoals import subgoal_items, subgoal_texts
+
     if state is None or state.status == "cleared":
         return None
     snapshot = {
@@ -58,6 +62,7 @@ def _safe_goal_snapshot(state) -> dict | None:
         "max_turns": state.max_turns,
         "contract": state.contract.to_dict(),
         "subgoals": subgoal_texts(state),
+        "subgoal_items": subgoal_items(state),
         "gates": [
             {
                 "command": gate.command,

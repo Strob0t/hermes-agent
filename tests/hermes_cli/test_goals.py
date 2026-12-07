@@ -295,7 +295,7 @@ class TestGoalManagerSubgoals:
         mgr.set("main goal")
         text = mgr.add_subgoal("  use bullet points  ")
         assert text == "use bullet points"
-        assert mgr.state.subgoals == ["use bullet points"]
+        assert [s.text for s in mgr.state.subgoals] == ["use bullet points"]
 
 
     def test_remove_subgoal_out_of_range(self, hermes_home):

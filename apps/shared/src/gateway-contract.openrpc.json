@@ -19874,6 +19874,21 @@
             "title": "Gates",
             "type": "array"
           },
+          "subgoal_items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SubgoalItemSnapshot"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Subgoal Items"
+          },
           "created_at": {
             "anyOf": [
               {
@@ -46048,6 +46063,49 @@
           "subagent_id"
         ],
         "title": "SubagentTailResult",
+        "type": "object"
+      },
+      "SubgoalItemSnapshot": {
+        "additionalProperties": false,
+        "description": "``hermes_cli/goal_subgoals.py::Subgoal`` \u2014 one subgoal with its status for the goal list.\n\n``id`` is empty for a subgoal without its own check; ``decision`` is the stored owner\ndecision (question, options, recommendation) or ``null``.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "check": {
+            "title": "Check",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Decision"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "check",
+          "status"
+        ],
+        "title": "SubgoalItemSnapshot",
         "type": "object"
       },
       "SubscriptionChangeEffect": {

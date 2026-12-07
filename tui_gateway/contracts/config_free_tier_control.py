@@ -695,6 +695,20 @@ class WaitBarrierTarget(Result):
     reason: str = ""
 
 
+class SubgoalItemSnapshot(Result):
+    """``hermes_cli/goal_subgoals.py::Subgoal`` — one subgoal with its status for the goal list.
+
+    ``id`` is empty for a subgoal without its own check; ``decision`` is the stored owner
+    decision (question, options, recommendation) or ``null``.
+    """
+
+    id: str
+    text: str
+    check: str
+    status: str
+    decision: dict[str, JsonValue] | None = None
+
+
 class GoalSnapshot(Result):
     """``methods_session_control.py::_safe_goal_snapshot`` — the frontend-safe GoalState subset."""
 
@@ -705,6 +719,7 @@ class GoalSnapshot(Result):
     contract: GoalContractSnapshot
     subgoals: list[str]
     gates: list[GoalGateSnapshot]
+    subgoal_items: list[SubgoalItemSnapshot] | None = None
     created_at: float | None = None
     updated_at: float | None = None
     paused_reason: str | None = None
