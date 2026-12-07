@@ -964,6 +964,7 @@ export interface GoalSnapshot {
   contract: GoalContractSnapshot
   subgoals: string[]
   gates: GoalGateSnapshot[]
+  subgoal_items?: SubgoalItemSnapshot[] | null
   created_at?: number | null
   updated_at?: number | null
   paused_reason?: string | null
@@ -985,6 +986,14 @@ export interface GoalGateSnapshot {
   max_retries: number
   attempts: number
   last_exit_code?: number | null
+}
+/** ``hermes_cli/goal_subgoals.py::Subgoal`` — one subgoal with its status for the goal list. ``id`` is empty for a subgoal without its own check; ``decision`` is the stored owner decision (question, options, recommendation) or ``null``. */
+export interface SubgoalItemSnapshot {
+  id: string
+  text: string
+  check: string
+  status: string
+  decision?: Record<string, unknown> | null
 }
 export interface WaitBarrierUntil {
   type: 'until'

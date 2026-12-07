@@ -273,15 +273,15 @@ class TestManagerOnlyMutations:
 
         added = _call(server, "session.control", session_id=sid, action="subgoal.add", args={"text": "Second criterion"})
         assert "error" not in added
-        assert load_goal(key).subgoals == ["First criterion", "Second criterion"]
+        assert [s.text for s in load_goal(key).subgoals] == ["First criterion", "Second criterion"]
 
         removed = _call(server, "session.control", session_id=sid, action="subgoal.remove", args={"index": 1})
         assert "error" not in removed
-        assert load_goal(key).subgoals == ["Second criterion"]
+        assert [s.text for s in load_goal(key).subgoals] == ["Second criterion"]
 
         cleared = _call(server, "session.control", session_id=sid, action="subgoal.clear")
         assert "error" not in cleared
-        assert load_goal(key).subgoals == []
+        assert [s.text for s in load_goal(key).subgoals] == []
 
     def test_subgoal_requires_a_goal_and_valid_arguments_without_dispatch(self, server, session, monkeypatch):
         sid, key, _ = session

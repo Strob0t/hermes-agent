@@ -95,3 +95,21 @@ def load_subgoals(raw_subgoals: Any, raw_items: Any) -> list[Subgoal]:
 def subgoal_texts(state: Any) -> list[str]:
     """The texts of all subgoals of a goal state, in list order."""
     return [s.text for s in state.subgoals]
+
+
+def subgoal_items(state: Any) -> list[dict[str, Any]]:
+    """All subgoals of a goal state as frontend-safe rows, in list order.
+
+    A subgoal without a check is an extra criterion: its status stays ``open`` and its id
+    is empty. ``decision`` is the stored owner decision or ``None``.
+    """
+    return [
+        {
+            "id": s.id if s.is_checked() else "",
+            "text": s.text,
+            "check": s.check,
+            "status": s.status if s.is_checked() else "open",
+            "decision": dict(s.decision) if s.decision else None,
+        }
+        for s in state.subgoals
+    ]

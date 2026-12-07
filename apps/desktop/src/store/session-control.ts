@@ -33,6 +33,22 @@ export type SessionControlWaitBarrier =
   | { reason: string; target: string; type: 'session' }
   | { reason: string; target: number; type: 'pid' }
 
+export type SessionControlSubgoalStatus = 'blocked' | 'done' | 'open' | 'owner'
+
+export interface SessionControlSubgoalDecision {
+  options?: string[]
+  question?: string
+  recommendation?: string
+}
+
+export interface SessionControlSubgoalItem {
+  check: string
+  decision: SessionControlSubgoalDecision | null
+  id: string
+  status: SessionControlSubgoalStatus
+  text: string
+}
+
 export interface SessionControlGoal {
   contract: SessionControlGoalContract
   gates: SessionControlGate[]
@@ -41,6 +57,7 @@ export interface SessionControlGoal {
   max_turns: number
   paused_reason?: string
   status: SessionControlGoalStatus
+  subgoal_items?: SessionControlSubgoalItem[]
   subgoals: string[]
   title: string
   turns_used: number
@@ -269,9 +286,83 @@ function parseWaitBarrier(value: unknown): SessionControlWaitBarrier | null {
   return null
 }
 
+const SUBGOAL_STATUSES = new Set<SessionControlSubgoalStatus>(['blocked', 'done', 'open', 'owner'])
+
+function parseSubgoalDecision(value: unknown): SessionControlSubgoalDecision | null | undefined {
+  if (value === null) {
+    return null
+  }
+
+  if (!isRecord(value) || !hasExactFields(value, [], ['options', 'question', 'recommendation'])) {
+    return undefined
+  }
+
+  if (
+    !hasOptionalStrings(value, ['question', 'recommendation']) ||
+    (hasOwn(value, 'options') &&
+      (!Array.isArray(value.options) || !value.options.every(option => typeof option === 'string')))
+  ) {
+    return undefined
+  }
+
+  const decision: SessionControlSubgoalDecision = {}
+
+  if (hasOwn(value, 'question')) {
+    decision.question = value.question as string
+  }
+
+  if (hasOwn(value, 'options')) {
+    decision.options = [...(value.options as string[])]
+  }
+
+  if (hasOwn(value, 'recommendation')) {
+    decision.recommendation = value.recommendation as string
+  }
+
+  return decision
+}
+
+function parseSubgoalItem(value: unknown): SessionControlSubgoalItem | null {
+  if (!isRecord(value) || !hasExactFields(value, ['id', 'text', 'check', 'status'], ['decision'])) {
+    return null
+  }
+
+  if (
+    typeof value.id !== 'string' ||
+    typeof value.text !== 'string' ||
+    typeof value.check !== 'string' ||
+    typeof value.status !== 'string' ||
+    !SUBGOAL_STATUSES.has(value.status as SessionControlSubgoalStatus)
+  ) {
+    return null
+  }
+
+  const decision = hasOwn(value, 'decision') ? parseSubgoalDecision(value.decision) : null
+
+  if (decision === undefined) {
+    return null
+  }
+
+  return {
+    check: value.check,
+    decision,
+    id: value.id,
+    status: value.status as SessionControlSubgoalStatus,
+    text: value.text
+  }
+}
+
 function parseGoal(value: unknown): SessionControlGoal | null {
   const required = ['title', 'status', 'turns_used', 'max_turns', 'contract', 'subgoals', 'gates']
-  const optional = ['created_at', 'updated_at', 'paused_reason', 'last_verdict', 'last_reason', 'wait_barrier']
+  const optional = [
+    'created_at',
+    'updated_at',
+    'paused_reason',
+    'last_verdict',
+    'last_reason',
+    'wait_barrier',
+    'subgoal_items'
+  ]
 
   if (!isRecord(value) || !hasExactFields(value, required, optional)) {
     return null
@@ -306,6 +397,23 @@ function parseGoal(value: unknown): SessionControlGoal | null {
 
   const gates = parsedGates.filter((gate): gate is SessionControlGate => gate !== null)
 
+  // `subgoal_items` is optional: an older backend sends only the `subgoals` texts.
+  let subgoalItems: SessionControlSubgoalItem[] | undefined
+
+  if (hasOwn(value, 'subgoal_items') && value.subgoal_items !== null) {
+    if (!Array.isArray(value.subgoal_items)) {
+      return null
+    }
+
+    const parsedItems = value.subgoal_items.map(parseSubgoalItem)
+
+    if (parsedItems.some(item => item === null)) {
+      return null
+    }
+
+    subgoalItems = parsedItems.filter((item): item is SessionControlSubgoalItem => item !== null)
+  }
+
   const goal: SessionControlGoal = {
     contract,
     gates,
@@ -338,6 +446,10 @@ function parseGoal(value: unknown): SessionControlGoal | null {
 
   if (waitBarrier) {
     goal.wait_barrier = waitBarrier
+  }
+
+  if (subgoalItems) {
+    goal.subgoal_items = subgoalItems
   }
 
   return goal
