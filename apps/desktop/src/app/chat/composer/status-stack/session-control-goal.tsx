@@ -31,7 +31,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { writeClipboardText } from '@/lib/clipboard'
 import {
@@ -41,6 +40,7 @@ import {
   type SessionControlGoal
 } from '@/store/session-control'
 
+import { CriterionActions, GoalCriteriaGroups } from './session-control-goal-groups'
 import type { ConfirmState } from './session-control-utils'
 
 interface GoalSectionProps {
@@ -402,7 +402,14 @@ export const SessionControlGoalSection = memo(function SessionControlGoalSection
                     {ctrl.criteriaHeader(goal.subgoals.length)}
                   </StatusRow>
 
-                  {goal.subgoals.length > 0 ? (
+                  {goal.subgoal_items ? (
+                    <GoalCriteriaGroups
+                      isBusy={isBusy}
+                      items={goal.subgoal_items}
+                      onCopy={text => void copyCriterionText(text)}
+                      onRemove={confirmRemoveCriterion}
+                    />
+                  ) : goal.subgoals.length > 0 ? (
                     <div>
                       {goal.subgoals.map((subgoal, idx) => {
                         const index = idx + 1
@@ -414,31 +421,12 @@ export const SessionControlGoalSection = memo(function SessionControlGoalSection
                             key={`${index}-${subgoal}`}
                             leading={<StatusPendingIcon />}
                             trailing={
-                              <div className="flex shrink-0 items-center gap-0.5">
-                                <Tip label={ctrl.copyCriterion(index)}>
-                                  <Button
-                                    aria-label={ctrl.copyCriterion(index)}
-                                    className="size-6 rounded text-muted-foreground/60 hover:text-foreground/90"
-                                    onClick={() => void copyCriterionText(subgoal)}
-                                    size="icon-xs"
-                                    type="button"
-                                    variant="ghost"
-                                  >
-                                    <Codicon name="copy" size="0.7rem" />
-                                  </Button>
-                                </Tip>
-                                <Button
-                                  aria-label={ctrl.removeCriterion(index)}
-                                  className="size-6 rounded text-muted-foreground/60 hover:text-destructive"
-                                  disabled={isBusy}
-                                  onClick={() => confirmRemoveCriterion(index)}
-                                  size="icon-xs"
-                                  type="button"
-                                  variant="ghost"
-                                >
-                                  <Codicon name="close" size="0.7rem" />
-                                </Button>
-                              </div>
+                              <CriterionActions
+                                index={index}
+                                isBusy={isBusy}
+                                onCopy={() => void copyCriterionText(subgoal)}
+                                onRemove={() => confirmRemoveCriterion(index)}
+                              />
                             }
                           >
                             <span className="sr-only">{index}.</span>

@@ -3128,6 +3128,12 @@ export interface Translations extends NoticeTranslations {
       clearCriteriaConfirmBody: string
       criteriaHeader: (count: number) => string
       noCriteria: string
+      criteriaGroupOwner: string
+      criteriaGroupOpen: string
+      criteriaGroupDone: string
+      criteriaCheck: string
+      criteriaDecision: string
+      criteriaRecommendation: string
       goalDetailsTitle: string
       objectiveLabel: string
       contractOutcome: string
