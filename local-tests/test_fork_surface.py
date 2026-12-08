@@ -19,7 +19,7 @@ class ForkSurfaceTest(unittest.TestCase):
             env["PYTHONPATH"] = str(ROOT)
             proc = subprocess.run(
                 [sys.executable, str(SCRIPT), "--compare", str(GOLDEN)],
-                cwd=ROOT, env=env, capture_output=True, text=True, timeout=300,
+                cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", timeout=300, check=False,
             )
         bad = [
             ln for ln in proc.stdout.splitlines()

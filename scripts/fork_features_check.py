@@ -71,7 +71,7 @@ def check(root: Path = ROOT) -> list[str]:
 
     known = flatten(DEFAULT_CONFIG)
     misses: list[str] = []
-    for sec in parse_sections((root / "FORK_FEATURES.md").read_text(encoding="utf-8")):
+    for sec in parse_sections((root / "FORK_FEATURES.md").read_text(encoding="utf-8-sig")):
         f = sec["fields"]
         if f["decision"].startswith("retired"):
             continue

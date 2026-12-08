@@ -9,8 +9,13 @@ import sys
 import tempfile
 
 
+def _wopen(out, name):
+    path = os.path.join(out, name)
+    return open(path, "w", encoding="utf-8")
+
+
 def git(*args, cwd=None, check=True):
-    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, errors="replace")
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8-sig", errors="replace", check=False)
     if check and r.returncode:
         raise RuntimeError(f"git {' '.join(args)}: {r.stderr.strip()}")
     return r.stdout
@@ -26,7 +31,7 @@ def read_tree(wt):
     by_line = collections.defaultdict(set)
     for f in git("ls-files", cwd=wt).splitlines():
         try:
-            text = open(os.path.join(wt, f), errors="replace").read()
+            text = open(os.path.join(wt, f), encoding="utf-8-sig", errors="replace").read()
         except OSError:
             continue
         ls = {x.strip() for x in text.splitlines()}
@@ -58,13 +63,13 @@ def line_survival(args, wt_new, out):
             else:
                 v = "missing"
             rows.append((f, ln, v))
-    with open(os.path.join(out, "lines.tsv"), "w") as o:
+    with _wopen(out, "lines.tsv") as o:
         o.write("file\tline\tverdict\n")
         for f, ln, v in rows:
             o.write(f"{f}\t{ln.replace(chr(9), ' ')}\t{v}\n")
     cnt = collections.Counter(r[2] for r in rows)
     miss = collections.Counter(r[0] for r in rows if r[2] == "missing")
-    with open(os.path.join(out, "lines-summary.txt"), "w") as o:
+    with _wopen(out, "lines-summary.txt") as o:
         o.write(f"total={len(rows)}\nkept={cnt['kept']}\nmoved={cnt['moved']}\nmissing={cnt['missing']}\n")
         o.write("missing per file:\n")
         for f, n in sorted(miss.items(), key=lambda x: (-x[1], x[0])):
@@ -75,7 +80,7 @@ def line_survival(args, wt_new, out):
 def run_surface(wt, home):
     env = dict(os.environ, HERMES_HOME=home, PYTHONPATH=wt)
     r = subprocess.run([sys.executable, os.path.join(wt, "scripts/fork_surface.py")], cwd=wt,
-                       env=env, capture_output=True, text=True, errors="replace")
+                       env=env, capture_output=True, text=True, encoding="utf-8-sig", errors="replace", check=False)
     if r.returncode:
         raise RuntimeError(f"fork_surface.py failed: {r.stderr.strip()[-300:]}")
     entries = set()
@@ -90,7 +95,7 @@ def decided(wt_new, name):
     path = os.path.join(wt_new, "FORK_FEATURES.md")
     if not os.path.exists(path):
         return False
-    text = open(path, errors="replace").read()
+    text = open(path, encoding="utf-8-sig", errors="replace").read()
     for sec in re.split(r"(?m)^#+ ", text):
         m = re.search(r"(?m)^\s*- decision:\s*(\S.*)$", sec)
         if m and re.match(r"(retired|upstream)", m.group(1).strip()) and name in sec:
@@ -102,21 +107,21 @@ def surface(wt_old, wt_new, out):
     """Return the count of LOST entries without a recorded decision."""
     path = os.path.join(out, "surface.txt")
     if not all(os.path.exists(os.path.join(w, "scripts/fork_surface.py")) for w in (wt_old, wt_new)):
-        open(path, "w").write("surface: not available\n")
+        open(path, "w", encoding="utf-8").write("surface: not available\n")
         return 0, 0
     home = tempfile.mkdtemp(prefix="home-", dir=out)
     lines, lost, bad = [], 0, 0
     try:
         gone = sorted(run_surface(wt_old, home) - run_surface(wt_new, home))
     except RuntimeError as e:
-        open(path, "w").write(f"surface: failed: {e}\n")
+        open(path, "w", encoding="utf-8").write(f"surface: failed: {e}\n")
         return 1, 1
     for s, n in gone:
         ok = decided(wt_new, n)
         lines.append(f"LOST {s} {n}" + (" ok" if ok else ""))
         lost += 1
         bad += not ok
-    open(path, "w").write("\n".join(lines) + ("\n" if lines else "surface: no lost entries\n"))
+    open(path, "w", encoding="utf-8").write("\n".join(lines) + ("\n" if lines else "surface: no lost entries\n"))
     return lost, bad
 
 
@@ -142,19 +147,19 @@ def main():
         lost, bad = surface(wt_old, wt_new, out)
         missing = line_survival(args, wt_new, out)
         rd = subprocess.run(["git", "range-diff", f"{args.upstream_old}..{args.old}",
-                             f"{args.upstream_new}..{args.new}"], capture_output=True, text=True, errors="replace")
-        with open(os.path.join(out, "range-diff.txt"), "w") as o:
+                             f"{args.upstream_new}..{args.new}"], capture_output=True, text=True, encoding="utf-8-sig", errors="replace", check=False)
+        with _wopen(out, "range-diff.txt") as o:
             o.write(rd.stdout if rd.returncode == 0 else f"range-diff skipped: {rd.stderr.strip()}\n")
         full = git("diff", "--shortstat", args.upstream_new, args.new)
         mod = git("diff", "--shortstat", "--diff-filter=CDMR", args.upstream_new, args.new)
-        with open(os.path.join(out, "delta.txt"), "w") as o:
+        with _wopen(out, "delta.txt") as o:
             o.write(f"all: {full.strip()}\nmodifying: {mod.strip()}\n")
     finally:
         for wt in (wt_old, wt_new):
             git("worktree", "remove", "--force", wt, check=False)
     line = (f"FORK-AUDIT: lost_surface={lost} missing_lines={missing} "
             f"delta={stat_nums(full)} modifying={stat_nums(mod)}")
-    open(os.path.join(out, "summary.txt"), "w").write(line + "\n")
+    _wopen(out, "summary.txt").write(line + "\n")
     print(line)
     return 1 if bad else 0
 

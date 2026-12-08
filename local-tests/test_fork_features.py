@@ -18,18 +18,18 @@ class ForkFeaturesCheckTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             env = dict(os.environ, HERMES_HOME=home, PYTHONPATH=str(ROOT))
             code = (
-                "import sys; sys.path.insert(0, %r); import fork_features_check as c; "
-                "from pathlib import Path; m = c.check(Path(%r)); print('\\n'.join(m) or 'FORK-FEATURES: OK'); "
-                "sys.exit(1 if m else 0)"
-            ) % (str(SCRIPT.parent), str(root))
+                f"import sys; sys.path.insert(0, {str(SCRIPT.parent)!r}); import fork_features_check as c; "
+                f"from pathlib import Path; m = c.check(Path({str(root)!r})); "
+                "print('\\n'.join(m) or 'FORK-FEATURES: OK'); sys.exit(1 if m else 0)"
+            )
             return subprocess.run([sys.executable, "-c", code], env=env, capture_output=True,
-                                  text=True, timeout=120)
+                                  text=True, encoding="utf-8", timeout=120, check=False)
 
     def test_repo_anchors_exist(self):
         with tempfile.TemporaryDirectory() as home:
             env = dict(os.environ, HERMES_HOME=home, PYTHONPATH=str(ROOT))
             proc = subprocess.run([sys.executable, str(SCRIPT)], cwd=ROOT, env=env,
-                                  capture_output=True, text=True, timeout=120)
+                                  capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("FORK-FEATURES: OK", proc.stdout)
 

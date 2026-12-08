@@ -117,7 +117,7 @@ def main():
     if not a.compare:
         print(json.dumps(cur, indent=1, sort_keys=True), file=REAL_STDOUT)
         return 0
-    with open(a.compare) as f:
+    with open(a.compare, encoding="utf-8-sig") as f:
         golden = json.load(f)
     lines = compare(cur, golden)
     if lines:

@@ -8,7 +8,7 @@ SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts
 
 def git(repo, *a):
     return subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", *a],
-                          check=True, capture_output=True, text=True).stdout.strip()
+                          check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip()
 
 
 class ForkAuditTest(unittest.TestCase):
@@ -18,25 +18,25 @@ class ForkAuditTest(unittest.TestCase):
             os.mkdir(repo)
             git(repo, "init", "-q", "-b", "main")
             f = os.path.join(repo, "mod.py")
-            open(f, "w").write("BASE_LINE_NUMBER_ONE = 0\n")
+            open(f, "w", encoding="utf-8").write("BASE_LINE_NUMBER_ONE = 0\n")
             git(repo, "add", "."), git(repo, "commit", "-qm", "u1")
             git(repo, "tag", "u1")
-            open(f, "a").write("FORK_ONLY_MARKER_LINE = 1\n")
+            open(f, "a", encoding="utf-8").write("FORK_ONLY_MARKER_LINE = 1\n")
             git(repo, "commit", "-qam", "fork")
             old = git(repo, "rev-parse", "HEAD")
             git(repo, "checkout", "-q", "--detach", "u1")
-            open(f, "a").write("UPSTREAM_NEW_LINE_VALUE = 2\n")
+            open(f, "a", encoding="utf-8").write("UPSTREAM_NEW_LINE_VALUE = 2\n")
             git(repo, "commit", "-qam", "u2")
             git(repo, "tag", "u2")
             new = git(repo, "rev-parse", "HEAD")
             out = os.path.join(d, "out")
             r = subprocess.run(["python3", SCRIPT, "--old", old, "--new", new, "--upstream-old", "u1",
-                                "--upstream-new", "u2", "--out", out], cwd=repo, capture_output=True, text=True)
+                                "--upstream-new", "u2", "--out", out], cwd=repo, capture_output=True, text=True, encoding="utf-8", check=False)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertTrue(os.path.exists(os.path.join(out, "summary.txt")))
-            rows = open(os.path.join(out, "lines.tsv")).read()
+            rows = open(os.path.join(out, "lines.tsv"), encoding="utf-8").read()
             self.assertIn("FORK_ONLY_MARKER_LINE = 1\tmissing", rows)
-            self.assertIn("missing_lines=1", open(os.path.join(out, "summary.txt")).read())
+            self.assertIn("missing_lines=1", open(os.path.join(out, "summary.txt"), encoding="utf-8").read())
             self.assertFalse(os.path.exists(os.path.join(out, "wt-old")))
 
 
