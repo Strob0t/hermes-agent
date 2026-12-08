@@ -58,8 +58,8 @@ def _rpc():
         if m.name.startswith("methods_") or m.name == "rpc_dispatch":
             try:
                 importlib.import_module("tui_gateway." + m.name)
-            except Exception:
-                pass
+            except ImportError:
+                continue
     return sorted(s._methods)
 
 

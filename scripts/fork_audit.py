@@ -15,7 +15,7 @@ def _wopen(out, name):
 
 
 def git(*args, cwd=None, check=True):
-    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8-sig", errors="replace", check=False)
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8-sig", errors="replace", check=False, timeout=600)
     if check and r.returncode:
         raise RuntimeError(f"git {' '.join(args)}: {r.stderr.strip()}")
     return r.stdout
@@ -80,7 +80,7 @@ def line_survival(args, wt_new, out):
 def run_surface(wt, home):
     env = dict(os.environ, HERMES_HOME=home, PYTHONPATH=wt)
     r = subprocess.run([sys.executable, os.path.join(wt, "scripts/fork_surface.py")], cwd=wt,
-                       env=env, capture_output=True, text=True, encoding="utf-8-sig", errors="replace", check=False)
+                       env=env, capture_output=True, text=True, encoding="utf-8-sig", errors="replace", check=False, timeout=600)
     if r.returncode:
         raise RuntimeError(f"fork_surface.py failed: {r.stderr.strip()[-300:]}")
     entries = set()
@@ -147,7 +147,7 @@ def main():
         lost, bad = surface(wt_old, wt_new, out)
         missing = line_survival(args, wt_new, out)
         rd = subprocess.run(["git", "range-diff", f"{args.upstream_old}..{args.old}",
-                             f"{args.upstream_new}..{args.new}"], capture_output=True, text=True, encoding="utf-8-sig", errors="replace", check=False)
+                             f"{args.upstream_new}..{args.new}"], capture_output=True, text=True, encoding="utf-8-sig", errors="replace", check=False, timeout=600)
         with _wopen(out, "range-diff.txt") as o:
             o.write(rd.stdout if rd.returncode == 0 else f"range-diff skipped: {rd.stderr.strip()}\n")
         full = git("diff", "--shortstat", args.upstream_new, args.new)

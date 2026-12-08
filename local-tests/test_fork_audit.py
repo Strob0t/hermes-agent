@@ -8,7 +8,7 @@ SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts
 
 def git(repo, *a):
     return subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", *a],
-                          check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip()
+                          check=True, capture_output=True, text=True, encoding="utf-8", timeout=120).stdout.strip()
 
 
 class ForkAuditTest(unittest.TestCase):
@@ -31,7 +31,7 @@ class ForkAuditTest(unittest.TestCase):
             new = git(repo, "rev-parse", "HEAD")
             out = os.path.join(d, "out")
             r = subprocess.run(["python3", SCRIPT, "--old", old, "--new", new, "--upstream-old", "u1",
-                                "--upstream-new", "u2", "--out", out], cwd=repo, capture_output=True, text=True, encoding="utf-8", check=False)
+                                "--upstream-new", "u2", "--out", out], cwd=repo, capture_output=True, text=True, encoding="utf-8", check=False, timeout=120)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertTrue(os.path.exists(os.path.join(out, "summary.txt")))
             rows = open(os.path.join(out, "lines.tsv"), encoding="utf-8").read()

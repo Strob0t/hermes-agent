@@ -68,6 +68,7 @@ def changed_files(base, target):
         capture_output=True,
         text=True,
         check=True,
+        timeout=300,
     ).stdout
     return {line.strip() for line in out.splitlines() if line.strip()}
 
@@ -118,6 +119,7 @@ def registry_hits(base, target):
         capture_output=True,
         text=True,
         check=True,
+        timeout=300,
     ).stdout
     return registry_hits_in_diff(diff)
 
@@ -128,6 +130,7 @@ def registry_commits(base, target):
         capture_output=True,
         text=True,
         check=True,
+        timeout=300,
     ).stdout
     commits = []
     for line in out.splitlines():

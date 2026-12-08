@@ -44,7 +44,7 @@ class OverlapRegistryTest(unittest.TestCase):
             GIT_CONFIG_NOSYSTEM="1",
         )
         return subprocess.run(
-            ["git", *args], cwd=self.repo, env=env, capture_output=True, text=True, check=True
+            ["git", *args], cwd=self.repo, env=env, capture_output=True, text=True, check=True, timeout=120
         ).stdout.strip()
 
     def write(self, rel, text):
@@ -66,6 +66,7 @@ class OverlapRegistryTest(unittest.TestCase):
             text=True,
             encoding="utf-8",
             check=False,
+            timeout=120,
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return proc.stdout.splitlines()
