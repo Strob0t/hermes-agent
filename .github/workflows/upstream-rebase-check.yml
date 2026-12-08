@@ -19,6 +19,7 @@ name: upstream-rebase-check
 # message per release. Thus this workflow opens no issue, writes no comment and always ends with success: a failed
 # scheduled run would send a second message (e-mail). The result goes to the job summary and to the
 # artifact "sync-result" (sync-result.json).
+# After "clean", 3 more steps can set result "guards-red", "surface-red" or "audit-red"; hermes-upstream-sync reads them from sync-result.json.
 
 on:
   schedule:
@@ -213,6 +214,51 @@ jobs:
           fi
           set -e
 
+      - name: Repository guards
+        if: env.RESULT == 'clean'
+        run: |
+          set +e
+          python3 scripts/check > guards.txt 2>&1
+          RC=$?
+          echo "--- guards tail ---"; tail -20 guards.txt
+          if [ $RC -ne 0 ] && [ "$RESULT" = "clean" ]; then
+            echo "RESULT=guards-red" >> "$GITHUB_ENV"
+          fi
+
+      - name: Fork surface
+        if: env.RESULT == 'clean'
+        run: |
+          set +e
+          if [ -f scripts/fork_surface.py ]; then
+            python3 scripts/fork_surface.py --compare local-tests/fork_surface.json > surface.txt 2>&1
+            RC=$?
+            echo "--- surface tail ---"; tail -20 surface.txt
+            if [ $RC -ne 0 ] && [ "$RESULT" = "clean" ]; then
+              echo "RESULT=surface-red" >> "$GITHUB_ENV"
+            fi
+          else
+            echo "surface: not available" > surface.txt
+            cat surface.txt
+          fi
+
+      - name: Fork sync audit
+        if: env.RESULT == 'clean'
+        run: |
+          set +e
+          if [ -f scripts/fork_audit.py ]; then
+            python3 scripts/fork_audit.py --old "$OLD_HEAD" --new HEAD \
+              --upstream-old "$(git describe --tags --abbrev=0 "$MERGE_BASE")" \
+              --upstream-new "$TARGET" --out audit > audit.txt 2>&1
+            RC=$?
+            echo "--- audit tail ---"; tail -20 audit.txt
+            if [ $RC -ne 0 ] && [ "$RESULT" = "clean" ]; then
+              echo "RESULT=audit-red" >> "$GITHUB_ENV"
+            fi
+          else
+            echo "audit: not available" > audit.txt
+            cat audit.txt
+          fi
+
       - name: Write the result to the summary and to sync-result.json
         if: always()
         env:
@@ -236,6 +282,9 @@ jobs:
           hits = [l for l in read("hits.txt") if l.startswith("HIT ")]
           overlap = [l for l in read("hits.txt") if l.startswith("OVERLAP ")]
           test_tail = read("tests.out", tail=40)
+          guards_tail = "\n".join(read("guards.txt", tail=40))
+          surface_tail = "\n".join(read("surface.txt", tail=40))
+          audit_summary = "\n".join(read("audit/summary.txt"))
           data = {
               "result": result,
               "target": env.get("TARGET", ""),
@@ -250,6 +299,9 @@ jobs:
               "overlap": overlap[-1] if overlap else "",
               "conflicts": read("conflicts.txt"),
               "test_tail": test_tail,
+              "guards_tail": guards_tail,
+              "surface_tail": surface_tail,
+              "audit_summary": audit_summary,
               "run_url": env.get("RUN_URL", ""),
           }
           with open("sync-result.json", "w", encoding="utf-8") as handle:
@@ -273,6 +325,16 @@ jobs:
           out += ["", "### Overlap hits", "```"] + (hits + overlap or ["(none)"]) + ["```"]
           if test_tail:
               out += ["", "### local-tests (last 40 lines)", "```"] + test_tail + ["```"]
+          notes = {"guards-red": "repository guards (scripts/check) red",
+                   "surface-red": "fork surface check red",
+                   "audit-red": "fork sync audit red (lost fork entry)"}
+          if result in notes:
+              out += ["", f"**{result}**: {notes[result]}"]
+          for title, text in (("Repository guards (last 40 lines)", guards_tail),
+                              ("Fork surface (last 40 lines)", surface_tail),
+                              ("Fork sync audit", audit_summary)):
+              if text:
+                  out += ["", f"### {title}", "```", text, "```"]
           summary = env.get("GITHUB_STEP_SUMMARY")
           if summary:
               with open(summary, "a", encoding="utf-8") as handle:
@@ -285,5 +347,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: sync-result
-          path: sync-result.json
+          path: |
+            sync-result.json
+            audit/
           if-no-files-found: warn
