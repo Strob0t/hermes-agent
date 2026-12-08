@@ -268,14 +268,15 @@ def admission_owner(authority, session_id):
     return authority_persistence(authority).bindings.lineage_owner(sid)
 
 
-def holds_admission(authority, session_id) -> bool:
+def holds_admission(authority, session_id, statuses=None) -> bool:
     """Whether *authority*'s store holds a canonical admission for *session_id*. A parked profile's
     retained (retiring) store that cannot answer counts as holding one: startup auto-resume fails
-    closed for that entry instead of stopping the boot or resuming a turn that FIFO may own."""
+    closed for that entry instead of stopping the boot or resuming a turn that FIFO may own.
+    *statuses* limits the match to rows in those statuses (default: any row, also ``terminal``)."""
     from gateway.session_persistence import authority_persistence
     try:
         return authority_persistence(authority).admissions.has_pending(
-            session_ids=(session_id, admission_owner(authority, session_id)))
+            session_ids=(session_id, admission_owner(authority, session_id)), statuses=statuses)
     except Exception as exc:
         if not getattr(authority, 'retiring', False):
             raise

@@ -48,6 +48,7 @@ MARKER_PREFIX = "goal:running:"
 RESTART_LIMIT_REASON = "restart limit"
 DRAIN_EXIT_REASON = "interrupted_by_system(gateway_shutdown)"
 DEFAULT_MAX_RESTART_RESUMES = 3
+_LIVE_STATUSES = frozenset({"queued", "started"})
 
 # Identity of THIS process start. A marker carrying it belongs to a live turn of this process (or to
 # a resume this process just claimed) and is never resumed; any other value is a process that died.
@@ -197,6 +198,7 @@ async def resume_interrupted_goals(boot: str, runner: Any) -> int:
             # The goal was finished, paused or cleared before the restart: nothing to continue.
             note_goal_turn_end(session_id)
             continue
+        await _settle_cut_turn(runner, session_id)
         if session_owned(runner, session_id):
             # A running turn or a committed admission already owns this session's next turn; a
             # second one would double the continuation.
@@ -249,12 +251,42 @@ def session_owned(runner: Any, session_id: str) -> bool:
         if entry is None:
             return False
         from gateway.session_authorities import all_authorities, holds_admission
-        if any(holds_admission(authority, entry.session_id) for authority in all_authorities(runner)):
+        if any(holds_admission(authority, entry.session_id, statuses=_LIVE_STATUSES)
+               for authority in all_authorities(runner)):
             return True
         return bool(runner._is_session_running(entry.session_key))
     except (AttributeError, OSError, PersistenceError) as exc:
         logger.debug("goal restart: ownership check failed for %s: %s", session_id, exc)
         return True  # unknown: let the existing owner keep it rather than risk a double turn
+
+
+async def _settle_cut_turn(runner: Any, session_id: str) -> None:
+    """Settle the turn the restart cut off (fenced ``unknown`` by boot recovery) as interrupted.
+
+    It goes through the owner's fenced ``resolve_unknown`` (a person's Discard): never replayed. Without
+    this the continuation queues behind the ``unknown`` row and the FIFO pauses on ``unknown_execution``.
+    """
+    try:
+        entry = runner.session_store.lookup_by_session_id(str(session_id))
+        if entry is None:
+            return
+        from agent.turn_failure_copy import AUTOMATION_INTERRUPTED_NOTICE
+        from gateway.session_authorities import admission_owner, all_authorities
+        from gateway.session_contract import SessionRef
+        from gateway.session_persistence import authority_persistence
+        for authority in all_authorities(runner):
+            owner = admission_owner(authority, entry.session_id)
+            rows = authority_persistence(authority).admissions.list(session_id=owner)
+            if not rows or rows[-1].status != "unknown":
+                continue
+            row = rows[-1]
+            await authority.resolve_unknown_as_owner(
+                SessionRef(authority.profile_id, owner), row.admission_id, row.generation,
+                notice=AUTOMATION_INTERRUPTED_NOTICE)
+            logger.info("goal restart: settled unknown admission %s on %s", row.admission_id, session_id)
+            return
+    except (AttributeError, OSError, PersistenceError) as exc:
+        logger.debug("goal restart: settling the cut turn failed for %s: %s", session_id, exc)
 
 
 async def _queue(runner: Any, session_id: str, platform: str, prompt: str) -> bool:
