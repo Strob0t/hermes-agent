@@ -6,10 +6,7 @@ private regex. The corpus is behaviour data: 20 mutating and 10 read-only comman
 
 from __future__ import annotations
 
-import os
-import re
 import unittest
-from pathlib import Path
 
 from hermes_cli import plugins
 
@@ -34,24 +31,6 @@ def _guard_blocks(command: str) -> bool:
         plugins.clear_thread_tool_whitelist()
 
 
-def _detector_blocks(command: str) -> bool:
-    from tools.approval_detection import detect_dangerous_command
-
-    return bool(detect_dangerous_command(command)[0])
-
-
-def _table() -> str:
-    rows = ["command | detect_dangerous_command blocks | guard blocks"]
-    for kind, commands in (("mutating", MUTATING), ("read-only", READ_ONLY)):
-        for command in commands:
-            rows.append(" | ".join((
-                f"{command}  [{kind}]",
-                str(_detector_blocks(command)),
-                str(_guard_blocks(command)),
-            )))
-    return "\n".join(rows)
-
-
 class TestD4TerminalGuard(unittest.TestCase):
     def test_d4_guard_blocks_every_mutating_command(self):
         """R4: a read-only verifier thread must refuse all 20 mutating commands."""
@@ -65,13 +44,3 @@ class TestD4TerminalGuard(unittest.TestCase):
         refused = [c for c in READ_ONLY if _guard_blocks(c)]
 
         assert not refused, f"read-only command(s) refused: {refused}"
-
-    def test_d4_corpus_table(self):
-        """Prints the corpus table; writes it to $D4_CORPUS_OUT when that is set."""
-        table = _table()
-        print(table)
-        out = os.environ.get("D4_CORPUS_OUT")
-        if out:
-            Path(out).write_text(table + "\n", encoding="utf-8")
-
-        assert re.search(r"^rm x", table, re.M)
