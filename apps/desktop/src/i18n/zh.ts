@@ -1032,6 +1032,12 @@ export const zhOverrides = {
         userCharLimit: '画像预算',
         provider: '记忆提供方'
       },
+      skills: {
+        retrieval: {
+          enabled: '相关技能提示',
+          topK: '技能提示数量'
+        }
+      },
       context: {
         engine: '上下文引擎'
       },
@@ -1103,6 +1109,12 @@ export const zhOverrides = {
       memory: {
         memoryEnabled: '保存有助于未来会话的持久记忆。',
         userProfileEnabled: '维护一份精简的用户偏好画像。'
+      },
+      skills: {
+        retrieval: {
+          enabled: '仅在发出的轮次中附加与每条消息最相关的技能。',
+          topK: '要包含的技能提示数量,范围 1 到 5。'
+        }
       },
       context: {
         engine: '在接近上下文上限时管理长对话的策略。'

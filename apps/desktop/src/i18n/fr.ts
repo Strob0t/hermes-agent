@@ -1317,6 +1317,12 @@ export const frOverrides = {
         userCharLimit: 'Budget profil',
         provider: 'Fournisseur de mémoire'
       },
+      skills: {
+        retrieval: {
+          enabled: 'Suggestions de skills pertinentes',
+          topK: 'Nombre de suggestions de skills'
+        }
+      },
       context: {
         engine: 'Moteur de contexte'
       },
@@ -1393,6 +1399,12 @@ export const frOverrides = {
       memory: {
         memoryEnabled: 'Sauvegarder des mémoires durables pouvant aider les sessions futures.',
         userProfileEnabled: 'Maintenir un profil compact des préférences utilisateur.'
+      },
+      skills: {
+        retrieval: {
+          enabled: 'Ajouter les skills les plus pertinentes pour chaque message au seul tour sortant.',
+          topK: 'Nombre de suggestions de skills à inclure, entre 1 et 5.'
+        }
       },
       context: {
         engine: 'Stratégie pour gérer les longues conversations proches de la limite de contexte.'
