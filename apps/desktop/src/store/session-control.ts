@@ -352,6 +352,25 @@ function parseSubgoalItem(value: unknown): SessionControlSubgoalItem | null {
   }
 }
 
+// `subgoal_items` is optional: an older backend sends only the `subgoals` texts.
+export function withSubgoalItems(value: Record<string, unknown>, goal: SessionControlGoal): SessionControlGoal | null {
+  if (!hasOwn(value, 'subgoal_items') || value.subgoal_items === null) {
+    return goal
+  }
+
+  if (!Array.isArray(value.subgoal_items)) {
+    return null
+  }
+
+  const parsedItems = value.subgoal_items.map(parseSubgoalItem)
+
+  if (parsedItems.some(item => item === null)) {
+    return null
+  }
+
+  return { ...goal, subgoal_items: parsedItems.filter((item): item is SessionControlSubgoalItem => item !== null) }
+}
+
 function parseGoal(value: unknown): SessionControlGoal | null {
   const required = ['title', 'status', 'turns_used', 'max_turns', 'contract', 'subgoals', 'gates']
   const optional = [
@@ -397,23 +416,6 @@ function parseGoal(value: unknown): SessionControlGoal | null {
 
   const gates = parsedGates.filter((gate): gate is SessionControlGate => gate !== null)
 
-  // `subgoal_items` is optional: an older backend sends only the `subgoals` texts.
-  let subgoalItems: SessionControlSubgoalItem[] | undefined
-
-  if (hasOwn(value, 'subgoal_items') && value.subgoal_items !== null) {
-    if (!Array.isArray(value.subgoal_items)) {
-      return null
-    }
-
-    const parsedItems = value.subgoal_items.map(parseSubgoalItem)
-
-    if (parsedItems.some(item => item === null)) {
-      return null
-    }
-
-    subgoalItems = parsedItems.filter((item): item is SessionControlSubgoalItem => item !== null)
-  }
-
   const goal: SessionControlGoal = {
     contract,
     gates,
@@ -448,11 +450,7 @@ function parseGoal(value: unknown): SessionControlGoal | null {
     goal.wait_barrier = waitBarrier
   }
 
-  if (subgoalItems) {
-    goal.subgoal_items = subgoalItems
-  }
-
-  return goal
+  return withSubgoalItems(value, goal)
 }
 
 function parseLoop(value: unknown): SessionControlLoop | null {
