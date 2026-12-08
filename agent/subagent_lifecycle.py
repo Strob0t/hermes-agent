@@ -57,8 +57,6 @@ class SubagentLaunchRequest:
     # Dispatch-side whitelist for the child run: any tool outside it is refused when the child
     # calls it. ``None`` leaves dispatch untouched, which is what every ordinary launch wants.
     read_only_tools: Optional[tuple[str, ...]] = None
-    # Rejected when True: a child never gains toolsets that the parent turn lacks.
-    grant_read_toolsets: bool = False
     working_directory: Optional[str] = None
     parent_session_id: Optional[str] = None
     correlation_id: Optional[str] = None
@@ -268,8 +266,6 @@ _REQUEST_REJECTIONS: tuple[tuple[Callable[[Any], bool], str], ...] = (
         not isinstance(r.read_only_tools, tuple) or not r.read_only_tools
         or not all(isinstance(name, str) and name.strip() for name in r.read_only_tools)),
      "read_only_tools must be a non-empty tuple of tool names, or None."),
-    (lambda r: r.grant_read_toolsets is not False,
-     "grant_read_toolsets is not supported: a child never gains toolsets that the parent lacks."),
 )
 
 

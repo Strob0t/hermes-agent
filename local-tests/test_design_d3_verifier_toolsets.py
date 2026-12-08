@@ -38,7 +38,7 @@ class TestD3VerifierToolsets(unittest.TestCase):
         service = SubagentLifecycleService(lambda: WEBHOOK_PARENT)
         request = SubagentLaunchRequest(
             goal="g", allowed_toolsets=("file", "terminal"),
-            read_only_tools=("read_file", "terminal"), grant_read_toolsets=True)
+            read_only_tools=("read_file", "terminal"))
         with patch("tools.delegate_tool._build_child_agent", build), \
                 patch("tools.delegate_tool._run_single_child", run):
             try:

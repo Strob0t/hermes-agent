@@ -595,7 +595,7 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - files: M agent/subagent_lifecycle.py; M hermes_cli/config_defaults.py; M hermes_cli/goal_verifier.py; M hermes_cli/plugins.py; M tools/delegate_tool_toolsets.py; A local-tests/test_goal_verifier_toolsets.py
 - tests: local-tests/test_goal_verifier_toolsets.py
 - config: goals.judge.mode goals.judge.verifier_fallback
-- keywords: goal verifier, verifier toolsets, read toolsets, webhook goal, read-only terminal, command guard, grant_read_toolsets
+- keywords: goal verifier, verifier toolsets, read toolsets, webhook goal, read-only terminal, command guard
 - decision: fork (upstream /goal has no verifier child)
 - switch: none. The verifier uses the intersection with the parent toolsets: file and terminal only when the judged turn has them. The child stays read-only: the read-only tool whitelist applies, and the central dangerous-command detector (detect_dangerous_command) guards its terminal.
 
