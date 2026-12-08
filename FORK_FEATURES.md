@@ -1,6 +1,6 @@
 # FORK_FEATURES
 
-Base: v0.23.3. Head: origin/main 01b7ac9fb9. Fork commits (no merges): 86.
+Base: v0.23.6. Head: set by the integration task. Fork commits (no merges): 186.
 Config keys are from hermes_cli/config_defaults.py on origin/main (section.key).
 A commit can be in more than 1 feature when it changes shared tests.
 decision "fork (no upstream equivalent known)" means: no upstream check was done in this draft.
@@ -11,6 +11,8 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - Resolution: if upstream gives the same function, keep the upstream implementation and keep only a small fork addition for what upstream does not do; remove the fork code and adapt its tests. Else keep the fork implementation. Write the decision into the `decision:` line of the feature.
 - Only `A` paths and keywords count. Shared files (`M`) are covered by the merge itself and by the tests.
 - Workflow files: a merge keeps the upstream version of `.github/workflows/*` except `upstream-rebase-check.yml`, which stays the fork version (decision for #5). Upstream workflows stay disabled in the repo settings.
+- Each feature has at least 1 test through the public entry point (tool registry, gateway turn, RPC method, CLI command). This test does not import the feature module directly and does not replace the tested hand-over with a mock.
+- Each sync report records delta and modifying delta (`git diff --shortstat <upstream tag> <head>` and the same with `--diff-filter=CDMR`).
 
 ## CaMeL guard
 - purpose: Opt-in trust boundary that marks untrusted tool output and monitors or blocks actions derived from it.
@@ -596,7 +598,7 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - tests: local-tests/test_goal_verifier_toolsets.py
 - config: goals.judge.mode goals.judge.verifier_fallback
 - keywords: goal verifier, verifier toolsets, read toolsets, webhook goal, read-only terminal, command guard
-- decision: fork (upstream /goal has no verifier child)
+- decision: retired by K3/K4 (7ccad9ace2): the verifier stays inside the parent toolsets; config key goals.judge.verifier_toolsets has no effect
 - switch: none. The verifier uses the intersection with the parent toolsets: file and terminal only when the judged turn has them. The child stays read-only: the read-only tool whitelist applies, and the central dangerous-command detector (detect_dangerous_command) guards its terminal.
 
 ## Goal loop config keys
