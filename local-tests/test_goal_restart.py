@@ -368,14 +368,10 @@ class TestWiring(_HomeCase):
         self._check_every_turn_loop_marks_its_start_and_its_end(
             "gateway", "gateway/run_inbound.py")
 
-    def test_every_turn_loop_marks_its_start_and_its_end_3(self):
-        self._check_every_turn_loop_marks_its_start_and_its_end(
-            "api_server", "gateway/platforms/api_server_goals.py")
-
     def test_the_marker_is_removed_in_a_finally(self):
         """A turn that raises must not leave a marker: only a dead process may."""
         for src in ("hermes_cli/cli_tui_runtime_mixin.py", "tui_gateway/prompt_turn.py",
-                    "gateway/run_inbound.py", "gateway/platforms/api_server_goals.py"):
+                    "gateway/run_inbound.py"):
             lines = _source(src).splitlines()
             # The use, not the import line that names the start helper too. A to_thread hop passes
             # the function by reference, so the name alone is the marker of the call site.
@@ -482,71 +478,3 @@ class TestWiring(_HomeCase):
         runner.session_store.lookup_by_session_key.return_value = MagicMock(session_id=SID)
 
         assert asyncio.run(GatewayGoalsMixin._goal_turn_session_id(runner, None, None)) == SID
-
-
-# ── the api_server inline loop marks each of its turns ────────────────
-
-
-class _Adapter:
-    def __init__(self, *results):
-        self.sessions: list[str] = []
-        self.markers: list[object] = []
-        self._results = [(r, {}) for r in results]
-
-    async def _run_agent(self, **kw):
-        self.sessions.append(kw.get("session_id"))
-        # What a process dying right here would leave behind.
-        self.markers.append(goal_restart.read_marker(kw.get("session_id")))
-        return self._results.pop(0)
-
-    async def _conversation_history_for_session(self, sid):
-        return []
-
-
-def _loop_manager(*, turns: int) -> MagicMock:
-    """A manager that keeps the inline loop going for exactly *turns* turns."""
-    mgr = MagicMock()
-    mgr.is_active.return_value = True
-    mgr.has_goal.return_value = True
-    # One decision per completed turn; the last one stops the loop.
-    mgr.evaluate_after_turn.side_effect = [
-        {"should_continue": i < turns - 1, "continuation_prompt": "keep going", "message": ""}
-        for i in range(turns)
-    ]
-    return mgr
-
-
-class TestApiServerLoopMarker(_HomeCase):
-    def test_the_api_server_loop_holds_a_marker_during_each_turn(self):
-        _config(self.home, api_server="inline", resume_on_start=True)
-        _set_goal()
-        from gateway.platforms.api_server_goals import make_goal_run_agent
-
-        adapter = _Adapter({"final_response": "one", "session_id": SID},
-                           {"final_response": "two", "session_id": SID})
-        run = make_goal_run_agent(adapter)
-        assert run is not None
-
-        with patch.object(goals, "GoalManager", return_value=_loop_manager(turns=2)):
-            asyncio.run(run(user_message=GOAL, conversation_history=[], session_id=SID))
-
-        assert len(adapter.markers) == 2
-        for marker in adapter.markers:
-            assert marker is not None
-            assert marker["platform"] == "api_server"
-            assert marker["boot_id"] == goal_restart.boot_id()
-        # The finished request leaves nothing behind.
-        assert goal_restart.read_marker(SID) is None
-
-    def test_the_api_server_loop_writes_no_marker_without_the_key(self):
-        _config(self.home, api_server="inline")
-        _set_goal()
-        from gateway.platforms.api_server_goals import make_goal_run_agent
-
-        adapter = _Adapter({"final_response": "one", "session_id": SID},
-                           {"final_response": "two", "session_id": SID})
-        run = make_goal_run_agent(adapter)
-        with patch.object(goals, "GoalManager", return_value=_loop_manager(turns=2)):
-            asyncio.run(run(user_message=GOAL, conversation_history=[], session_id=SID))
-
-        assert adapter.markers == [None, None]

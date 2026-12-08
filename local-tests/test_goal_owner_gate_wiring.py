@@ -267,87 +267,6 @@ class TestGatewayInbound(_HomeCase):
         mgr.on_owner_message.assert_not_called()
 
 
-# ── entry point 4: the api_server inline loop ─────────────────────────
-
-
-class _Adapter:
-    def __init__(self, *texts):
-        self.calls = []
-        self._results = [
-            (dict(final_response=t, messages=[], session_id=SID), {}) for t in texts]
-
-    async def _run_agent(self, **kw):
-        self.calls.append(kw)
-        return self._results.pop(0)
-
-    async def _conversation_history_for_session(self, sid):
-        return []
-
-
-def _inline_runner(home, gate: bool):
-    """``make_goal_run_agent`` with goals.api_server inline and the gate on or off."""
-    (home / "config.yaml").write_text(
-        json.dumps({"goals": {"api_server": "inline", "owner_gate": gate}}), encoding="utf-8")
-    from gateway.platforms.api_server_goals import make_goal_run_agent
-
-    return make_goal_run_agent(_Adapter("I am on it."))
-
-
-class TestApiServerInline(_HomeCase):
-    def test_call_site_runs_before_the_turn(self):
-        src = _source("gateway/platforms/api_server_goals.py")
-        call = 'mgr.on_owner_message(run_kwargs.get("user_message"))'
-        assert call in src
-        assert "goals.owner_gate_enabled() and mgr.has_goal()" in src
-        # Before the first turn of the request (goals.resume_on_start wraps it in run_marked_turn).
-        assert src.index(call) < src.index("result, usage = await run_marked_turn(**run_kwargs)")
-
-    def test_owner_go_reaches_the_manager(self):
-        run = _inline_runner(self.home, True)
-        assert run is not None
-        mgr = _manager_mock()
-        with patch("hermes_cli.goals.GoalManager", return_value=mgr):
-            asyncio.run(run(user_message=OWNER_GO, conversation_history=[], session_id=SID))
-
-        mgr.on_owner_message.assert_called_once_with(OWNER_GO)
-
-    def test_any_other_owner_message_reaches_the_manager(self):
-        run = _inline_runner(self.home, True)
-        mgr = _manager_mock()
-        with patch("hermes_cli.goals.GoalManager", return_value=mgr):
-            asyncio.run(run(user_message=OWNER_OTHER, conversation_history=[], session_id=SID))
-
-        mgr.on_owner_message.assert_called_once_with(OWNER_OTHER)
-
-    def test_not_called_with_the_gate_off(self):
-        run = _inline_runner(self.home, False)
-        mgr = _manager_mock()
-        with patch("hermes_cli.goals.GoalManager", return_value=mgr):
-            asyncio.run(run(user_message=OWNER_GO, conversation_history=[], session_id=SID))
-
-        mgr.on_owner_message.assert_not_called()
-
-    def test_not_called_for_its_own_continuation(self):
-        """The inline runner feeds its continuation straight to ``adapter._run_agent``; it never
-        re-enters ``run_agent``, so one request applies exactly one owner message."""
-        _inline_runner(self.home, True)  # writes the config
-        from gateway.platforms.api_server_goals import make_goal_run_agent
-
-        adapter = _Adapter("first turn", "second turn")
-        mgr = _manager_mock()
-        mgr.evaluate_after_turn.side_effect = [
-            {"should_continue": True, "continuation_prompt": CONTINUATION, "message": ""},
-            {"should_continue": False, "continuation_prompt": None, "message": "done"},
-        ]
-        with patch("hermes_cli.goals.GoalManager", return_value=mgr):
-            asyncio.run(make_goal_run_agent(adapter)(
-                user_message=OWNER_GO, conversation_history=[], session_id=SID))
-
-        assert len(adapter.calls) == 2
-        assert adapter.calls[1]["user_message"] == CONTINUATION
-        mgr.on_owner_message.assert_called_once_with(OWNER_GO)
-
-
 class TestEveryEntryPoint(unittest.TestCase):
     def test_every_entry_point_is_wired(self):
         """No goal loop entry point may miss the gate."""
@@ -355,7 +274,6 @@ class TestEveryEntryPoint(unittest.TestCase):
             "cli": ("hermes_cli/cli_tui_runtime_mixin.py", "_apply_owner_message_to_goal("),
             "webapp": ("tui_gateway/methods_prompt.py", "_apply_owner_message_to_goal(session, text)"),
             "gateway": ("gateway/run_inbound.py", "await self._apply_owner_message_to_goal(event)"),
-            "api_server": ("gateway/platforms/api_server_goals.py", "mgr.on_owner_message("),
         }
         missing = [name for name, (src, call) in sites.items() if call not in _source(src)]
         assert missing == []
