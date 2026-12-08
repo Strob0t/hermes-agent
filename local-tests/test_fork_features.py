@@ -26,6 +26,8 @@ class ForkFeaturesCheckTest(unittest.TestCase):
                                   text=True, encoding="utf-8", timeout=120, check=False)
 
     def test_repo_anchors_exist(self):
+        if not (ROOT / ".git").exists() and not (ROOT / "FORK_FEATURES.md").exists():
+            self.skipTest("stripped image without repo checkout")
         with tempfile.TemporaryDirectory() as home:
             env = dict(os.environ, HERMES_HOME=home, PYTHONPATH=str(ROOT))
             proc = subprocess.run([sys.executable, str(SCRIPT)], cwd=ROOT, env=env,
