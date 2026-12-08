@@ -37,7 +37,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_session_summary_tool.py
 - config: none in config_defaults.py (toolset "session_summary" in toolsets.py, not in default toolset)
 - keywords: session summary, summary tool, recap, session_summary
-- decision: fork (no upstream equivalent known)
+- decision: fork (merge v0.23.6: upstream moved toolsets.py to tools/toolsets.py and left a shim; the fork session_summary toolset was re-applied in tools/toolsets.py)
 
 ## Execution receipts
 - purpose: Opt-in per-turn receipt that records which tools ran and their result.
@@ -73,7 +73,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_runaway_newline_free_loop.py
 - config: none
 - keywords: repetition guard, runaway, loop, newline, degenerate output
-- decision: fork (no upstream equivalent known)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
 
 ## Memory provider init failure handling
 - purpose: A memory provider that fails to initialize is deactivated instead of breaking the agent.
@@ -82,7 +82,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_memory_provider_init_failure.py
 - config: none
 - keywords: memory provider, initialize, init failure, deactivate, memory
-- decision: fork (no upstream equivalent known)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
 
 ## MCP result redaction
 - purpose: Opt-in secret redaction of MCP tool, resource and prompt results.
@@ -91,7 +91,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_mcp_result_redaction.py
 - config: security.redact_mcp_results
 - keywords: mcp, redaction, secrets, redact, tool result
-- decision: fork (merge v0.23.5: upstream has no equivalent function; fork implementation kept, conflict in tools/mcp_tool_handlers.py resolved to the upstream version plus the fork addition)
+- decision: fork (merge v0.23.6: upstream moved tools/mcp_tool_*.py to tools/mcp/*; fork code followed the rename, conflicts in tools/mcp/handlers.py resolved to upstream plus the fork addition)
 
 ## MCP progress timeout
 - purpose: MCP tool timeout is extended on progress notifications, with a hard cap of 4x.
@@ -100,7 +100,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_mcp_progress_timeout.py
 - config: none
 - keywords: mcp, progress, timeout, notifications, deadline
-- decision: fork (merge v0.23.5: upstream has no equivalent function; fork implementation kept, conflict in tools/mcp_tool_handlers.py resolved to the upstream version plus the fork addition)
+- decision: fork (merge v0.23.6: upstream moved tools/mcp_tool_*.py to tools/mcp/*; the progress deadline and absolute cap are passed through the new upstream _run_admitted in tools/mcp/handlers.py)
 
 ## MCP refresh coalesce
 - purpose: Coalesce MCP tools/list_changed refreshes and cool down after a failed refresh.
@@ -172,7 +172,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_config_write_lock.py
 - config: none
 - keywords: config, lock, concurrent write, yaml, race
-- decision: fork (merge v0.23.5: upstream has no equivalent function; fork implementation kept, auto-merged)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
 
 ## Client-side RPM/TPM throttle
 - purpose: Opt-in client-side throttle by requests and input tokens per minute.
@@ -217,7 +217,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_cron_delivery_error.py
 - config: none
 - keywords: cron, delivery, failure reason, execution, error
-- decision: fork (merge v0.23.5: upstream persists only the job-level last_delivery_error, not the per-execution reason; fork implementation kept, conflict in cron/scheduler.py resolved to the upstream version plus the fork addition)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept; cron/scheduler.py conflict resolved to the upstream imports plus the fork AgentReportedFailure and the upstream refused_turn_error check)
 
 ## Cron bound skill index
 - purpose: Scope the skill index of a cron job to the skills the job loads.
@@ -226,7 +226,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_cron_bound_skill_index.py
 - config: none
 - keywords: cron, skill index, skills, system prompt, scope
-- decision: fork (merge v0.23.5: upstream has no equivalent function; fork implementation kept, conflict in agent/prompt_builder.py and cron/scheduler.py resolved to the upstream version plus the fork addition)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
 
 ## Cron dispatch claim release
 - purpose: Release the cron fire claim when claim_dispatch rejects.
@@ -235,7 +235,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_cron_dispatch_claim_release.py
 - config: none
 - keywords: cron, claim, dispatch, release, stuck job
-- decision: fork (merge v0.23.5: upstream has no equivalent function; fork implementation kept, conflict in cron/scheduler.py resolved to the upstream version plus the fork addition)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept; cron/scheduler.py conflict kept release_fire_claim next to the upstream job_args import)
 
 ## Cron edit keeps origin delivery
 - purpose: A cron edit keeps the job's own origin delivery target.
@@ -244,7 +244,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_cron_edit_keeps_origin.py
 - config: none
 - keywords: cron, edit, origin, delivery, target
-- decision: fork (merge v0.23.5: upstream changed tools/cronjob_tools.py only for NOT_RUNNABLE_ERROR, no equivalent function; fork implementation kept, auto-merged)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
 
 ## Tool SystemExit containment
 - purpose: A SystemExit raised in a tool becomes a tool error, not a Hermes exit.
@@ -262,7 +262,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_repeated_result_guard.py; local-tests/test_guard_metric_repeated_result.py
 - config: tool_loop_guardrails.warn_after.repeated_result, tool_loop_guardrails.hard_stop_after.repeated_result, tool_loop_guardrails.repeated_result_min_chars, tool_loop_guardrails.repeated_result_exempt_command_patterns
 - keywords: guardrails, repeated result, tool loop, identical, loop detection
-- decision: fork (no upstream equivalent known)
+- decision: fork (merge v0.23.6: upstream added a successful-replay streak and the steer action to agent/tool_guardrails.py; both kept next to the fork repeated-result guard, append_toolguard_guidance uses the upstream append_tool_result_note)
 
 ## Malformed tool arguments streak bound
 - purpose: Bound the retry loop for non-object tool arguments.
@@ -280,7 +280,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_rejected_tool_calls.py; tests/agent/test_deferred_tool_bare_name.py
 - config: none
 - keywords: rejected tool call, not run, approval, denied, unroutable
-- decision: fork (merge v0.23.5: upstream has no equivalent function; fork implementation kept, auto-merged)
+- decision: fork (merge v0.23.6: upstream adds a session-withheld name check and a Did-you-mean hint to the unknown tool message; both kept, every shape still returns the fork rejected_result with status rejected)
 
 ## Truncated reasoning not promoted
 - purpose: Truncated reasoning is not promoted to or delivered as the final answer.
@@ -289,7 +289,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_truncated_reasoning_promotion.py; local-tests/test_truncated_reasoning_final_response.py
 - config: none
 - keywords: reasoning, truncated, final answer, promotion, finish_text_response
-- decision: fork (no upstream equivalent known)
+- decision: upstream implementation plus small fork addition (merge v0.23.6: upstream now has _promoted_reasoning_answer in agent/turn_final_response.py; kept it, removed promoted_final_text from agent/reasoning_promotion.py and added only the truncation gate should_promote_reasoning_to_final to the upstream function)
 
 ## Lossless JSON tool result compaction
 - purpose: Lossless whitespace compaction of valid JSON tool results before they enter the context.
@@ -316,7 +316,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_compression_memory_evidence.py
 - config: none
 - keywords: compression, memory, evidence, summary, context
-- decision: fork (no upstream equivalent known)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
 
 ## Compression multi-pass summary
 - purpose: Summarize long input in passes without an omitted middle.
@@ -325,7 +325,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_compaction_complete_coverage.py
 - config: none
 - keywords: compression, summary, passes, omitted middle, long context
-- decision: fork (no upstream equivalent known)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
 
 ## Gateway hygiene no-op cooldown
 - purpose: Cooldown after a hygiene compression that changes nothing.
@@ -334,7 +334,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_hygiene_noop_cooldown.py
 - config: none
 - keywords: gateway, hygiene, compression, cooldown, no-op
-- decision: fork (merge v0.23.5: upstream has no equivalent function; fork implementation kept, auto-merged)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
 
 ## Gateway busy queue user priority
 - purpose: Queue user input ahead of internal events in the gateway.
@@ -343,7 +343,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_busy_queue_user_priority.py
 - config: none
 - keywords: gateway, queue, busy, user input, priority
-- decision: fork (merge v0.23.5: upstream has no equivalent function; fork implementation kept, auto-merged)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
 
 ## Gateway event-loop health metrics
 - purpose: Export event-loop probe health metrics from the gateway.
@@ -352,7 +352,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_gateway_loop_health.py
 - config: none
 - keywords: gateway, event loop, health, metrics, probe
-- decision: fork (merge v0.23.5: upstream has no equivalent function; fork implementation kept, conflict in agent/monitoring/gateway_health_export.py and gateway/shutdown_watchdog.py resolved to the upstream version plus the fork addition)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
 
 ## Redact linear-time credential passes
 - purpose: Possessive gutter and indent runs keep the credential-store redaction passes linear.
@@ -388,7 +388,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_aux_accounting.py; image-patches/test_aux_accounting.py
 - config: none
 - keywords: auxiliary, cost estimate, pricing, base_url, usage
-- decision: fork patch (no upstream equivalent known)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
 
 ## Goal-loop patch: /v1/runs tool duration
 - purpose: Carry tool.completed duration on /v1/runs SSE events.
@@ -485,7 +485,7 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - tests: local-tests/test_goal_feedback.py
 - config: goals.relay_judge_feedback
 - keywords: goal judge, continue reason, feedback relay, continuation prompt, opt-in
-- decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
 
 ## Goal loop on the API server
 - purpose: Opt-in inline run of /goal and its continuations inside a chat-completions request of the api_server and the webapp, bounded by the turn budget.
@@ -553,7 +553,7 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - tests: local-tests/test_goal_tools.py local-tests/test_goal_claim_tool.py local-tests/test_goal_decision_block_tools.py local-tests/test_goal_tools_every_platform.py
 - config: goals.agent_tools goals.multi
 - keywords: goal tools, toolset goals, goal_set, goal_status, goal_progress, goal_claim, goal_decision, goal_block, platform toolsets, every platform
-- decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
+- decision: fork (merge v0.23.6: upstream moved toolsets.py to tools/toolsets.py; the goals toolset and the goals.agent_tools gate were re-applied in tools/toolsets.py, and the hermes_cli/tools_config.py conflict took the upstream version)
 - switch: goals.agent_tools (default false, needs goals.multi: true). It turns on the toolset goals with goal_set, goal_status, goal_progress, goal_claim, goal_decision and goal_block. A blocked or owner item gets no judge call; the other open items get a continuation.
 - switch: goals.agent_tools also adds the toolset goals to the resolved toolsets of EVERY platform. The toolset is in no platform default, so before this the key alone gave the model nothing: the user also had to add goals to platform_toolsets.<platform> by hand, and each goal loop ran with a model that could not touch its own items. The fold-in is in the 1 place every caller resolves its toolsets through, tools_config._get_platform_tools, so all 4 goal loop callers get it: the CLI and the webapp (platform key cli), the gateway (the chat platform) and the API server (api_server). It is the opt-in path only. The key false or absent changes nothing, an explicitly saved empty platform_toolsets list still means no toolset, and agent.disabled_toolsets still overrides it. The key is read with the same truthiness as goals.agent_tools_enabled, so the 2 reads cannot disagree.
 
@@ -605,7 +605,7 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - tests: local-tests/test_goal_verifier_toolsets.py
 - config: goals.judge.verifier_toolsets goals.judge.mode goals.judge.verifier_fallback
 - keywords: goal verifier, verifier toolsets, read toolsets, webhook goal, read-only terminal, command guard, grant_read_toolsets
-- decision: fork (upstream /goal has no verifier child)
+- decision: fork (merge v0.23.6: upstream moved the child lifecycle to agent/subagents/spawn.py; the fork read-only dispatch wrapper in agent/subagent_lifecycle.py now calls it there)
 - switch: goals.judge.verifier_toolsets (default inherit, option read). With inherit the verifier gets file/terminal narrowed to the parent's toolsets, as before. With read the verifier child gets file and terminal on every platform, also when the parent turn has neither. This is how webhook goals get verified. The grant is accepted only together with read_only_tools and only for file and terminal. The child stays read-only: the read-only tool whitelist applies, and a terminal command guard (MUTATING_COMMAND_RE in hermes_cli/plugins.py) refuses commands that can change state, for example rm, mv, touch, sed -i, git commit, output redirects and python -c.
 
 ## Goal loop config keys

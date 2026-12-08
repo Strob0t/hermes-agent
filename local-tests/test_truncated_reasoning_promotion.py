@@ -1,8 +1,7 @@
 """Tests of the truncated-reasoning promotion gate (port of fork fix/no-truncated-reasoning-promotion).
 
-The patch moves the reasoning-only promotion decision of the final-text turn into
-``agent.reasoning_promotion.promoted_final_text`` and adds a shape check
-(``looks_like_truncated_promoted_reasoning``): a reasoning field that looks cut off is not
+The upstream ``agent.turn_final_response._promoted_reasoning_answer`` decides the reasoning-only
+promotion; the fork adds a shape check (``looks_like_truncated_promoted_reasoning``): a reasoning field that looks cut off is not
 promoted to the final answer. The tests show:
  - a reasoning-only response with finish_reason ``length`` is not promoted;
  - the same response with finish_reason ``stop`` is promoted as before;
@@ -14,7 +13,8 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-from agent.reasoning_promotion import looks_like_truncated_promoted_reasoning, promoted_final_text
+from agent.reasoning_promotion import looks_like_truncated_promoted_reasoning
+from agent.turn_final_response import _promoted_reasoning_answer
 
 # Made at import: an earlier test in the same run can point TMPDIR at a removed folder.
 _HOME = tempfile.TemporaryDirectory()
@@ -52,7 +52,7 @@ class PromotionTest(unittest.TestCase):
             os.environ["HERMES_HOME"] = self._old_home
 
     def promote(self, reasoning, finish_reason):
-        return promoted_final_text(FakeAgent(), reasoning_only(reasoning), finish_reason, 1, [])
+        return _promoted_reasoning_answer(FakeAgent(), reasoning_only(reasoning), finish_reason, [], 1)
 
     def test_length_cut_reasoning_is_not_promoted(self):
         self.assertIsNone(self.promote(ANSWER, "length"))
