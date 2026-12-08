@@ -240,6 +240,8 @@ async def test_a_follow_up_queued_behind_a_running_turn_is_acknowledged_when_it_
         await send('1700000000.000400', 'D4', 'first')
         await async_wait_until(lambda: _reacts(outgoing, '1700000000.000400') == [(EYES, False)], timeout=20,
                                what='the first message acknowledged')
+        # The acknowledgement precedes the pre-turn hooks; wait until the first turn holds the model.
+        await async_wait_until(lambda: executed == ['first'], timeout=20, what='the first turn running')
         await send('1700000000.000401', 'D4', 'second', thread_id='1700000000.000400')
         await async_wait_until(
             lambda: authority.persistence.admissions.match(request_id='1700000000.000401'),
