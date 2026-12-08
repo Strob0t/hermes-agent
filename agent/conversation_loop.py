@@ -1145,12 +1145,12 @@ def _invalid_tool_name_error_content(name: str, valid_tool_names) -> str:
     suffix = " Nothing was executed, so do not report its effect as done."
     if _fold_tool_name(name) in registered - set(valid_tool_names):
         return rejected_result(
-            f"Tool '{name}' does not exist in this session.{suffix} Available tools: {available}"
+            f"Tool '{name}' does not exist in this session. Available tools: {available}.{suffix}"
         )
     suggestion = _suggest_tool_name(name, valid_tool_names, registered)
     hint = f" Did you mean `{suggestion}`?" if suggestion else ""
     return rejected_result(
-        f"Tool '{name}' does not exist.{hint}{suffix} Available tools: {available}"
+        f"Tool '{name}' does not exist.{hint} Available tools: {available}.{suffix}"
     )
 
 

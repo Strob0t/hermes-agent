@@ -198,6 +198,8 @@ def validate_tool_calls(
     # objects (common model quirk).
     invalid_json_args = []
     undecodable_names = set()
+    non_object_args = []
+    has_object_args = False
     for tc in tool_calls:
         args = tc.function.arguments
         if isinstance(args, dict):
@@ -209,6 +211,7 @@ def validate_tool_calls(
             tc.function.arguments = args = str(args)
         if not args or not args.strip():
             tc.function.arguments = "{}"
+            has_object_args = True
             continue
         # A mixed-batch invalid-name call never executes (error result later);
         # don't let its broken args trigger the whole-turn JSON retry.
@@ -220,10 +223,15 @@ def validate_tool_calls(
             invalid_json_args.append((tc.function.name, str(e)))
             undecodable_names.add(tc.function.name)
             continue
-        # Valid JSON that is not an object (`[]`, `1`, `"x"`) is refused by the executor too;
-        # route it through the same bounded retry instead of an unbounded error-result loop.
+        # Valid JSON that is not an object (`[]`, `1`, `"x"`) is refused by the executor too.
         if not isinstance(parsed, dict):
-            invalid_json_args.append((tc.function.name, f"arguments must be a JSON object, got {type(parsed).__name__}"))
+            non_object_args.append((tc.function.name, f"arguments must be a JSON object, got {type(parsed).__name__}"))
+        else:
+            has_object_args = True
+    # Beside a call with object arguments the executor answers it with its own invalid-arguments
+    # result (an attempt, not a refusal); alone it takes the bounded retry, not an unbounded loop.
+    if not has_object_args:
+        invalid_json_args.extend(non_object_args)
 
     if invalid_json_args:
         invalid_names = {n for n, _ in invalid_json_args}
