@@ -150,6 +150,7 @@ GOAL_CLAIM_SCHEMA = {
 
 def _manager(session_id: Optional[str]):
     """The GoalManager for the session of this call, or an error text when the keys are off."""
+    # health: allow PLC0415 -- the goal modules cost ~55 ms at registry import; only a goal tool call needs them
     from hermes_cli.goals import AGENT_TOOLS_NEED_MULTI, GoalManager, goal_max_turns, multi_enabled
 
     if not multi_enabled():
