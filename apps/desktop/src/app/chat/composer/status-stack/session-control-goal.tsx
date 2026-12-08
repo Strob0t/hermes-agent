@@ -3,7 +3,6 @@ import { memo, useCallback, useState } from 'react'
 import { queueKickoffIfSessionBusy } from '@/app/session/hooks/use-prompt-actions/queue-if-busy'
 import type { SubmitTextOptions } from '@/app/session/hooks/use-prompt-actions/utils'
 import { StatusControlRow } from '@/components/chat/status-control-row'
-import { StatusPendingIcon } from '@/components/chat/status-pending-icon'
 import { StatusRow } from '@/components/chat/status-row'
 import { StatusSection } from '@/components/chat/status-section'
 import { Button } from '@/components/ui/button'
@@ -40,7 +39,7 @@ import {
   type SessionControlGoal
 } from '@/store/session-control'
 
-import { CriterionActions, GoalCriteriaGroups } from './session-control-goal-groups'
+import { GoalCriteriaHeader, GoalCriteriaList } from './session-control-goal-groups'
 import type { ConfirmState } from './session-control-utils'
 
 interface GoalSectionProps {
@@ -360,82 +359,20 @@ export const SessionControlGoalSection = memo(function SessionControlGoalSection
 
                 {/* Criteria subsection */}
                 <div className="mt-1.5 border-t border-(--ui-stroke-tertiary)/40 pt-1.5">
-                  <StatusRow
-                    className="text-[0.68rem] font-medium text-muted-foreground/75"
-                    leading={
-                      <span
-                        aria-hidden="true"
-                        className="inline-flex text-muted-foreground/70"
-                        data-slot="criteria-state-marker"
-                      >
-                        <Codicon name="checklist" size="0.8rem" />
-                      </span>
-                    }
-                    trailing={
-                      <div className="flex items-center gap-1">
-                        <Button
-                          className="text-[0.68rem] text-muted-foreground/75 hover:text-foreground/90"
-                          disabled={isBusy}
-                          onClick={openAddCriterion}
-                          size="micro"
-                          type="button"
-                          variant="text"
-                        >
-                          {ctrl.addCriterion}
-                        </Button>
-                        {goal.subgoals.length > 0 && (
-                          <Button
-                            className="text-[0.68rem] text-muted-foreground/60 hover:text-destructive"
-                            disabled={isBusy}
-                            onClick={confirmClearCriteria}
-                            size="micro"
-                            type="button"
-                            variant="text"
-                          >
-                            {ctrl.clearCriteria}
-                          </Button>
-                        )}
-                      </div>
-                    }
-                    trailingVisible
-                  >
-                    {ctrl.criteriaHeader(goal.subgoals.length)}
-                  </StatusRow>
+                  <GoalCriteriaHeader
+                    count={goal.subgoals.length}
+                    isBusy={isBusy}
+                    onAdd={openAddCriterion}
+                    onClear={confirmClearCriteria}
+                  />
 
-                  {goal.subgoal_items ? (
-                    <GoalCriteriaGroups
-                      isBusy={isBusy}
-                      items={goal.subgoal_items}
-                      onCopy={text => void copyCriterionText(text)}
-                      onRemove={confirmRemoveCriterion}
-                    />
-                  ) : goal.subgoals.length > 0 ? (
-                    <div>
-                      {goal.subgoals.map((subgoal, idx) => {
-                        const index = idx + 1
-
-                        return (
-                          <StatusRow
-                            className="text-xs leading-4 text-foreground/85"
-                            depth={1}
-                            key={`${index}-${subgoal}`}
-                            leading={<StatusPendingIcon />}
-                            trailing={
-                              <CriterionActions
-                                index={index}
-                                isBusy={isBusy}
-                                onCopy={() => void copyCriterionText(subgoal)}
-                                onRemove={() => confirmRemoveCriterion(index)}
-                              />
-                            }
-                          >
-                            <span className="sr-only">{index}.</span>
-                            <span className="break-words">{subgoal}</span>
-                          </StatusRow>
-                        )
-                      })}
-                    </div>
-                  ) : null}
+                  <GoalCriteriaList
+                    isBusy={isBusy}
+                    items={goal.subgoal_items}
+                    onCopy={text => void copyCriterionText(text)}
+                    onRemove={confirmRemoveCriterion}
+                    subgoals={goal.subgoals}
+                  />
                 </div>
               </div>
             </StatusSection>

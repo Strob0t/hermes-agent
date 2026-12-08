@@ -204,3 +204,104 @@ export function GoalCriteriaGroups({ isBusy, items, onCopy, onRemove }: GoalCrit
     </div>
   )
 }
+
+interface GoalCriteriaListProps {
+  isBusy: boolean
+  items?: SessionControlSubgoalItem[]
+  onCopy: (text: string) => void
+  onRemove: (index: number) => void
+  subgoals: string[]
+}
+
+export function GoalCriteriaList({ isBusy, items, onCopy, onRemove, subgoals }: GoalCriteriaListProps) {
+  if (items) {
+    return <GoalCriteriaGroups isBusy={isBusy} items={items} onCopy={onCopy} onRemove={onRemove} />
+  }
+
+  if (subgoals.length === 0) {
+    return null
+  }
+
+  return (
+    <div>
+      {subgoals.map((subgoal, idx) => {
+        const index = idx + 1
+
+        return (
+          <StatusRow
+            className="text-xs leading-4 text-foreground/85"
+            depth={1}
+            key={`${index}-${subgoal}`}
+            leading={<StatusPendingIcon />}
+            trailing={
+              <CriterionActions
+                index={index}
+                isBusy={isBusy}
+                onCopy={() => onCopy(subgoal)}
+                onRemove={() => onRemove(index)}
+              />
+            }
+          >
+            <span className="sr-only">{index}.</span>
+            <span className="break-words">{subgoal}</span>
+          </StatusRow>
+        )
+      })}
+    </div>
+  )
+}
+
+interface GoalCriteriaHeaderProps {
+  count: number
+  isBusy: boolean
+  onAdd: () => void
+  onClear: () => void
+}
+
+export function GoalCriteriaHeader({ count, isBusy, onAdd, onClear }: GoalCriteriaHeaderProps) {
+  const ctrl = useI18n().t.statusStack.control
+
+  return (
+    <StatusRow
+      className="text-[0.68rem] font-medium text-muted-foreground/75"
+      leading={
+        <span
+          aria-hidden="true"
+          className="inline-flex text-muted-foreground/70"
+          data-slot="criteria-state-marker"
+        >
+          <Codicon name="checklist" size="0.8rem" />
+        </span>
+      }
+      trailing={
+        <div className="flex items-center gap-1">
+          <Button
+            className="text-[0.68rem] text-muted-foreground/75 hover:text-foreground/90"
+            disabled={isBusy}
+            onClick={onAdd}
+            size="micro"
+            type="button"
+            variant="text"
+          >
+            {ctrl.addCriterion}
+          </Button>
+          {count > 0 && (
+            <Button
+              className="text-[0.68rem] text-muted-foreground/60 hover:text-destructive"
+              disabled={isBusy}
+              onClick={onClear}
+              size="micro"
+              type="button"
+              variant="text"
+            >
+              {ctrl.clearCriteria}
+            </Button>
+          )}
+        </div>
+      }
+      trailingVisible
+    >
+      {ctrl.criteriaHeader(count)}
+    </StatusRow>
+  )
+}
