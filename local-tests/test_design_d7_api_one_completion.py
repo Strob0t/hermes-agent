@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import importlib.util
-import inspect
+import json
 import os
 import tempfile
 import unittest
@@ -16,9 +15,6 @@ from aiohttp.test_utils import TestClient, TestServer
 from gateway.config import PlatformConfig
 from gateway.platforms.api_server import APIServerAdapter
 from hermes_cli import goals
-from hermes_cli.config_defaults import DEFAULT_CONFIG
-
-ROUTES = Path(__file__).resolve().parents[1] / "gateway" / "platforms" / "api_server_openai_routes.py"
 
 
 def _app(adapter):
@@ -39,10 +35,8 @@ class TestD7OneCompletion(unittest.IsolatedAsyncioTestCase):
         goals._DB_CACHE.clear()
         self.addCleanup(goals._DB_CACHE.clear)
 
-    async def test_d7_one_request_runs_exactly_one_agent_turn(self):
-        """R9: further goal turns belong to /v1/runs, so one chat-completions request is 1 turn."""
+    async def _post_goal(self, sid):
         adapter = APIServerAdapter(PlatformConfig(enabled=True, extra={"key": "k7-test-key"}))
-        sid = "design-d7-session"
         with patch.object(adapter, "_run_agent", new_callable=AsyncMock) as run, \
                 patch.object(goals, "judge_goal",
                              return_value=("continue", "the report is still missing", False, None, False)):
@@ -57,15 +51,20 @@ class TestD7OneCompletion(unittest.IsolatedAsyncioTestCase):
                     json={"model": "m", "messages": [{"role": "user", "content": "/goal write the report"}]},
                 )
                 assert resp.status == 200
+        return run.await_count
 
-        assert run.await_count == 1, f"R9: one chat-completions request ran {run.await_count} agent turns"
+    async def test_d7_one_request_runs_exactly_one_agent_turn(self):
+        """R9: further goal turns belong to /v1/runs, so one chat-completions request is 1 turn."""
+        sid = "design-d7-session"
+        turns = await self._post_goal(sid)
+
+        assert turns == 1, f"R9: one chat-completions request ran {turns} agent turns"
         assert not goals.GoalManager(session_id=sid).is_active()
 
-    def test_d7_inline_mode_is_gone(self):
-        assert importlib.util.find_spec("gateway.platforms.api_server_goals") is None
-        assert "api_server" not in DEFAULT_CONFIG["goals"]
-        assert "goal_run_agent" not in ROUTES.read_text(encoding="utf-8")
-        from gateway.run_goals import GatewayGoalsMixin
+    async def test_d7_inline_config_does_not_loop_the_request(self):
+        """R9: the old ``goals.api_server: inline`` value no longer turns one request into a goal loop."""
+        (Path(self.home) / "config.yaml").write_text(
+            json.dumps({"goals": {"api_server": "inline", "max_turns": 5}}), encoding="utf-8")
+        turns = await self._post_goal("design-d7-inline-session")
 
-        assert not hasattr(GatewayGoalsMixin, "_inline_api_goal_owns_turn")
-        assert "api_server_goals" not in inspect.getsource(GatewayGoalsMixin)
+        assert turns == 1, f"R9: with goals.api_server=inline one request ran {turns} agent turns"
