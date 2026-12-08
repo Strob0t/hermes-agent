@@ -1186,6 +1186,7 @@ def _attach_config_flag(key: str) -> bool:
 # Decoded payload prefixes that mark a made-up path/placeholder instead of encoded file bytes
 # (a hallucinated base64 of "/android/../" was once stored as a 12-byte attachment).
 _FABRICATED_PATH_PREFIXES = (
+    # no-tmp: ok — detects a fabricated path prefix, not a scratch path
     "/android", "/users/", "/home/", "/tmp/", "/library/", "/system/", "/etc/", "/var/",
     "/private/", "/volumes/", "~/", "../", "./")
 

@@ -217,7 +217,7 @@ class GoalState:
     dont_ask_user_input: bool = False
 
     def __post_init__(self) -> None:
-        # Callers may pass plain strings (the /subgoal criteria); store them as Subgoal rows.
+        # Callers may pass plain strings (the /goal add criteria); store them as Subgoal rows.
         self.subgoals = [s for s in (v if isinstance(v, Subgoal) else Subgoal.from_stored(v)
                                      for v in self.subgoals) if s is not None]
 
