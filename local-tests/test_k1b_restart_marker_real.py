@@ -100,7 +100,7 @@ def _run(agent_result: dict):
 
 class TestK1bRestartMarkerReal(_Home):
     def test_drain_interrupted_turn_keeps_marker(self):
-        runner, returned = _run(
+        _runner, returned = _run(
             {"interrupted": True, "turn_exit_reason": DRAIN, "final_response": "", "messages": []})
 
         assert returned == "reply text", "the real path returns the delivered text, not the dict"
