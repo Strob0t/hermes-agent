@@ -162,7 +162,7 @@ def wait_for_oneshot_mcp_discovery(seconds: float) -> bool:
     from hermes_cli.mcp_startup import wait_for_mcp_discovery
     wait_for_mcp_discovery(timeout=seconds)
     try:
-        from tools import mcp_tool
+        from tools.mcp import client as mcp_tool
     except Exception:
         return True
     pause = threading.Event()

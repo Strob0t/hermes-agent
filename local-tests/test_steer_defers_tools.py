@@ -75,8 +75,8 @@ class SteerDefersToolsCase(unittest.TestCase):
         self.started = []
 
     def _make_agent(self):
-        with patch("model_tools.get_tool_definitions", return_value=_tool_defs(TOOLS)), \
-                patch("model_tools.check_toolset_requirements", return_value={}), \
+        with patch("tools.schemas.get_tool_definitions", return_value=_tool_defs(TOOLS)), \
+                patch("tools.schemas.check_toolset_requirements", return_value={}), \
                 patch("agent.process_bootstrap.OpenAI"):
             agent = AIAgent(api_key="test-key-1234567890", base_url="https://openrouter.ai/api/v1",
                             max_iterations=5, quiet_mode=True, skip_context_files=True,
@@ -102,7 +102,7 @@ class SteerDefersToolsCase(unittest.TestCase):
 
         messages = [{"role": "user", "content": "go"}]
         msg = SimpleNamespace(content="", tool_calls=calls)
-        with patch("model_tools.handle_function_call", side_effect=handler):
+        with patch("tools.calls.handle_function_call", side_effect=handler):
             runner(msg, messages, "task-steer", **kwargs)
         return messages
 

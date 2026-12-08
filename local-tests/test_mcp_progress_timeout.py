@@ -117,17 +117,17 @@ class McpProgressTimeoutTest(unittest.TestCase):
         cls._empty_plugins = tempfile.TemporaryDirectory()
         os.environ["HERMES_BUNDLED_PLUGINS"] = cls._empty_plugins.name
 
-        from tools import mcp_tool_discovery as disc
+        from tools.mcp import discovery as disc
         from tools.registry import registry
         cls.registry = registry
         # An earlier MCP test in the same process can leave a connect-retry cooldown behind (30s
         # geometric backoff, stamped by _record_connect_failure for a connect that failed or was
         # too slow). _select_new_servers drops every name still in backoff, so discovery spawns
         # nothing and returns [] -- the bare "AssertionError: []" below. The cooldown survives in
-        # the module-level ledgers of tools.mcp_tool, which no HERMES_HOME switch resets, so clear
+        # the module-level ledgers of tools.mcp.client, which no HERMES_HOME switch resets, so clear
         # it for our own server names before discovering.
-        import tools.mcp_tool as mcp_core
-        from tools.mcp_tool_scope import _server_key
+        import tools.mcp.client as mcp_core
+        from tools.mcp.scope import _server_key
 
         def _clear_connect_cooldown():
             with mcp_core._lock:
@@ -157,7 +157,7 @@ class McpProgressTimeoutTest(unittest.TestCase):
             assert f"mcp__p{n}__warm" in found, found
         # The first dispatch imports the approval gate lazily inside the handler
         # (tools/mcp_tool_handlers.py: "from tools.approval import ..."), which pulls in
-        # tools.approval_detection and the tools package: measured 0.3s idle and 2.6s under foreign
+        # approval.detection.patterns and the tools package: measured 0.3s idle and 2.6s under foreign
         # load, all of it BEFORE the call enters _run_on_mcp_loop. Import it here so that no test
         # pays it and the wall-clock hang guards stay meaningful.
         import tools.approval  # noqa: F401
@@ -180,8 +180,8 @@ class McpProgressTimeoutTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        from tools import mcp_tool_loop as _loop
-        from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+        from tools.mcp import loop as _loop
+        from tools.mcp.lifecycle import shutdown_mcp_servers
         shutdown_mcp_servers()
         _loop._stop_mcp_loop()
         if cls._old_home is None:

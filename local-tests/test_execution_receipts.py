@@ -65,8 +65,8 @@ class ReceiptCase(unittest.TestCase):
         if self.config is not None:
             with open(os.path.join(self.home, "config.yaml"), "w") as fh:
                 fh.write(self.config)
-        with patch("model_tools.get_tool_definitions", return_value=_tool_defs(TOOLS)), \
-                patch("model_tools.check_toolset_requirements", return_value={}), \
+        with patch("tools.schemas.get_tool_definitions", return_value=_tool_defs(TOOLS)), \
+                patch("tools.schemas.check_toolset_requirements", return_value={}), \
                 patch("agent.process_bootstrap.OpenAI"):
             agent = AIAgent(api_key="test-key-1234567890", base_url="https://openrouter.ai/api/v1",
                             max_iterations=10, quiet_mode=True, skip_context_files=True,
@@ -91,7 +91,7 @@ class ReceiptCase(unittest.TestCase):
         with patch.object(self.agent, "_persist_session"), \
                 patch.object(self.agent, "_save_trajectory"), \
                 patch.object(self.agent, "_cleanup_task_resources"), \
-                patch("model_tools.handle_function_call", side_effect=tool or self._tool):
+                patch("tools.calls.handle_function_call", side_effect=tool or self._tool):
             return self.agent.run_conversation("look it up", task_id=task_id)
 
     def receipt_root(self):

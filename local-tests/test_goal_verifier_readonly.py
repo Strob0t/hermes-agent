@@ -69,7 +69,7 @@ def _run_in_thread(read_only_tools, observed, *, raises=False):
         except Exception as exc:  # pragma: no cover - reported by the assertion below
             errors.append(exc)
 
-    with patch("tools.delegate_tool._run_child_lifecycle", _observing_child(observed, raises=raises)):
+    with patch("agent.subagents.spawn._run_child_lifecycle", _observing_child(observed, raises=raises)):
         thread = threading.Thread(target=_runner, name="test-lifecycle-worker")
         thread.start()
         thread.join(30)
@@ -154,7 +154,7 @@ class TestWhitelistIsCleared:
 
         observed = {}
         service = SubagentLifecycleService(lambda: None)
-        with patch("tools.delegate_tool._run_child_lifecycle", _observing_child(observed)):
+        with patch("agent.subagents.spawn._run_child_lifecycle", _observing_child(observed)):
             service._run(_record(), "goal", None, tuple(sorted(VERIFIER_READ_TOOLS)))
 
         assert observed["write_file"] == "block"
@@ -168,7 +168,7 @@ class TestWhitelistIsCleared:
         observed = {}
         service = SubagentLifecycleService(lambda: None)
         record = _record()
-        with patch("tools.delegate_tool._run_child_lifecycle", _observing_child(observed, raises=True)):
+        with patch("agent.subagents.spawn._run_child_lifecycle", _observing_child(observed, raises=True)):
             service._run(record, "goal", None, tuple(sorted(VERIFIER_READ_TOOLS)))
 
         assert observed["write_file"] == "block"

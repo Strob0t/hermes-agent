@@ -22,7 +22,7 @@ import inspect
 import logging
 from typing import Any
 
-logger = logging.getLogger("tools.mcp_tool")
+logger = logging.getLogger("tools.mcp.client")
 
 # Public in mcp 2.x; mcp 1.x spelled it ``_validate_tool_result``.
 _VALIDATOR_NAMES: tuple[str, ...] = ("validate_tool_result", "_validate_tool_result")

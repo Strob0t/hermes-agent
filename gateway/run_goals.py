@@ -597,7 +597,8 @@ class GatewayGoalsMixin:
         # The turn's tick claim; an unnamed internal wake (no message id) is None and may complete the
         # tick, any other turn ("") never does while a claim is held.
         tick = loop_tick_id(event) or (None if is_internal and not getattr(event, "message_id", None) else "")
-        hooks = [("loop completion", functools.partial(self._post_turn_loop_completion, turn_id=tick))]
+        hooks: list[tuple[str, Any, dict]] = [
+            ("loop completion", functools.partial(self._post_turn_loop_completion, turn_id=tick), {})]
         if final_text.strip() and not failed:
             # goals.limits needs the turn's tool calls, which only the result envelope proves.
             hooks.insert(0, ("goal continuation", self._post_turn_goal_continuation,

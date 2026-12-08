@@ -29,7 +29,7 @@ _ENV = patch.dict(os.environ, {"HERMES_HOME": tempfile.mkdtemp(prefix="hermes-ho
 def setUpModule():
     global MCPServerTask
     _ENV.start()
-    from tools.mcp_tool import MCPServerTask
+    from tools.mcp.client import MCPServerTask
 
 
 def tearDownModule():
@@ -99,7 +99,7 @@ class SdkInternalsTest(unittest.TestCase):
 class LenientOutputSchemaTest(unittest.TestCase):
     def test_non_matching_result_is_served_with_its_content(self):
         for tool, text in (("wrong_type", "count is null"), ("text_only", "no_api_units")):
-            with self.subTest(tool=tool), self.assertLogs("tools.mcp_tool", level="WARNING") as logs:
+            with self.subTest(tool=tool), self.assertLogs("tools.mcp.client", level="WARNING") as logs:
                 result = asyncio.run(_call_via_served_session(tool))
                 self.assertFalse(result.is_error)
                 self.assertEqual([c.text for c in result.content], [text])

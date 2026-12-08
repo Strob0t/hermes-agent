@@ -16,8 +16,8 @@ import time
 import unittest
 from unittest.mock import patch
 
-import tools.mcp_tool_health as health
-from tools.mcp_tool import MCPServerTask
+import tools.mcp.health as health
+from tools.mcp.client import MCPServerTask
 
 MIN_INTERVAL = 0.01
 COOLDOWN = 0.3
@@ -111,7 +111,7 @@ class FailureCooldownTest(_Base):
         async def scenario():
             server = MCPServerTask("down")
             calls, state = [], {"fail": True}
-            with self.assertLogs("tools.mcp_tool", level="WARNING"):
+            with self.assertLogs("tools.mcp.client", level="WARNING"):
                 await self._fail_into_cooldown(server, calls, state)
                 await asyncio.sleep(MIN_INTERVAL * 3)
                 after_failures = len(calls)
@@ -136,7 +136,7 @@ class FailureCooldownTest(_Base):
         async def scenario():
             server = MCPServerTask("revived")
             calls, state = [], {"fail": True}
-            with self.assertLogs("tools.mcp_tool", level="WARNING"):
+            with self.assertLogs("tools.mcp.client", level="WARNING"):
                 await self._fail_into_cooldown(server, calls, state)
                 state["fail"] = False
                 await asyncio.sleep(COOLDOWN * 1.5)

@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 from mcp import types as mt
 
-import tools.mcp_tool_handlers as h
+import tools.mcp.handlers as h
 from hermes_cli.config_defaults import DEFAULT_CONFIG
 
 FAKE_KEY = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"

@@ -64,8 +64,8 @@ class FalseStopCase(unittest.TestCase):
         if self.mode is not None:
             with open(os.path.join(self.home, "config.yaml"), "w") as fh:
                 fh.write(f'agent:\n  false_stop_detection: "{self.mode}"\n')
-        with patch("model_tools.get_tool_definitions", return_value=_tool_defs(TOOLS)), \
-                patch("model_tools.check_toolset_requirements", return_value={}), \
+        with patch("tools.schemas.get_tool_definitions", return_value=_tool_defs(TOOLS)), \
+                patch("tools.schemas.check_toolset_requirements", return_value={}), \
                 patch("agent.process_bootstrap.OpenAI"):
             agent = AIAgent(api_key="test-key-1234567890", base_url="https://openrouter.ai/api/v1",
                             max_iterations=20, quiet_mode=True, skip_context_files=True,
@@ -85,7 +85,7 @@ class FalseStopCase(unittest.TestCase):
         with patch.object(self.agent, "_persist_session"), \
                 patch.object(self.agent, "_save_trajectory"), \
                 patch.object(self.agent, "_cleanup_task_resources"), \
-                patch("model_tools.handle_function_call", return_value="result: ok"):
+                patch("tools.calls.handle_function_call", return_value="result: ok"):
             result = self.agent.run_conversation(user, conversation_history=history)
         return result, create.call_count
 

@@ -339,7 +339,7 @@ class SubagentLifecycleService:
             creds = _resolve_delegation_credentials(routing_cfg, parent)
         except ValueError as exc:
             raise SubagentLifecycleError(str(exc)) from exc
-        from tools.delegate_tool_toolsets import grant_read_toolsets_scope
+        from agent.subagents.toolsets import grant_read_toolsets_scope
         with (grant_read_toolsets_scope() if request.grant_read_toolsets else contextlib.nullcontext()):
             child = _build_child_preserving_parent_tools(
                 task_index=0, goal=request.goal, context=request.context,
@@ -513,7 +513,7 @@ class SubagentLifecycleService:
         enabled = getattr(parent, "enabled_toolsets", None)
         requested = set(request.allowed_toolsets)
         if request.grant_read_toolsets:
-            from tools.delegate_tool_toolsets import READ_GRANTABLE_TOOLSETS
+            from agent.subagents.toolsets import READ_GRANTABLE_TOOLSETS
             if not requested.issubset(READ_GRANTABLE_TOOLSETS):
                 raise SubagentLifecycleError("grant_read_toolsets allows only file and terminal.")
             return

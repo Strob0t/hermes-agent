@@ -66,8 +66,8 @@ class VerifierToolsetsTest(unittest.TestCase):
         def run(_index, _goal, _child, _parent):
             return {"status": "completed", "summary": VERDICT, "api_calls": 1, "duration_seconds": 0.0}
 
-        for target, fake in (("tools.delegate_tool._build_child_agent", build),
-                             ("tools.delegate_tool._run_single_child", run)):
+        for target, fake in (("agent.subagents.spawn._build_child_agent", build),
+                             ("agent.subagents.spawn._run_single_child", run)):
             patcher = patch(target, fake)
             patcher.start()
             self.addCleanup(patcher.stop)
