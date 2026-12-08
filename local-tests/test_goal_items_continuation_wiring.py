@@ -241,9 +241,6 @@ class _Runner:
     async def _post_turn_manager(self, session_entry, label, module, load):
         return self._mgr
 
-    def _inline_api_goal_owns_turn(self, source):
-        return False
-
     def _turn_agent_for_source(self, source):
         return None
 
@@ -317,73 +314,6 @@ class TestGateway(_HomeCase):
         assert self._drive(_manager_mock(prompt="")).enqueued == []
 
 
-# ── caller 4: the api_server inline loop ──────────────────────────────
-
-
-class _InlineAdapter:
-    def __init__(self, *results):
-        self.calls = []
-        self._results = [(r, {}) for r in results]
-
-    async def _run_agent(self, **kw):
-        self.calls.append(kw)
-        return self._results.pop(0)
-
-    async def _conversation_history_for_session(self, sid):
-        return [{"role": "assistant", "content": ANSWER}]
-
-
-class TestApiServerInline(_HomeCase):
-    def test_call_site_reruns_the_turn_with_the_prompt_as_user_message(self):
-        src = _source("gateway/platforms/api_server_goals.py")
-        assert 'prompt = decision.get("continuation_prompt") or ""' in src
-        assert "user_message=prompt" in src
-
-    def _runner(self, home, adapter):
-        _config(home, api_server="inline", multi=True)
-        from gateway.platforms.api_server_goals import make_goal_run_agent
-
-        run = make_goal_run_agent(adapter)
-        assert run is not None
-        return run
-
-    def test_the_item_prompt_becomes_the_next_turns_user_message(self):
-        # Two turns: the first is judged "continue", the second ends the loop.
-        adapter = _InlineAdapter(TURN_RESULT, TURN_RESULT)
-        run = self._runner(self.home, adapter)
-        mgr = _manager_mock()
-        mgr.evaluate_after_turn.side_effect = [
-            {"should_continue": True, "continuation_prompt": CONT_PROMPT, "message": "",
-             "status": "active"},
-            {"should_continue": False, "continuation_prompt": None, "message": "",
-             "status": "active"},
-        ]
-        with patch("hermes_cli.goals.GoalManager", return_value=mgr):
-            asyncio.run(run(user_message=GOAL, conversation_history=[], session_id=SID))
-
-        assert len(adapter.calls) == 2
-        assert adapter.calls[0]["user_message"] == GOAL
-        assert adapter.calls[1]["user_message"] == CONT_PROMPT
-
-    def test_no_continuation_runs_one_turn(self):
-        adapter = _InlineAdapter(TURN_RESULT)
-        run = self._runner(self.home, adapter)
-        mgr = _manager_mock(should_continue=False)
-        with patch("hermes_cli.goals.GoalManager", return_value=mgr):
-            asyncio.run(run(user_message=GOAL, conversation_history=[], session_id=SID))
-
-        assert len(adapter.calls) == 1
-
-    def test_an_empty_prompt_runs_one_turn(self):
-        adapter = _InlineAdapter(TURN_RESULT)
-        run = self._runner(self.home, adapter)
-        mgr = _manager_mock(prompt="")
-        with patch("hermes_cli.goals.GoalManager", return_value=mgr):
-            asyncio.run(run(user_message=GOAL, conversation_history=[], session_id=SID))
-
-        assert len(adapter.calls) == 1
-
-
 class TestEveryCaller(unittest.TestCase):
     def test_every_caller_sends_the_continuation_as_the_next_turn(self):
         """No goal loop caller may read the item prompt and then drop it."""
@@ -391,7 +321,6 @@ class TestEveryCaller(unittest.TestCase):
             "cli": ("hermes_cli/cli_loops_mixin.py", "self._pending_input.put(prompt)"),
             "webapp": ("tui_gateway/prompt_turn.py", "goal_followup = cont_prompt"),
             "gateway": ("gateway/run_goals.py", "self._synthetic_prompt_event(source, prompt)"),
-            "api_server": ("gateway/platforms/api_server_goals.py", "user_message=prompt"),
         }
         missing = [name for name, (src, call) in sites.items() if call not in _source(src)]
         assert missing == []

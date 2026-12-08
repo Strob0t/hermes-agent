@@ -1435,9 +1435,6 @@ DEFAULT_CONFIG = {
         # their own checks, reports progress and submits a judged completion claim itself. They act
         # on the same goal items as /goal and need ``multi: true``. Off = /goal is the only surface.
         "agent_tools": False,
-        # API server (Open WebUI): "off" (default) passes /goal to the model as text; "inline" runs
-        # /goal and the goal loop inside the chat-completions request, bounded by the turn budget.
-        "api_server": "off",
         # Opt-in: the owner holds the loop. A newly set goal waits for an owner message with the
         # word "go" before any continuation runs, and every other owner message pauses the loop
         # so the agent answers the person first ("go" releases it again, budget intact).

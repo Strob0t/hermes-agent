@@ -74,6 +74,8 @@ What you'll see:
 
 The classic CLI, TUI, Desktop, dashboard chat, and messaging gateway use one shared `/goal` command handler. This includes draft/show, inline contracts, wait/unwait, quality gates, and the clear/stop/done aliases. Desktop goal controls use the same handler, too. ACP does not currently advertise or implement `/goal`.
 
+On the API server (`/v1/chat/completions` and `/v1/responses`), `/goal` is not a command. One request is one agent turn, and no goal loop runs. For long work, use `/v1/runs`; see [Programmatic integration](../../developer-guide/programmatic-integration.md).
+
 `/goal draft <text>` both creates the goal and starts its first turn, including when drafting is unavailable and Hermes falls back to a free-form goal. `draft` is a whole-word subcommand: `/goal drafting docs` keeps `drafting docs` as the literal objective without calling the draft model.
 
 Messaging platforms retain their access rules: `/goal gate add` requires an explicitly configured gateway admin; listing, removing, and clearing gates remain available for recovery. Rendering and turn scheduling are surface-specific, but command parsing and persisted goal changes are shared.
@@ -263,7 +265,6 @@ Every goal key in `~/.hermes/config.yaml`, with its default. With all defaults t
 | `goals.relay_judge_feedback` | `false` | `true`, `false` | Add the judge's last continue reason (max 2000 chars) to the continuation prompt. |
 | `goals.multi` | `false` | `true`, `false` | Several goal items per session (`/goal item add`); done when no item is open. |
 | `goals.agent_tools` | `false` | `true`, `false` | Model tools of toolset `goals` on every platform; needs `goals.multi: true`. |
-| `goals.api_server` | `off` | `off`, `inline` | API server: pass `/goal` to the model as text, or run the goal loop inside the request. |
 | `goals.owner_gate` | `false` | `true`, `false` | A new goal waits for an owner "go"; each other owner message pauses the loop. |
 | `goals.limits.idle_pause_after` | `0` | integer >= 0, `0` = off | Pause after N continuations in a row with no tool call. |
 | `goals.limits.stall_pause_after` | `0` | integer >= 0, `0` = off | Pause after the judge gave the same continue reason N times in a row. |

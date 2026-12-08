@@ -331,23 +331,6 @@ class GatewayGoalsMixin:
         # The manager loads its state from state.db on construction: off the loop, in this scope.
         return await asyncio.to_thread(factory, sid)
 
-    @staticmethod
-    def _inline_api_goal_owns_turn(source: Any) -> bool:
-        """Whether ``goals.api_server: inline`` already drives the goal loop for this turn.
-
-        An api_server turn runs the inline runner (``api_server_goals.make_goal_run_agent``) inside
-        the HTTP request AND passes through this gateway pipeline, so without this both loops judge
-        the same turn: two aux-LLM judges, two ``turns_used`` increments and two competing
-        continuations for one goal. The inline runner owns the turn because only it can return the
-        continuation's output to the waiting HTTP client; this hook's own notice cannot even be
-        delivered (the api_server adapter has no ``send()``).
-        """
-        if getattr(source, "platform", None) != Platform.API_SERVER:
-            return False
-        from gateway.platforms.api_server_goals import api_server_goal_mode
-
-        return api_server_goal_mode() == "inline"
-
     def _turn_agent_for_source(self, source: Any) -> Any:
         """Fallback lookup of a session's in-flight agent, for callers that hand in no ``turn_agent``.
 
@@ -370,9 +353,6 @@ class GatewayGoalsMixin:
             from hermes_cli.goals import GoalManager
             max_turns = self._goal_max_turns_from_config()
             return lambda sid: GoalManager(session_id=sid, default_max_turns=max_turns)
-
-        if self._inline_api_goal_owns_turn(source):
-            return
 
         mgr = await self._post_turn_manager(session_entry, "goal continuation", "goals", _load)
         if mgr is None or not mgr.is_active():

@@ -182,38 +182,6 @@ class VerifierParentTests(HomeCase):
         self.assertEqual(service.seen_parents, [parent])
         self.assertTrue(out is not None and out[0] == "continue")
 
-    def test_api_server_inline_loop_passes_its_turn_agent(self):
-        """Wiring: the inline api_server loop hands the turn's ``agent_ref[0]`` on."""
-        import asyncio
-
-        from gateway.platforms.api_server_goals import make_goal_run_agent
-        from hermes_cli import goals
-
-        (self.hermes_home / "config.yaml").write_text(
-            "goals:\n  api_server: inline\n", encoding="utf-8")
-        sid = "api-parent-session"
-        agent = _FakeAgent()
-
-        class _Adapter:
-            async def _run_agent(self, **kw):
-                ref = kw.get("agent_ref")
-                if isinstance(ref, list) and ref:
-                    ref[0] = agent
-                return {"final_response": "done it", "messages": [], "session_id": sid}, {}
-
-            async def _conversation_history_for_session(self, _sid):
-                return []
-
-        run = make_goal_run_agent(_Adapter())
-        self.assertIsNotNone(run)
-        recorder = _RecordingManager()
-
-        with patch.object(goals, "GoalManager", return_value=recorder):
-            asyncio.run(run(user_message="keep going", conversation_history=[], session_id=sid,
-                            agent_ref=[None]))
-
-        self.assertEqual(recorder.parent_agents, [agent])
-
     def test_prompt_turn_passes_its_session_agent(self):
         """Wiring: the TUI hook hands ``session['agent']`` on."""
         from tui_gateway import prompt_turn

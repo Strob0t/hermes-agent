@@ -198,9 +198,6 @@ class _Runner:
     async def _post_turn_manager(self, session_entry, label, module, load):
         return self._mgr
 
-    def _inline_api_goal_owns_turn(self, source):
-        return False
-
     def _turn_agent_for_source(self, source):
         return None
 
@@ -244,58 +241,6 @@ class TestGatewayPostTurn(_HomeCase):
         assert _passed_tool_calls(mgr) == 0
 
 
-# ── entry point 4: the api_server inline loop ─────────────────────────
-
-
-class _Adapter:
-    def __init__(self, *results):
-        self.calls = []
-        self._results = [(r, {}) for r in results]
-
-    async def _run_agent(self, **kw):
-        self.calls.append(kw)
-        return self._results.pop(0)
-
-    async def _conversation_history_for_session(self, sid):
-        return []
-
-
-class TestApiServerInline(_HomeCase):
-    def test_call_site_reads_the_turn_result(self):
-        src = _source("gateway/platforms/api_server_goals.py")
-        assert "goals.count_turn_tool_calls(result)" in src
-        assert "tool_calls=_tool_calls" in src
-
-    def _runner(self, home, adapter):
-        _config(home, api_server="inline", limits={"idle_pause_after": 3})
-        from gateway.platforms.api_server_goals import make_goal_run_agent
-
-        run = make_goal_run_agent(adapter)
-        assert run is not None
-        return run
-
-    def test_the_turns_tool_calls_reach_the_manager(self):
-        adapter = _Adapter(TURN_RESULT)
-        run = self._runner(self.home, adapter)
-        mgr = _manager_mock()
-        with patch("hermes_cli.goals.GoalManager", return_value=mgr):
-            asyncio.run(run(user_message=GOAL, conversation_history=[], session_id=SID))
-
-        assert _passed_tool_calls(mgr) == EXPECTED_TOOL_CALLS
-
-    def test_a_turn_without_a_tool_call_is_zero_not_unknown(self):
-        result = dict(TURN_RESULT, messages=[
-            {"role": "user", "content": GOAL}, {"role": "assistant", "content": ANSWER}],
-            current_turn_user_idx=0)
-        adapter = _Adapter(result)
-        run = self._runner(self.home, adapter)
-        mgr = _manager_mock()
-        with patch("hermes_cli.goals.GoalManager", return_value=mgr):
-            asyncio.run(run(user_message=GOAL, conversation_history=[], session_id=SID))
-
-        assert _passed_tool_calls(mgr) == 0
-
-
 class TestEveryEntryPoint(unittest.TestCase):
     def test_every_entry_point_passes_tool_calls(self):
         """No goal loop entry point may leave the tool-call count unknown."""
@@ -303,7 +248,6 @@ class TestEveryEntryPoint(unittest.TestCase):
             "cli": ("hermes_cli/cli_loops_mixin.py", "tool_calls=_tool_calls"),
             "webapp": ("tui_gateway/prompt_turn.py", "tool_calls=count_turn_tool_calls(result)"),
             "gateway": ("gateway/run_goals.py", "tool_calls=_tool_calls"),
-            "api_server": ("gateway/platforms/api_server_goals.py", "tool_calls=_tool_calls"),
         }
         missing = [name for name, (src, call) in sites.items() if call not in _source(src)]
         assert missing == []
