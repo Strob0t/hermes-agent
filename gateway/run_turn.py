@@ -215,6 +215,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
                 scheduled_heartbeat=bool(getattr(event, "_heartbeat_session_id", None)),
                 **({"turn_agent_ref": _turn_agent_ref} if isinstance(_turn_agent_ref, list) else {}),
             )
+            event._turn_agent_result = agent_result  # the caller only gets the delivered text back
             _turn_seconds = time.monotonic() - _turn_started_monotonic
 
             # A queued (/queue) chain answered the LAST message of the chain, so the outer final
