@@ -68,3 +68,17 @@ class TestD6Rescope(_Home):
 
         state = goals.load_goal(SID)
         assert (state.status, state.awaiting_go) == ("paused", True)
+
+
+class TestOneBudgetReader(_Home):
+    def test_gateway_and_goal_tool_read_the_same_budget(self):
+        """R8: the gateway budget and the goal_set budget come from the one config value."""
+        from gateway.run import GatewayRunner
+
+        self._setup_home(max_turns=50)
+        runner = object.__new__(GatewayRunner)
+        runner.config = {"goals": {"max_turns": 7}}
+
+        _goal_set()
+
+        assert runner._goal_max_turns_from_config() == goals.load_goal(SID).max_turns == 50
