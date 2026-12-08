@@ -33,7 +33,7 @@ class SessionSummaryToolTest(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
 
     def _dispatch(self, args, session_id="sess-1"):
-        import tools.session_summary_tool  # noqa: F401  (registers the tool)
+        import tools.session_summary_tool
         from tools.registry import registry
         return json.loads(registry.dispatch("session_summary", args, session_id=session_id))
 

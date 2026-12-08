@@ -25,8 +25,8 @@ from persistence.conversation.messages import NewMessage
 from persistence.conversation.sessions import NewSession
 from persistence_assembly import open_persistence, profile_scope
 
-import agent.memory_context as memory_context
-import tools.session_search_tool  # noqa: F401  (registers the tool)
+from agent import memory_context
+import tools.session_search_tool
 from tools.registry import registry
 
 SID = "turns-1"

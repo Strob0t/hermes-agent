@@ -43,7 +43,7 @@ class _HomeCase(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         if self.config_text:
-            Path(self.home, "config.yaml").write_text(self.config_text)
+            Path(self.home, "config.yaml").write_text(self.config_text, encoding="utf-8")
 
     def home_files(self):
         """Files in the media caches (config load itself writes SOUL.md and config backups)."""
@@ -59,7 +59,7 @@ class DefaultConfigTest(_HomeCase):
 
     def test_explicit_false_writes_no_file(self):
         Path(self.home, "config.yaml").write_text(
-            "gateway:\n  api_server:\n    persist_data_url_images: false\n")
+            "gateway:\n  api_server:\n    persist_data_url_images: false\n", encoding="utf-8")
         self.assertEqual(_normalize_multimodal_content(_content()), _content())
         self.assertEqual(self.home_files(), [])
 

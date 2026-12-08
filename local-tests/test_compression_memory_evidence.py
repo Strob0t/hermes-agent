@@ -101,7 +101,7 @@ class RecallReachesSummaryTest(unittest.TestCase):
         self.assertEqual(messages, before)
 
     def test_fallback_summary_keeps_recall_facts(self):
-        prompts, summaries, compressor = _compress(_history(_recall_row()), summary_available=False)
+        _prompts, summaries, compressor = _compress(_history(_recall_row()), summary_available=False)
         self.assertTrue(compressor._last_summary_fallback_used)
         self.assertTrue(summaries)
         self.assertIn(FACT, summaries[0]["content"])

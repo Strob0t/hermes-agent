@@ -46,7 +46,7 @@ class _Case(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         if self.config_text:
-            Path(self.home, "config.yaml").write_text(self.config_text)
+            Path(self.home, "config.yaml").write_text(self.config_text, encoding="utf-8")
         self.vision_calls = []
         self.seen_files = []
 

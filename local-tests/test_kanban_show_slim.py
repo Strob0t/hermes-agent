@@ -80,9 +80,9 @@ def _env(home):
 def run_case(slim):
     with tempfile.TemporaryDirectory() as home:
         cfg = "kanban:\n  slim_show: true\n" if slim else ""
-        Path(home, "config.yaml").write_text(cfg)
+        Path(home, "config.yaml").write_text(cfg, encoding="utf-8")
         res = subprocess.run([sys.executable, "-c", HELPER], env=_env(home), cwd=home,
-                             capture_output=True, text=True, timeout=300)
+                             capture_output=True, text=True, timeout=300, check=False)
         if res.returncode != 0:
             raise AssertionError(res.stderr[-2000:])
         return json.loads(res.stdout)
@@ -92,7 +92,7 @@ def strip_sections(text, headings):
     with tempfile.TemporaryDirectory() as home:
         res = subprocess.run([sys.executable, "-c", STRIP_HELPER], env=_env(home), cwd=home,
                              input=json.dumps({"text": text, "headings": headings}),
-                             capture_output=True, text=True, timeout=300)
+                             capture_output=True, text=True, timeout=300, check=False)
         if res.returncode != 0:
             raise AssertionError(res.stderr[-2000:])
         return json.loads(res.stdout)

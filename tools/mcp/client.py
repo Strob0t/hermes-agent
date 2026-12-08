@@ -413,7 +413,7 @@ class MCPServerTask(MCPServerRunMixin, MCPServerTransportMixin, MCPServerHealthM
         self._registered_tool_names: list[str] = []
         # Tools the tool-listing guard discarded because their definition fails the SDK's wire
         # schema: ``{tool_name: reason}``. Reset on every (re)discovery.
-        self._dropped_tools: Dict[str, str] = {}
+        self._dropped_tools: dict[str, str] = {}
         self._config: dict = {}
         self._error: Optional[Exception] = None
         self._sampling: Optional[SamplingHandler] = None

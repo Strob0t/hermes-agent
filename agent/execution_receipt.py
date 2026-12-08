@@ -19,7 +19,7 @@ import os
 import stat
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -39,14 +39,14 @@ _INEXACT_REASONS = frozenset({
     "tool_execution_runner_mismatch",
 })
 
-_active_receipt: contextvars.ContextVar[Optional["TurnExecutionReceipt"]] = contextvars.ContextVar(
+_active_receipt: contextvars.ContextVar[Optional[TurnExecutionReceipt]] = contextvars.ContextVar(
     "hermes_turn_execution_receipt", default=None)
 _active_tool_dispatch: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "hermes_turn_execution_receipt_tool_dispatch", default=False)
 
 
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _identity_key(value: str) -> str:
@@ -65,7 +65,7 @@ def execution_receipts_enabled(agent_config: Any) -> bool:
     return isinstance(section, dict) and section.get("enabled") is True
 
 
-def active_turn_receipt() -> Optional["TurnExecutionReceipt"]:
+def active_turn_receipt() -> Optional[TurnExecutionReceipt]:
     return _active_receipt.get()
 
 
@@ -224,7 +224,7 @@ def _sanitize_frames(provenance: Any) -> tuple[list[dict[str, str]], bool]:
 class _RequestProbe:
     """One execution-middleware run; its terminal callback may run zero or one time."""
 
-    def __init__(self, receipt: "TurnExecutionReceipt", kind: str, identity: dict[str, Any]) -> None:
+    def __init__(self, receipt: TurnExecutionReceipt, kind: str, identity: dict[str, Any]) -> None:
         self._receipt = receipt
         self._kind = kind
         self._identity = identity

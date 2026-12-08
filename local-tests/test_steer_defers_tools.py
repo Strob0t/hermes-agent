@@ -27,9 +27,9 @@ from unittest.mock import MagicMock, patch
 _HOME = tempfile.mkdtemp(prefix="hermes-steer-")
 os.environ["HERMES_HOME"] = _HOME
 
-from run_agent import AIAgent  # noqa: E402
-import agent.tool_executor as te  # noqa: E402
-from hermes_cli.config_defaults import DEFAULT_CONFIG  # noqa: E402
+from run_agent import AIAgent
+import agent.tool_executor as te
+from hermes_cli.config_defaults import DEFAULT_CONFIG
 
 TOOLS = ("tool_a", "tool_b", "tool_c")
 DEFERRED = "Tool execution deferred"
@@ -68,7 +68,7 @@ class SteerDefersToolsCase(unittest.TestCase):
         self.addCleanup(env.stop)
         self.addCleanup(shutil.rmtree, self.home, True)
         if self.config_text is not None:
-            with open(os.path.join(self.home, "config.yaml"), "w") as fh:
+            with open(os.path.join(self.home, "config.yaml"), "w", encoding="utf-8") as fh:
                 fh.write(self.config_text)
         self.agent = self._make_agent()
         self.calls = [_call("tool_a", "c1"), _call("tool_b", "c2"), _call("tool_c", "c3")]

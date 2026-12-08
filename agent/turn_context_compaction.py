@@ -594,9 +594,9 @@ def turn_end_compaction_enabled(agent: Any, compression_attempts: int) -> bool:
 
 
 def run_turn_end_compaction(
-    agent: Any, *, messages: List[Dict[str, Any]], conversation_history: Optional[List[Dict[str, Any]]],
+    agent: Any, *, messages: list[dict[str, Any]], conversation_history: Optional[list[dict[str, Any]]],
     system_message: Optional[str], user_message: Any, effective_task_id: str,
-) -> Tuple[bool, Optional[List[Dict[str, Any]]]]:
+) -> tuple[bool, Optional[list[dict[str, Any]]]]:
     """Threshold compaction right after a completed reply.
 
     Same trigger and guards as ``_preflight_compression``; the caller runs it after the turn's

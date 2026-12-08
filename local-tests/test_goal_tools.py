@@ -47,7 +47,7 @@ def _config(home, *, agent_tools: bool, multi: bool) -> None:
 
 
 def _dispatch(name: str, args: dict, session_id: str) -> str:
-    import tools.goal_tools  # noqa: F401  (registers the tools)
+    import tools.goal_tools
     from tools.registry import registry
 
     return registry.dispatch(name, args, session_id=session_id)
@@ -66,7 +66,7 @@ def _two_goals(session_id: str) -> str:
 
 class TestOptIn(HomeCase):
     def test_the_tools_are_registered_in_the_goals_toolset(self):
-        import tools.goal_tools  # noqa: F401
+        import tools.goal_tools
         from tools.registry import registry
         from toolsets import resolve_toolset
 
@@ -83,7 +83,7 @@ class TestOptIn(HomeCase):
 
     def test_agent_tools_true_offers_them(self):
         import model_tools
-        import tools.goal_tools  # noqa: F401
+        import tools.goal_tools
         from tools.registry import invalidate_check_fn_cache
 
         _config(self.home, agent_tools=True, multi=True)
@@ -95,7 +95,7 @@ class TestOptIn(HomeCase):
 
     def test_agent_tools_false_offers_none_of_them(self):
         import model_tools
-        import tools.goal_tools as goal_tools
+        from tools import goal_tools
         from tools.registry import invalidate_check_fn_cache
 
         _config(self.home, agent_tools=False, multi=True)

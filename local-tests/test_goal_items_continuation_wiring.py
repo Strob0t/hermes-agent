@@ -288,7 +288,7 @@ class TestGateway(_HomeCase):
         runner = self._drive(_manager_mock())
 
         assert len(runner.enqueued) == 1
-        session_key, event, adapter = runner.enqueued[0]
+        session_key, event, _adapter = runner.enqueued[0]
         assert session_key == SID
         assert event.text == CONT_PROMPT
 

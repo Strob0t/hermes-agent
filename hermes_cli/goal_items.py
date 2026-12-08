@@ -153,7 +153,7 @@ class GoalItemsMixin:
             stop_when=base.stop_when,
         )
 
-    def set_item_decision(self, item_id: str, question: str, options: list[str] = None,
+    def set_item_decision(self, item_id: str, question: str, options: list[str] | None = None,
                           recommendation: str = "") -> GoalItem:
         """Mark an item as waiting on an owner decision, storing the decision on it (goals.agent_tools)."""
         self._require_goal()
@@ -269,7 +269,7 @@ class GoalItemsMixin:
         return _decision(
             "active", True, self.next_continuation_prompt(), "continue", last_reason,
             f"↻ Continuing toward goal ({state.turns_used}/{state.max_turns}) — "
-            f"{len(open_items)} item(s) open ({open_ids}): {last_reason}",
+            f"{len(open_items)} item(s) open ({open_ids}): {last_reason}",  # windows-footgun: ok
         )
 
     def judge_item_claim(self, item_id: str, claim_text: str, parent_agent: Any = None) -> dict[str, Any]:

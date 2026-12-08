@@ -71,7 +71,7 @@ class _Case(unittest.TestCase):
         web.start()
         self.addCleanup(web.stop)
         if self.config_text:
-            Path(self.home, "config.yaml").write_text(self.config_text)
+            Path(self.home, "config.yaml").write_text(self.config_text, encoding="utf-8")
         from gateway.config import PlatformConfig
         self.api = APIServerAdapter(PlatformConfig(enabled=True, extra={"key": "test-key"}))
 

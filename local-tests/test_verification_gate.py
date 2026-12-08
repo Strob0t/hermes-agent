@@ -27,7 +27,7 @@ from unittest.mock import MagicMock, patch
 _HOME = tempfile.mkdtemp(prefix="hermes-vgate-")
 os.environ["HERMES_HOME"] = _HOME
 
-from run_agent import AIAgent  # noqa: E402
+from run_agent import AIAgent
 
 NUDGE_HEAD = "[System: This user request requires verification"
 TOOLS = ("terminal", "memory")
@@ -61,7 +61,7 @@ class VerificationGateCase(unittest.TestCase):
         self.addCleanup(env.stop)
         self.addCleanup(shutil.rmtree, self.home, True)
         if self.enabled is not None:
-            with open(os.path.join(self.home, "config.yaml"), "w") as fh:
+            with open(os.path.join(self.home, "config.yaml"), "w", encoding="utf-8") as fh:
                 fh.write(f"agent:\n  verification_gate: {str(self.enabled).lower()}\n")
         with patch("tools.schemas.get_tool_definitions", return_value=_tool_defs(TOOLS)), \
                 patch("tools.schemas.check_toolset_requirements", return_value={}), \

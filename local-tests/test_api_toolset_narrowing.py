@@ -41,10 +41,9 @@ def tearDownModule():
 
 
 def _write_profile(toolsets):
-    with open(_CONFIG, "w") as fh:
+    with open(_CONFIG, "w", encoding="utf-8") as fh:
         fh.write("model:\n  default: fixture-model\nplatform_toolsets:\n  api_server:\n")
-        for name in toolsets:
-            fh.write(f"    - {name}\n")
+        fh.writelines(f"    - {name}\n" for name in toolsets)
 
 
 def _effective_toolsets(profile, body):

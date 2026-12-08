@@ -158,7 +158,7 @@ def _strip_system_annotations(text: str) -> str:
     return _SYSTEM_ANNOTATION_RE.sub("", text or "").strip()
 
 
-def _extract_suspicious_flags(text: str) -> List[str]:
+def _extract_suspicious_flags(text: str) -> list[str]:
     return [label for pattern, label in _SUSPICIOUS_INSTRUCTION_PATTERNS if pattern.search(text or "")]
 
 
@@ -174,7 +174,7 @@ def _extract_source_label(tool_name: str) -> str:
     return tool_name
 
 
-def _tool_capability(tool_name: str, tool_args: Dict[str, Any] | None = None) -> str:
+def _tool_capability(tool_name: str, tool_args: dict[str, Any] | None = None) -> str:
     tool_args = tool_args or {}
     if tool_name == "send_message" and str(tool_args.get("action", "send")).lower() == "list":
         return ""
@@ -188,11 +188,11 @@ def is_untrusted_tool(tool_name: str) -> bool:
     return tool_name not in _TRUSTED_CONTROL_TOOLS
 
 
-def is_sensitive_tool(tool_name: str, tool_args: Dict[str, Any] | None = None) -> bool:
+def is_sensitive_tool(tool_name: str, tool_args: dict[str, Any] | None = None) -> bool:
     return bool(_tool_capability(tool_name, tool_args))
 
 
-def _extract_untrusted_record(message: Dict[str, Any]) -> tuple[str, List[str]] | None:
+def _extract_untrusted_record(message: dict[str, Any]) -> tuple[str, list[str]] | None:
     if message.get("role") != "tool":
         return None
     content = message.get("content", "")
@@ -217,7 +217,7 @@ def _extract_untrusted_record(message: Dict[str, Any]) -> tuple[str, List[str]] 
     return source, flags
 
 
-def strip_api_bookkeeping(message: Dict[str, Any]) -> None:
+def strip_api_bookkeeping(message: dict[str, Any]) -> None:
     """Drop the guard bookkeeping keys from an outgoing API copy, in place."""
     for key in API_BOOKKEEPING_KEYS:
         message.pop(key, None)
@@ -229,7 +229,7 @@ class CamelGuardConfig:
     mode: str = "monitor"
 
     @classmethod
-    def from_dict(cls, raw: Dict[str, Any] | None) -> "CamelGuardConfig":
+    def from_dict(cls, raw: dict[str, Any] | None) -> CamelGuardConfig:
         raw = raw if isinstance(raw, dict) else {}
         mode = str(raw.get("mode") or "monitor").strip().lower()
         if mode not in {"monitor", "enforce"}:
@@ -241,11 +241,11 @@ class CamelGuardConfig:
 @dataclass
 class CamelPlan:
     goal_summary: str = ""
-    allowed_capabilities: List[str] = field(default_factory=list)
-    denied_capabilities: List[str] = field(default_factory=list)
+    allowed_capabilities: list[str] = field(default_factory=list)
+    denied_capabilities: list[str] = field(default_factory=list)
 
     @classmethod
-    def from_trusted_history(cls, current_user_message: str, trusted_user_history: Sequence[str]) -> "CamelPlan":
+    def from_trusted_history(cls, current_user_message: str, trusted_user_history: Sequence[str]) -> CamelPlan:
         cleaned_current = _strip_system_annotations(current_user_message)
         history = [s for s in (_strip_system_annotations(m) for m in trusted_user_history) if s]
         if cleaned_current and (not history or history[-1] != cleaned_current):
@@ -265,7 +265,7 @@ class CamelPlan:
 class CamelDecision:
     allowed: bool
     reason: str
-    sources: List[str] = field(default_factory=list)
+    sources: list[str] = field(default_factory=list)
     capability: str = ""
 
 
@@ -273,9 +273,9 @@ class CamelDecision:
 class CamelGuard:
     config: CamelGuardConfig
     current_plan: CamelPlan = field(default_factory=CamelPlan)
-    untrusted_sources: List[str] = field(default_factory=list)
-    untrusted_source_counts: Dict[str, int] = field(default_factory=dict)
-    untrusted_flag_counts: Dict[str, int] = field(default_factory=dict)
+    untrusted_sources: list[str] = field(default_factory=list)
+    untrusted_source_counts: dict[str, int] = field(default_factory=dict)
+    untrusted_flag_counts: dict[str, int] = field(default_factory=dict)
 
     def _remember_untrusted_observation(self, source: str, flags: Sequence[str]) -> None:
         if source not in self.untrusted_sources:
@@ -283,12 +283,12 @@ class CamelGuard:
         self.untrusted_source_counts = dict(Counter(self.untrusted_source_counts) + Counter([source]))
         self.untrusted_flag_counts = dict(Counter(self.untrusted_flag_counts) + Counter(flags))
 
-    def begin_turn(self, user_message: str, history: Iterable[Dict[str, Any]] | None = None) -> None:
+    def begin_turn(self, user_message: str, history: Iterable[dict[str, Any]] | None = None) -> None:
         """Rebuild the trusted plan from the user rows and the untrusted record from the tool rows."""
         self.untrusted_sources = []
         self.untrusted_source_counts = {}
         self.untrusted_flag_counts = {}
-        trusted_user_history: List[str] = []
+        trusted_user_history: list[str] = []
         for message in history or []:
             if not isinstance(message, dict):
                 continue
@@ -301,7 +301,7 @@ class CamelGuard:
                 self._remember_untrusted_observation(*record)
         self.current_plan = CamelPlan.from_trusted_history(user_message or "", trusted_user_history)
 
-    def evaluate_tool_call(self, tool_name: str, tool_args: Dict[str, Any] | None = None) -> CamelDecision:
+    def evaluate_tool_call(self, tool_name: str, tool_args: dict[str, Any] | None = None) -> CamelDecision:
         if not self.config.enabled:
             return CamelDecision(True, "CaMeL disabled")
         capability = _tool_capability(tool_name, tool_args)
@@ -376,14 +376,14 @@ def _load_config() -> CamelGuardConfig:
         return CamelGuardConfig()
 
 
-def _last_user_text(messages: Sequence[Dict[str, Any]]) -> str:
+def _last_user_text(messages: Sequence[dict[str, Any]]) -> str:
     for message in reversed(messages):
         if isinstance(message, dict) and message.get("role") == "user" and not message.get("_flush_sentinel"):
             return flatten_message_text(message.get("content", ""))
     return ""
 
 
-def begin_tool_batch(agent, messages: Sequence[Dict[str, Any]]) -> None:
+def begin_tool_batch(agent, messages: Sequence[dict[str, Any]]) -> None:
     """Bind the guard for one tool batch: off -> no guard; on -> plan and untrusted state from ``messages``."""
     config = _load_config()
     if not config.enabled:
@@ -395,7 +395,7 @@ def begin_tool_batch(agent, messages: Sequence[Dict[str, Any]]) -> None:
     agent._camel_guard = guard
 
 
-def check_tool_call(agent, tool_name: str, tool_args: Dict[str, Any]) -> Optional[str]:
+def check_tool_call(agent, tool_name: str, tool_args: dict[str, Any]) -> Optional[str]:
     """Return the block message when enforce mode denies the call; monitor mode only logs."""
     guard = getattr(agent, "_camel_guard", None)
     if not isinstance(guard, CamelGuard):

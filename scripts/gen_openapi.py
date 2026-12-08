@@ -148,7 +148,7 @@ def _handler_name(node: ast.AST) -> str:
 def _extract_routes() -> list:
     """Extract ``add_get``/``add_post``/... registrations from api_server.py using AST."""
     try:
-        source = API_SERVER_PATH.read_text(encoding="utf-8")
+        source = API_SERVER_PATH.read_text(encoding="utf-8-sig")
         tree = ast.parse(source)
     except (OSError, SyntaxError) as e:
         print(f"Warning: cannot read {API_SERVER_PATH}: {e}. Using default routes.", file=sys.stderr)

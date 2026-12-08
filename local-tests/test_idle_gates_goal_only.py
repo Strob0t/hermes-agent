@@ -31,7 +31,7 @@ class IdleGateTest(unittest.TestCase):
         from gateway import run_idle_gates
         self.gates = run_idle_gates
         self.home, self.set_home, self.reset_home = _profile()
-        self.sid = "gate-test-%d" % time.time_ns()
+        self.sid = f"gate-test-{time.time_ns()}"
 
     def in_profile(self, fn):
         token = self.set_home(str(self.home))

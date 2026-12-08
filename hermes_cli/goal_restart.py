@@ -269,7 +269,15 @@ async def _queue(runner: Any, session_id: str, platform: str, prompt: str) -> bo
 
 
 __all__ = [
-    "MARKER_PREFIX", "RESTART_LIMIT_REASON", "boot_id", "drain_interrupted", "max_restart_resumes",
-    "note_goal_turn_end", "note_goal_turn_start", "read_marker", "resume_interrupted_goals", "session_owned",
+    "MARKER_PREFIX",
+    "RESTART_LIMIT_REASON",
+    "boot_id",
+    "drain_interrupted",
+    "max_restart_resumes",
+    "note_goal_turn_end",
+    "note_goal_turn_start",
+    "read_marker",
+    "resume_interrupted_goals",
     "resume_on_start_enabled",
+    "session_owned",
 ]

@@ -25,7 +25,7 @@ CONTINUE = ("continue", "the check still fails", False, None, False)
 
 
 def _dispatch(name: str, args: dict, session_id: str) -> str:
-    import tools.goal_tools  # noqa: F401
+    import tools.goal_tools
     from tools.registry import registry
 
     return registry.dispatch(name, args, session_id=session_id)
@@ -96,7 +96,7 @@ class TestGoalClaimTool(unittest.TestCase):
         self._setup("s-gc-4")
         claim = {"summary": "wrote it", "checks": [{"command": "test -s CHANGELOG.md",
                                                    "result": "passed", "exitCode": 0}]}
-        with patch("hermes_cli.goals.judge_goal", side_effect=[REJECTED]) as judge:
+        with patch("hermes_cli.goals.judge_goal", side_effect=[REJECTED]):
             result = _dispatch("goal_claim", {"goal_id": "a", "claim": claim}, "s-gc-4")
 
         self.assertIn("not confirmed", result)

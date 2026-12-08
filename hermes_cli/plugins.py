@@ -1278,7 +1278,7 @@ _READ_GIT_SUBCOMMANDS = frozenset({
     "shortlog", "grep", "rev-list", "show-ref",
 })
 _SQL_WRITE_RE = re.compile(
-    r"\b(insert|update|delete|drop|alter|create|replace|attach|detach|pragma|vacuum|reindex)\b", re.I)
+    r"\b(insert|update|delete|drop|alter|create|replace|attach|detach|pragma|vacuum|reindex)\b", re.IGNORECASE)
 _SEGMENT_SPLIT_RE = re.compile(r"&&|\|\||[;&|\n]")
 _SAFE_REDIRECT_RE = re.compile(r"\d*>&\d+|\d*>\s*/dev/null")
 

@@ -70,7 +70,7 @@ class ThrottleTestCase(unittest.TestCase):
         self.addCleanup(rlt._token_limiters.clear)
 
     def write_providers(self, providers):
-        Path(self.home, "config.yaml").write_text(yaml.safe_dump({"providers": providers}))
+        Path(self.home, "config.yaml").write_text(yaml.safe_dump({"providers": providers}), encoding="utf-8")
 
     def call(self, agent, request=None):
         return rlt.throttle_before_request(agent, agent.provider, agent.model, request)

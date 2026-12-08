@@ -26,7 +26,7 @@ from unittest.mock import MagicMock, patch
 _HOME = tempfile.mkdtemp(prefix="hermes-false-stop-")
 os.environ["HERMES_HOME"] = _HOME
 
-from run_agent import AIAgent  # noqa: E402
+from run_agent import AIAgent
 
 NUDGE_HEAD = "Your previous response ended as if you were about to call a tool"
 FALSE_STOP = "Next I will run the tests:"
@@ -62,7 +62,7 @@ class FalseStopCase(unittest.TestCase):
         for var in ("HERMES_PLATFORM", "HERMES_SESSION_PLATFORM", "HERMES_SESSION_SOURCE"):
             os.environ.pop(var, None)
         if self.mode is not None:
-            with open(os.path.join(self.home, "config.yaml"), "w") as fh:
+            with open(os.path.join(self.home, "config.yaml"), "w", encoding="utf-8") as fh:
                 fh.write(f'agent:\n  false_stop_detection: "{self.mode}"\n')
         with patch("tools.schemas.get_tool_definitions", return_value=_tool_defs(TOOLS)), \
                 patch("tools.schemas.check_toolset_requirements", return_value={}), \

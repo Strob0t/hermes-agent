@@ -69,7 +69,7 @@ def remember_session_window(agent: Any, served: str, window: int) -> None:
     if not keys:
         return
     if len(_session_windows) >= SESSION_WINDOW_MAX:
-        oldest = sorted(list(_session_windows.items()), key=lambda item: item[1][2])[:SESSION_WINDOW_MAX // 10]
+        oldest = sorted(_session_windows.items(), key=lambda item: item[1][2])[:SESSION_WINDOW_MAX // 10]
         for key, _ in oldest:
             _session_windows.pop(key, None)
     for key in keys:

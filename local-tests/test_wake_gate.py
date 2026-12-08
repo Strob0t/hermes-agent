@@ -17,7 +17,7 @@ from unittest.mock import patch
 import agent.turn_context as tc
 import gateway.session_api_turn as sat
 import gateway.session_ingress as si
-import gateway.wake as wake
+from gateway import wake
 
 
 def rotated_agent():

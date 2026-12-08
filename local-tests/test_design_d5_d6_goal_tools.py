@@ -30,7 +30,7 @@ class _Home(unittest.TestCase):
 
 
 def _goal_set(text: str = "write the changelog") -> str:
-    import tools.goal_tools as goal_tools
+    from tools import goal_tools
 
     return goal_tools.goal_set([{"id": "a", "text": text, "check": "test -s CHANGELOG.md"}], session_id=SID)
 

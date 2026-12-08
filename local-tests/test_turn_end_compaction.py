@@ -21,9 +21,9 @@ from unittest.mock import MagicMock
 _TMP_HOME = tempfile.TemporaryDirectory()
 os.environ["HERMES_HOME"] = _TMP_HOME.name
 
-from agent.turn_finalizer import finalize_turn  # noqa: E402
-from hermes_cli.config_defaults import DEFAULT_CONFIG  # noqa: E402
-from run_agent import AIAgent  # noqa: E402
+from agent.turn_finalizer import finalize_turn
+from hermes_cli.config_defaults import DEFAULT_CONFIG
+from run_agent import AIAgent
 
 THRESHOLD = 1000
 BIG = "word " * 4000

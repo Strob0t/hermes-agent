@@ -7,7 +7,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-import gateway.platforms.api_server as api_server
+from gateway.platforms import api_server
 import gateway.platforms.api_server_room_grants as room_grants
 from gateway.platforms.api_server import _openai_error
 from gateway.platforms.api_server_runs import _run_user_message

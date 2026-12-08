@@ -43,7 +43,7 @@ class TestD11ToolJson(unittest.TestCase):
         goal_set, goal_status, goal_progress, goal_decision and goal_block must each return
         a str that json.loads parses to a dict.
         """
-        import tools.goal_tools as goal_tools
+        from tools import goal_tools
 
         results = {
             "goal_set": goal_tools.goal_set(
@@ -64,7 +64,7 @@ class TestD11ToolJson(unittest.TestCase):
 
     def test_d11_errors_are_json(self):
         """Companion: an unknown item id in goal_progress returns JSON with key error."""
-        import tools.goal_tools as goal_tools
+        from tools import goal_tools
 
         goal_tools.goal_set(
             [{"id": "a", "text": "write the changelog", "check": "test -s CHANGELOG.md"}],

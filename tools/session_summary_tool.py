@@ -60,7 +60,7 @@ def session_summary(
     path = _resolve_summary_path(sid)
 
     if action == "read":
-        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        text = path.read_text(encoding="utf-8-sig") if path.is_file() else ""
         return _result(success=True, content=text)
 
     if action not in {"write", "append"}:
@@ -68,7 +68,7 @@ def session_summary(
     if content is None:
         return _error(f"content is required for {action} action.")
 
-    existing = path.read_text(encoding="utf-8") if action == "append" and path.is_file() else ""
+    existing = path.read_text(encoding="utf-8-sig") if action == "append" and path.is_file() else ""
     if action == "append":
         entry = f"## {datetime.now().strftime('%H:%M')}\n{content}\n"
         new_text = f"{existing.rstrip()}\n\n{entry}" if existing.strip() else entry
@@ -119,7 +119,7 @@ SESSION_SUMMARY_SCHEMA = {
 }
 
 
-from tools.registry import registry  # noqa: E402
+from tools.registry import registry
 
 registry.register(
     name="session_summary",

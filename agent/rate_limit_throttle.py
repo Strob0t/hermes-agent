@@ -48,7 +48,7 @@ class RateLimiter:
         self._lock = threading.Lock()
         self._next_slot = 0.0
         self._interval = 60.0 / requests_per_minute
-        self._recent_calls: "deque[float]" = deque()
+        self._recent_calls: deque[float] = deque()
 
     def update_rate(self, requests_per_minute: float) -> None:
         with self._lock:
@@ -131,10 +131,10 @@ class TokenBucketLimiter:
             return self._level
 
 
-_limiters: Dict[Tuple[str, str], RateLimiter] = {}
+_limiters: dict[tuple[str, str], RateLimiter] = {}
 _registry_lock = threading.Lock()
 
-_token_limiters: Dict[Tuple[str, str], TokenBucketLimiter] = {}
+_token_limiters: dict[tuple[str, str], TokenBucketLimiter] = {}
 _token_registry_lock = threading.Lock()
 
 
@@ -160,7 +160,7 @@ def _get_token_limiter(provider: str, model: str, capacity: float) -> TokenBucke
         return limiter
 
 
-def _resolve_limits(agent: Any, provider: str, model: str) -> Tuple[Optional[float], Optional[float]]:
+def _resolve_limits(agent: Any, provider: str, model: str) -> tuple[Optional[float], Optional[float]]:
     """``(requests_per_minute, input_tokens_per_minute)`` for the pair; cached on ``agent``
     so a provider/model switch re-resolves but a steady agent never re-reads the config."""
     key = (provider, model)

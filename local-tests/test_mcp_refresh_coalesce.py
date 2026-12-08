@@ -16,7 +16,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-import tools.mcp.health as health
+from tools.mcp import health
 from tools.mcp.client import MCPServerTask
 
 MIN_INTERVAL = 0.01

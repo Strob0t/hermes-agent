@@ -883,7 +883,7 @@ class _StreamDataURLFilter:
         return 0
 
     def _drain(self, force: bool) -> str:
-        out: List[str] = []
+        out: list[str] = []
         while self._buffer:
             if self._in_url:
                 term_idx = next(
@@ -1057,7 +1057,7 @@ class _RateLimiter:
         self._max = max_requests
         self._window = window_seconds
         self._max_buckets = max_buckets
-        self._buckets: Dict[str, list] = {}
+        self._buckets: dict[str, list] = {}
         self._last_cleanup = time.time()
 
     def check(self, key: str) -> tuple[bool, int, int]:
@@ -1098,7 +1098,7 @@ def _rate_limit_client_ip(request, trusted_proxies: frozenset) -> str:
     return peer
 
 
-def _make_rate_limit_middleware(limiter: "_RateLimiter", trusted_proxies: frozenset):
+def _make_rate_limit_middleware(limiter: _RateLimiter, trusted_proxies: frozenset):
     """aiohttp middleware answering 429 once a client IP exceeds the limiter's window budget."""
 
     @web.middleware

@@ -20,11 +20,11 @@ __all__ = ["StreamingToolCallScrubber", "strip_tool_call_markup"]
 class StreamingToolCallScrubber:
     """Remove text-encoded tool-call spans across streaming boundaries."""
 
-    _OPEN_MARKERS: Tuple[str, ...] = (
+    _OPEN_MARKERS: tuple[str, ...] = (
         "<|DSML|tool_calls>",
         "<｜DSML｜tool_calls>",
     )
-    _CLOSE_MARKERS: Tuple[str, ...] = (
+    _CLOSE_MARKERS: tuple[str, ...] = (
         "<|DSML|/tool_calls>",
         "<｜DSML｜/tool_calls>",
         "<|DSML|end_tool_calls>",
@@ -87,7 +87,7 @@ class StreamingToolCallScrubber:
         return tail
 
     @staticmethod
-    def _find_first(buf: str, markers: Tuple[str, ...]) -> tuple[int, int]:
+    def _find_first(buf: str, markers: tuple[str, ...]) -> tuple[int, int]:
         best_idx = -1
         best_len = 0
         for marker in markers:
@@ -98,7 +98,7 @@ class StreamingToolCallScrubber:
         return best_idx, best_len
 
     @classmethod
-    def _max_partial_suffix(cls, buf: str, markers: Tuple[str, ...]) -> int:
+    def _max_partial_suffix(cls, buf: str, markers: tuple[str, ...]) -> int:
         max_check = min(len(buf), cls._MAX_MARKER_LEN - 1)
         for size in range(max_check, 0, -1):
             suffix = buf[-size:]

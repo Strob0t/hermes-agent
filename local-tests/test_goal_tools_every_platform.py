@@ -193,7 +193,7 @@ class TestModelDefinitions(_HomeCase):
     def test_the_tools_reach_the_model_definitions_on_a_caller_platform(self):
         """End of the chain: the resolved toolsets really produce the tool definitions a model sees."""
         import model_tools
-        import tools.goal_tools  # noqa: F401
+        import tools.goal_tools
         from hermes_cli.tools_config import _get_platform_tools
         from tools.registry import invalidate_check_fn_cache
 

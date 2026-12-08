@@ -24,7 +24,7 @@ CONTINUE = ("continue", "the check still fails", False, None, False)
 
 
 def _dispatch(name: str, args: dict, session_id: str) -> str:
-    import tools.goal_tools  # noqa: F401
+    import tools.goal_tools
     from tools.registry import registry
 
     return registry.dispatch(name, args, session_id=session_id)

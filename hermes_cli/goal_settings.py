@@ -76,7 +76,7 @@ def goal_max_turns() -> int:
 def _goal_limit(key: str) -> int:
     """``goals.limits.<key>`` as a non-negative int; 0 (the default) turns the limit off."""
     value = _goal_setting("limits", key, 0, int)
-    return value if value > 0 else 0
+    return max(0, value)
 
 
 def _goal_judge_error_config() -> tuple[str, int]:

@@ -42,7 +42,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple, get_args
 
 logger = logging.getLogger(__name__)
 
-DroppedTools = List[Tuple[str, str]]
+DroppedTools = list[tuple[str, str]]
 
 # Requests whose responses the guard acts on. Everything else is forwarded as-is.
 _LISTING_METHOD = "tools/list"
@@ -94,7 +94,7 @@ def _error_summary(exc: BaseException) -> str:
     return str(exc).splitlines()[0][:200]
 
 
-def drop_invalid_tools(result: Dict[str, Any], version: str) -> DroppedTools:
+def drop_invalid_tools(result: dict[str, Any], version: str) -> DroppedTools:
     """Remove the tools the SDK would reject, in place; keep the rest.
 
     Each tool is validated on its own against the versioned ``Tool`` model,
@@ -113,7 +113,7 @@ def drop_invalid_tools(result: Dict[str, Any], version: str) -> DroppedTools:
         from pydantic import ValidationError
     except ImportError:  # pragma: no cover - pydantic is an SDK dependency
         return []
-    kept: List[Any] = []
+    kept: list[Any] = []
     dropped: DroppedTools = []
     for index, tool in enumerate(tools):
         try:
@@ -147,7 +147,7 @@ class _RequestLedger:
     """Outbound request id → method, so a response can be tied to its method."""
 
     def __init__(self) -> None:
-        self._pending: "OrderedDict[Any, str]" = OrderedDict()
+        self._pending: OrderedDict[Any, str] = OrderedDict()
 
     def note_request(self, item: Any) -> None:
         message = _unwrap_message(item)
@@ -245,7 +245,7 @@ class ToolListingGuard(_StreamProxy):
         self._announced_version: Optional[str] = None
         # Latch so a keepalive that re-lists tools every few seconds does not repeat the
         # same verdict into agent.log on every tick.
-        self._reported_drops: Set[Tuple[str, str]] = set()
+        self._reported_drops: set[tuple[str, str]] = set()
 
     # -- ReadStream protocol -------------------------------------------------
 
@@ -286,7 +286,7 @@ class ToolListingGuard(_StreamProxy):
             return version
         return self._announced_version
 
-    def _isolate_invalid_tools(self, result: Dict[str, Any]) -> None:
+    def _isolate_invalid_tools(self, result: dict[str, Any]) -> None:
         version = self._version()
         if not version:
             return
@@ -311,7 +311,7 @@ def guard_session_streams(
     server_name: str,
     version_getter: Optional[Callable[[], Optional[str]]] = None,
     on_drop: Optional[Callable[[DroppedTools], None]] = None,
-) -> Tuple[ToolListingGuard, GuardedWriteStream]:
+) -> tuple[ToolListingGuard, GuardedWriteStream]:
     """Wrap a transport's stream pair for ``ClientSession``; the two proxies share one ledger."""
     ledger = _RequestLedger()
     return (

@@ -114,7 +114,7 @@ class TestMulti(HomeCase):
         self.assertIn("b", decision["message"])
 
     def test_items_round_trip_through_state_meta(self):
-        mgr = _manager(self.home, True, "s-multi-7")
+        _manager(self.home, True, "s-multi-7")
         reloaded = goals.GoalManager(session_id="s-multi-7", default_max_turns=20)
 
         self.assertEqual([i.id for i in reloaded.state.subgoals], ["a", "b"])

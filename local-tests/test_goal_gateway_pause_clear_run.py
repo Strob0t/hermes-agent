@@ -169,7 +169,7 @@ async def _scenario(verb):
         await _run_turn(runner, adapter, source, entry, key, received)
         await runner._post_turn_goal_continuation(
             session_entry=entry, source=source, final_response="idle")
-        c, q = _log_counts(f"idle tick {tick}", runner, adapter, key)
+        c, _q = _log_counts(f"idle tick {tick}", runner, adapter, key)
         assert c == 0
     assert sum("[Continuing toward your standing goal]" in t for t in received) == 0
     log(f"RESULT {verb}: cont_before={cont_before} queue_before={queue_before}"

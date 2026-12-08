@@ -79,7 +79,7 @@ class ConcurrentWritersTest(_TempHome):
 class GroupedWriteTest(_TempHome):
     def test_grouped_set_and_unset_in_one_write(self):
         from hermes_cli.config_backend import Changes, FileBackend
-        import utils.files as files
+        from utils import files
 
         self.config.write_text("keep: 1\nmodel:\n  default: old\n  api_key: x\n", encoding="utf-8")
         real = files._roundtrip_dump

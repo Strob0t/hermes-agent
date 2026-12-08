@@ -160,7 +160,7 @@ class McpProgressTimeoutTest(unittest.TestCase):
         # approval.detection.patterns and the tools package: measured 0.3s idle and 2.6s under foreign
         # load, all of it BEFORE the call enters _run_on_mcp_loop. Import it here so that no test
         # pays it and the wall-clock hang guards stay meaningful.
-        import tools.approval  # noqa: F401
+        import tools.approval
         # The SDK validates the first tool result that has an output schema with
         # validate_tool_result, which imports jsonschema lazily ON the MCP event loop: measured
         # 1.5s idle and more than 4s under foreign load, inside the idle window of the guards.

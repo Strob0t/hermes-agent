@@ -24,7 +24,7 @@ from unittest.mock import MagicMock, patch
 _HOME = tempfile.mkdtemp(prefix="hermes-placeholder-")
 os.environ["HERMES_HOME"] = _HOME
 
-from run_agent import AIAgent  # noqa: E402
+from run_agent import AIAgent
 
 NUDGE_HEAD = "You returned a status message instead of the actual result."
 TOOLS = ("web_search",)
@@ -57,7 +57,7 @@ class PlaceholderCase(unittest.TestCase):
         self.addCleanup(env.stop)
         self.addCleanup(shutil.rmtree, self.home, True)
         if self.enabled is not None:
-            with open(os.path.join(self.home, "config.yaml"), "w") as fh:
+            with open(os.path.join(self.home, "config.yaml"), "w", encoding="utf-8") as fh:
                 fh.write(f"agent:\n  post_tool_placeholder_nudge: {str(self.enabled).lower()}\n")
         with patch("tools.schemas.get_tool_definitions", return_value=_tool_defs(TOOLS)), \
                 patch("tools.schemas.check_toolset_requirements", return_value={}), \

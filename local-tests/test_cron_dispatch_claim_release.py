@@ -12,7 +12,7 @@ clears the claim. The tests show:
 import os
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 
 from unittest.mock import patch
 
@@ -24,8 +24,8 @@ def setUpModule():
     # cron.jobs reads HERMES_HOME at import time, so the import runs after the patch starts.
     global jobs, scheduler
     _ENV.start()
-    import cron.jobs as jobs
-    import cron.scheduler as scheduler
+    from cron import jobs
+    from cron import scheduler
 
 
 def tearDownModule():
@@ -36,7 +36,7 @@ OWNER = "test-host:owner-1"
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _oneshot(job_id: str, *, completed: int, last_run_at=None) -> dict:
@@ -84,7 +84,7 @@ class RejectedDispatchReleasesClaimTest(_StoreCase):
 
     def test_rejected_job_can_be_rearmed_and_fired_again(self):
         self._fire_rejected("rej2")
-        run_at = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        run_at = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
         rearmed = jobs.rearm_oneshot("rej2", run_at)
         self.assertIsNotNone(rearmed)
         self.assertTrue(jobs.claim_job_for_fire("rej2"))

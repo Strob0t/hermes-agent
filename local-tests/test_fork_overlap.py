@@ -101,7 +101,7 @@ class ForkOverlapTest(unittest.TestCase):
         ]
         if notes is not None:
             cmd += ["--notes", notes]
-        proc = subprocess.run(cmd, cwd=self.repo, capture_output=True, text=True)
+        proc = subprocess.run(cmd, cwd=self.repo, capture_output=True, text=True, check=False, timeout=120)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return proc.stdout.splitlines()
 

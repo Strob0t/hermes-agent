@@ -19,18 +19,18 @@ import os
 import sqlite3
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 from pathlib import Path
 from unittest.mock import patch
 
 _HOME = tempfile.mkdtemp(prefix="hermes-delivery-error-")
 os.environ["HERMES_HOME"] = _HOME
 
-import cron.executions as executions  # noqa: E402
-import cron.jobs as jobs  # noqa: E402
-import cron.scheduler as scheduler  # noqa: E402
-from cron.scheduler_bookkeeping import finish_completed_run  # noqa: E402
-from hermes_cli.cron import cron_runs  # noqa: E402
+from cron import executions
+from cron import jobs
+from cron import scheduler
+from cron.scheduler_bookkeeping import finish_completed_run
+from hermes_cli.cron import cron_runs
 
 REASON = "telegram: chat not found (HTTP 400)"
 
@@ -56,7 +56,7 @@ _BASE_SCHEMA = """CREATE TABLE executions (
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 class _LedgerCase(unittest.TestCase):

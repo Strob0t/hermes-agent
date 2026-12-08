@@ -150,4 +150,4 @@ def serialize_completion_claim(raw: Any = None) -> str:
     return evidence_text
 
 
-__all__ = ["ClaimError", "NO_EVIDENCE_REASON", "serialize_completion_claim"]
+__all__ = ["NO_EVIDENCE_REASON", "ClaimError", "serialize_completion_claim"]
