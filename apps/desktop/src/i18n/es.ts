@@ -1315,6 +1315,12 @@ export const esOverrides = {
         userCharLimit: 'Presupuesto de perfil',
         provider: 'Proveedor de memoria'
       },
+      skills: {
+        retrieval: {
+          enabled: 'Sugerencias de skills relevantes',
+          topK: 'Número de sugerencias de skills'
+        }
+      },
       context: {
         engine: 'Motor de contexto'
       },
@@ -1392,6 +1398,12 @@ export const esOverrides = {
       memory: {
         memoryEnabled: 'Guarda memorias duraderas que pueden ayudar en sesiones futuras.',
         userProfileEnabled: 'Mantiene un perfil compacto de preferencias del usuario.'
+      },
+      skills: {
+        retrieval: {
+          enabled: 'Añade las skills más relevantes de cada mensaje solo al turno saliente.',
+          topK: 'Número de sugerencias de skills a incluir, entre 1 y 5.'
+        }
       },
       context: {
         engine: 'Estrategia para gestionar conversaciones largas cerca del límite de contexto.'

@@ -814,6 +814,12 @@ export const jaOverrides = {
         userCharLimit: 'プロファイル予算',
         provider: 'メモリプロバイダー'
       },
+      skills: {
+        retrieval: {
+          enabled: '関連スキルのヒント',
+          topK: 'スキルヒントの数'
+        }
+      },
       context: {
         engine: 'コンテキストエンジン'
       },
@@ -882,6 +888,12 @@ export const jaOverrides = {
       memory: {
         memoryEnabled: '将来のセッションに役立つ永続メモリを保存します。',
         userProfileEnabled: 'ユーザーの好みをまとめた簡潔なプロファイルを維持します。'
+      },
+      skills: {
+        retrieval: {
+          enabled: 'メッセージごとに最も関連するスキルを、送信するターンにのみ追加します。',
+          topK: '含めるスキルヒントの数(1〜5)。'
+        }
       },
       context: {
         engine: '長い会話がコンテキスト上限に近づいたときの管理戦略です。'

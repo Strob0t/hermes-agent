@@ -607,6 +607,12 @@ export const zhHantSettings = {
         userCharLimit: '設定檔預算',
         provider: '記憶提供方'
       },
+      skills: {
+        retrieval: {
+          enabled: '相關技能提示',
+          topK: '技能提示數量'
+        }
+      },
       context: {
         engine: '上下文引擎'
       },
@@ -678,6 +684,12 @@ export const zhHantSettings = {
       memory: {
         memoryEnabled: '儲存有助於未來工作階段的持久記憶。',
         userProfileEnabled: '維護一份精簡的使用者偏好設定檔。'
+      },
+      skills: {
+        retrieval: {
+          enabled: '僅在送出的回合中附加與每則訊息最相關的技能。',
+          topK: '要包含的技能提示數量,範圍 1 到 5。'
+        }
       },
       context: {
         engine: '長對話接近上下文上限時的管理策略。'

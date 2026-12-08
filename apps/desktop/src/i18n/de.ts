@@ -1314,6 +1314,12 @@ export const deOverrides = {
         userCharLimit: 'Profil-Budget',
         provider: 'Gedächtnis-Anbieter'
       },
+      skills: {
+        retrieval: {
+          enabled: 'Relevante Skill-Hinweise',
+          topK: 'Anzahl der Skill-Hinweise'
+        }
+      },
       context: {
         engine: 'Kontext-Engine'
       },
@@ -1389,6 +1395,12 @@ export const deOverrides = {
       memory: {
         memoryEnabled: 'Dauerhafte Erinnerungen speichern, die zukünftigen Sessions helfen können.',
         userProfileEnabled: 'Ein kompaktes Profil der Benutzerpräferenzen pflegen.'
+      },
+      skills: {
+        retrieval: {
+          enabled: 'Die relevantesten Skills je Nachricht nur an den ausgehenden Turn anhängen.',
+          topK: 'Anzahl der Skill-Hinweise, zwischen 1 und 5.'
+        }
       },
       context: {
         engine: 'Strategie zur Verwaltung langer Gespräche nahe der Kontextgrenze.'
