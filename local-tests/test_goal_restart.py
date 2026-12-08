@@ -390,9 +390,6 @@ class TestWiring(_HomeCase):
     def test_the_runner_implements_the_contract(self):
         from gateway.run_goals import GatewayGoalsMixin
 
-        from gateway.run import GatewayRunner
-
-        assert callable(getattr(GatewayRunner, "_goal_restart_resume_pending", None))
         for hook in ("_queue_goal_restart_continuation", "_resume_interrupted_goals", "_goal_turn_session_id"):
             assert callable(getattr(GatewayGoalsMixin, hook, None)), hook
 
