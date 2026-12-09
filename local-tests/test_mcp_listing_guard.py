@@ -114,7 +114,7 @@ class ToolListingGuardTest(GuardTestBase):
         self.assertEqual(drops, [])
 
     def test_server_task_records_dropped_tools(self):
-        from tools.mcp.client import MCPServerTask
+        from tools.mcp.connection import MCPServerTask
 
         task = MCPServerTask("srv")
         self.assertEqual(task._dropped_tools, {})

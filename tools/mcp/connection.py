@@ -31,6 +31,7 @@ from tools.mcp.auth import HermesTokenStorage, _oauth_interactive_enabled
 from tools.mcp.auth.flows import contextvar_set
 from tools.mcp.elicitation import ElicitationHandler, SamplingHandler
 from tools.mcp.structured_output import install_lenient_output_validation
+from tools.mcp_listing_guard import guard_session_streams
 from tools.mcp.errors import (
     _MCP_HTTP_MAX_BODY_BYTES,
     McpCredentialsRejectedError,
@@ -158,6 +159,9 @@ class MCPServerTask:
         self._refresh_lock = asyncio.Lock()
         self._rpc_lock = asyncio.Lock()
         self._pending_refresh_tasks: set[asyncio.Task] = set()
+        # Tools the tool-listing guard discarded because their definition fails the SDK's wire
+        # schema: ``{tool_name: reason}``. Reset on every (re)discovery.
+        self._dropped_tools: dict[str, str] = {}
         # contextvars snapshot inside session.call_tool(): the SDK runs elicitation/create on a
         # task that does not inherit HERMES_SESSION_PLATFORM, so the callback replays this.
         self._pending_call_context: Optional[contextvars.Context] = None
@@ -1087,10 +1091,27 @@ class MCPServerTask:
             logger.info("MCP server '%s': reconnect requested — tearing down %s session", self.name, label)
         return reason
 
+    def _guard_session_streams(self, read_stream, write_stream):
+        """Wrap a transport's stream pair so one tool the SDK rejects can't park the server. The SDK
+        validates a ``tools/list`` page as a whole; the guard validates each tool with the same versioned
+        model and drops only the offending ones, recorded in ``_dropped_tools`` for status. Wrapping the
+        streams covers every ``list_tools`` caller: discovery, ``list_changed`` refreshes, keepalive."""
+        return guard_session_streams(
+            read_stream, write_stream,
+            server_name=self.name,
+            version_getter=lambda: getattr(self.session, "protocol_version", None),
+            on_drop=self._record_dropped_tools,
+        )
+
+    def _record_dropped_tools(self, dropped) -> None:
+        for name, reason in dropped:
+            self._dropped_tools[name] = reason
+
     async def _serve_transport(self, transport_cm, label: str, connect_timeout: float) -> str:
         try:
             async with transport_cm as streams:
-                async with ClientSession(streams[0], streams[1], **self._session_kwargs()) as session:
+                read_stream, write_stream = self._guard_session_streams(streams[0], streams[1])
+                async with ClientSession(read_stream, write_stream, **self._session_kwargs()) as session:
                     return await self._serve_session(session, connect_timeout, label)
         except BaseExceptionGroup as eg:
             return self._reconnect_or_reraise_group(eg)
@@ -1247,6 +1268,7 @@ class MCPServerTask:
                 if new_pids:
                     _track_spawned_children(self.name, new_pids)
                 self._stdio_child_pids = set(new_pids)
+                read_stream, write_stream = self._guard_session_streams(read_stream, write_stream)
                 async with ClientSession(read_stream, write_stream, **self._session_kwargs()) as session:
                     connect_timeout = float(config.get("connect_timeout", _DEFAULT_CONNECT_TIMEOUT))
                     return await self._serve_session(session, connect_timeout, mark_lifecycle=True)
@@ -1315,6 +1337,8 @@ class MCPServerTask:
 
     async def _discover_tools(self):
         self._ping_unsupported = False
+        # Forget guard verdicts of the previous catalog, also when no new catalog is fetched.
+        self._dropped_tools = {}
         if self.session is None:
             return
         if not self._advertises_tools():
