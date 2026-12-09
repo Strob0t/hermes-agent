@@ -91,7 +91,16 @@ _store = get_runtime_store()
 _KEEPALIVE_RPC_TIMEOUT = 30.0
 
 
+# list_changed flood guard: ONE refresh task per server, throttled, with an exponential cooldown
+# after consecutive failures so a dead server is probed, not hammered by a queued backlog.
+_REFRESH_MIN_INTERVAL_SECONDS = 2.0
+_REFRESH_FAILURE_THRESHOLD = 3
+_REFRESH_COOLDOWN_BASE_SECONDS = 30.0
+_REFRESH_COOLDOWN_MAX_SECONDS = 600.0
+
+
 @dataclass
+
 class _RetryBudget:
     initial_retries: int = 0
     backoff: float = 1.0
@@ -159,6 +168,11 @@ class MCPServerTask:
         self._refresh_lock = asyncio.Lock()
         self._rpc_lock = asyncio.Lock()
         self._pending_refresh_tasks: set[asyncio.Task] = set()
+        # list_changed flood guard: the one live refresh task, demand that arrived while it ran, and
+        # consecutive failures driving its cooldown (see _refresh_tools_task).
+        self._refresh_task: Optional[asyncio.Task] = None
+        self._refresh_dirty: bool = False
+        self._refresh_failures: int = 0
         # Tools the tool-listing guard discarded because their definition fails the SDK's wire
         # schema: ``{tool_name: reason}``. Reset on every (re)discovery.
         self._dropped_tools: dict[str, str] = {}
@@ -214,16 +228,50 @@ class MCPServerTask:
         self._advance_generation()
         self.session = None
 
-    def _schedule_tools_refresh(self) -> asyncio.Task:
-        async def _run():
+    async def _refresh_tools_task(self):
+        """Drain coalesced refresh demand (dirty flag), at most one refresh per min interval. After
+        the failure threshold, drop pending demand and sleep a jittered exponential cooldown before
+        one probe; exit unless new demand arrived (run()'s reconnect ladder owns revival)."""
+        cooldown = 0.0
+        while True:
             try:
                 await self._refresh_tools()
+                self._refresh_failures = 0
+                cooldown = 0.0
+            except asyncio.CancelledError:
+                raise
             except Exception:
-                logger.exception("MCP server '%s': dynamic tool refresh failed", self.name)
+                self._refresh_failures += 1
+                logger.exception("MCP server '%s': dynamic tool refresh failed (%d consecutive)",
+                                 self.name, self._refresh_failures)
+                if self._refresh_failures >= _REFRESH_FAILURE_THRESHOLD:
+                    self._refresh_dirty = False
+                    cooldown = min(max(cooldown * 2.0, _REFRESH_COOLDOWN_BASE_SECONDS),
+                                   _REFRESH_COOLDOWN_MAX_SECONDS)
+                    logger.warning("MCP server '%s': %d consecutive refresh failures, cooling down %.0fs "
+                                   "(pending notifications coalesced)", self.name, self._refresh_failures, cooldown)
+                    await asyncio.sleep(_jittered(cooldown))
+                    if not self._refresh_dirty:
+                        return
+                    self._refresh_dirty = False
+                    continue
+            if not self._refresh_dirty:
+                return
+            self._refresh_dirty = False
+            await asyncio.sleep(_REFRESH_MIN_INTERVAL_SECONDS)
 
-        task = asyncio.create_task(_run())
+    def _schedule_tools_refresh(self) -> Optional[asyncio.Task]:
+        """Schedule a coalesced background tool refresh and keep it strongly referenced. While the
+        one refresh task is alive, a notification only sets the dirty flag (returns None)."""
+        task = self._refresh_task
+        if task is not None and not task.done():
+            self._refresh_dirty = True
+            return None
+        self._refresh_dirty = False
+        task = asyncio.create_task(self._refresh_tools_task())
         self._pending_refresh_tasks.add(task)
         task.add_done_callback(self._pending_refresh_tasks.discard)
+        self._refresh_task = task
         return task
 
     def _make_logging_callback(self):

@@ -16,8 +16,8 @@ import time
 import unittest
 from unittest.mock import patch
 
-from tools.mcp import health
-from tools.mcp.client import MCPServerTask
+from tools.mcp import connection as health
+from tools.mcp.connection import MCPServerTask
 
 MIN_INTERVAL = 0.01
 COOLDOWN = 0.3
