@@ -16,6 +16,7 @@ from typing import Any, Dict, Optional
 from agent.credential_auth_recovery import end_auth_episodes
 from agent.error_classifier import FailoverReason
 from agent.prompt_cache_lifecycle import start_prompt_cache_warming
+from agent.text_tool_calls import recover_text_tool_calls_enabled, recover_tool_calls
 from agent.turn_api_call import stop_thinking_spinner
 from agent.turn_failure_copy import invalid_response_failure_reason, provider_label_for, site_copy, stamp_failure
 from agent.turn_truncation import handle_content_policy_refusal, recover_from_truncation
@@ -91,6 +92,24 @@ def _derive_finish_reason(agent: Any, response: Any, messages: Any) -> str:
     return finish_reason
 
 
+def _recover_text_tool_calls(agent: Any, response: Any) -> str | None:
+    """Opt-in (agent.recover_text_tool_calls): move ``<tool_call>`` blocks of a chat-completions reply
+    that has no native tool calls into ``tool_calls``. Returns the new finish reason, else None."""
+    if agent.api_mode != "chat_completions" or not recover_text_tool_calls_enabled():
+        return None
+    choices = getattr(response, "choices", None)
+    message = getattr(choices[0], "message", None) if choices else None
+    if message is None or getattr(message, "tool_calls", None):
+        return None
+    calls, cleaned = recover_tool_calls(getattr(message, "content", None), agent.valid_tool_names)
+    if not calls:
+        return None
+    message.tool_calls = calls
+    message.content = cleaned
+    logger.info("%sRecovered %d tool call(s) from text", agent.log_prefix, len(calls))
+    return "tool_calls"
+
+
 def check_api_response(
     agent: Any, *, response: Any, _retry: Any, thinking_spinner: Any, messages: Any,
     api_messages: Any, api_kwargs: Any, active_system_prompt: Any, conversation_history: Any,
@@ -157,6 +176,7 @@ def check_api_response(
     from agent.turn_usage import note_response_reasoning_tokens
     note_response_reasoning_tokens(agent, response)
     finish_reason = _derive_finish_reason(agent, response, messages)
+    finish_reason = _recover_text_tool_calls(agent, response) or finish_reason
     from hermes_cli.observability.shared_metrics_harness import record_reply_finish
     record_reply_finish(agent, response, finish_reason)
 

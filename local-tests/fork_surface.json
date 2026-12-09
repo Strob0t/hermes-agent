@@ -7,6 +7,7 @@
   "agent.local_probe_stop_on_read_timeout",
   "agent.oneshot_mcp_wait_seconds",
   "agent.post_tool_placeholder_nudge",
+  "agent.recover_text_tool_calls",
   "agent.rate_limit_retry_base_delay",
   "agent.rate_limit_retry_max_delay",
   "agent.rate_limit_tail_wait_seconds",

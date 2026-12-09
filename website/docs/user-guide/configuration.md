@@ -2474,6 +2474,13 @@ agent:
   false_stop_detection: "on"
 ```
 
+`agent.recover_text_tool_calls` (default `false`) recovers tool calls that a model wrote as text. On a chat-completions reply with no native `tool_calls`, each `<tool_call>{"name": "...", "arguments": {...}}</tool_call>` block (or the OpenAI `function` shape) becomes a real tool call and is removed from the visible text. The recovery runs only when every named tool is a loaded tool; else the reply stays unchanged. Call ids are derived from the call text, so the history is stable:
+
+```yaml
+agent:
+  recover_text_tool_calls: true
+```
+
 `agent.execution_receipts.enabled` (default `false`) turns on per-turn execution receipts. Each turn of the main loop then writes one JSON file below `<HERMES_HOME>/runtime/turn-execution-receipts/<sha256 of session id>/<sha256 of turn id>.json`. It lists each provider request that reached the provider callback, each top-level tool dispatch (tool call IDs are hashed), and the decision of each execution middleware frame (opaque registration IDs only, no plugin names). The receipt is finalized on every exit path of the turn: normal end, exception and interrupt (`final_status` is `completed`, `failed`, `interrupted` or `incomplete`). The file has mode `0600`, is written atomically and never replaces an existing receipt. With the default `false` no receipt is written:
 
 ```yaml
