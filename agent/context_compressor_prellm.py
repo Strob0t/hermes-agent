@@ -7,6 +7,7 @@ import time
 from typing import Any, Dict, List
 
 from agent.model_metadata import estimate_messages_tokens_rough
+from hermes_cli.config import cfg_get, load_config
 
 logger = logging.getLogger(__name__)
 
@@ -14,11 +15,17 @@ logger = logging.getLogger(__name__)
 # threshold (and a prior ineffectiveness strike exists); dropping alone suffices.
 # See #60451.
 _FEASIBILITY_SKIP_MIDDLE_FRACTION = 0.10
+# Opt-in ``compression.defer_when_middle_too_small``: a summary reclaims about this share of the middle.
+_DEFER_ASSUMED_RECLAIM_RATIO = 0.5
+# Within this fraction of the real window the defer is bypassed, so a small reclaim can still run.
+_RECLAIM_DEFER_HARD_LIMIT_MARGIN = 0.10
 _FALLBACK_PROBE_AT_MODEL_CONFIG_KEY = "_fallback_probe_at"
 
 
 class PreLlmSkipMixin:
     """Decides, before the summary call, whether compress() should skip the summary model."""
+
+    _last_reclaim_deferred = False
 
     def _set_fallback_probe_at(self, at: float) -> None:
         """Set the summary-model probe deadline, persisting on change only (0 = unarmed) so a rebuilt
@@ -88,5 +95,44 @@ class PreLlmSkipMixin:
                 middle_tokens, compress_start, compress_end,
                 _FEASIBILITY_SKIP_MIDDLE_FRACTION * 100,
                 self.threshold_tokens, self._prellm_skip_count,
+            )
+        return True
+
+    def _reclaim_defer_hard_limit(self) -> int:
+        """Tokens at or above which the expected-savings defer is bypassed."""
+        window = self._effective_input_window(self.context_length, self.max_tokens)
+        return int(window * (1.0 - _RECLAIM_DEFER_HARD_LIMIT_MARGIN))
+
+    def _expected_savings_defer(
+        self, telemetry: dict[str, Any], turns_to_summarize: list[dict[str, Any]],
+        compress_start: int, compress_end: int, current_tokens: int | None,
+    ) -> bool:
+        """Opt-in: defer a pass whose middle cannot cover the over-threshold deficit, before any summary call.
+
+        Unlike ``_feasibility_skip`` this runs on the first attempt, and it drops nothing: the caller returns
+        the transcript unchanged. Inert below the trigger, with an unknown token count, and near the hard limit.
+        """
+        self._last_reclaim_deferred = False
+        try:
+            enabled = bool(cfg_get(load_config(), "compression", "defer_when_middle_too_small", default=False))
+        except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default
+            enabled = False
+        if not enabled or current_tokens is None or current_tokens < self.threshold_tokens:
+            return False
+        if current_tokens >= self._reclaim_defer_hard_limit():
+            return False
+        middle_tokens = telemetry.get("middle_window_tokens")
+        middle_tokens = estimate_messages_tokens_rough(turns_to_summarize) if middle_tokens is None else middle_tokens
+        deficit = current_tokens - self.threshold_tokens
+        if middle_tokens * _DEFER_ASSUMED_RECLAIM_RATIO >= deficit:
+            return False
+        self._last_reclaim_deferred = True
+        telemetry["reclaim_deferred"] = True
+        telemetry["failure_class"] = "reclaim_deferred"
+        if not self.quiet_mode:
+            logger.info(
+                "Compression deferred: middle (%d tokens at indices %d-%d) cannot cover the %d-token deficit "
+                "over the %d-token threshold.",
+                middle_tokens, compress_start, compress_end, deficit, self.threshold_tokens,
             )
         return True

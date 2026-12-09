@@ -5227,6 +5227,10 @@ Write only the summary body. Do not include any preamble or prefix."""
         from agent.conversation_compression import _raise_if_stale_attempt
 
         _raise_if_stale_attempt(self)
+        if not (force or prepared) and self._expected_savings_defer(
+            telemetry, turns_to_summarize, compress_start, compress_end, current_tokens,
+        ):
+            return canonical_messages
         feasibility_skip = not (force or prepared) and (
             self._fallback_streak_skip(telemetry)
             or self._feasibility_skip(telemetry, turns_to_summarize, compress_start, compress_end)

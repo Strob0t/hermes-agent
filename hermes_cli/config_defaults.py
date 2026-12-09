@@ -611,6 +611,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
 
     "compression": {
         "enabled": True,
+        # Opt-in: before the first summary call, defer the pass (transcript unchanged, no aux call) when the
+        # compressible middle, at half reclaim, cannot cover the tokens over the threshold. Manual /compress
+        # and sessions within 10% of the real window bypass it.
+        "defer_when_middle_too_small": False,
         # checkpoint_required: fail closed before lossy compaction unless an active memory provider
         # confirms checkpoint API compatibility and completes the checkpoint.
         "checkpoint_required": False,

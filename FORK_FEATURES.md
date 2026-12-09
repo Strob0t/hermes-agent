@@ -814,3 +814,14 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - config: agent.local_probe_stop_on_read_timeout
 - keywords: detect_local_server_type, read timeout, fingerprint, probe waterfall
 - decision: fork (port of fork-mining finding 4afb56571f81; behind an opt-in key, default off)
+
+## Compression: defer when the middle cannot cover the deficit
+- purpose: With the opt-in key, compress() returns the transcript unchanged and makes no summary call when the compressible middle, at half reclaim, cannot cover the tokens over the threshold.
+- finding: 67358932c1b4
+- commits: this commit ("fork: defer compression when the middle cannot cover the deficit (finding 67358932c1b4)")
+- files: M agent/context_compressor.py; M agent/context_compressor_prellm.py; M hermes_cli/config_defaults.py
+- tests: local-tests/test_compression_defer_small_middle.py
+- config: compression.defer_when_middle_too_small
+- keywords: compression, defer, expected savings, middle window, summary call
+- decision: fork (port of fork-mining finding 67358932c1b4; behind an opt-in key, default off; lives in PreLlmSkipMixin next to _feasibility_skip)
+

@@ -1173,6 +1173,7 @@ All compression settings live in `config.yaml` (no environment variables).
 compression:
   enabled: true                                     # Toggle compression on/off
   turn_end: false                                   # Opt-in: compress right after a reply that crossed the threshold, not at the next turn start
+  defer_when_middle_too_small: false                # Opt-in: skip a pass (transcript unchanged, no summary call) when the middle cannot cover the tokens over the threshold
   progress_notices: false                           # Opt-in: deliver routine compression progress notices to chat platforms — see below
   threshold: 0.50                                   # Compress at this % of context limit
   threshold_tokens: null                            # Absolute token cap (optional) — takes lower of ratio vs absolute
