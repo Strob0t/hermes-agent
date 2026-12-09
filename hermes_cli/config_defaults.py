@@ -868,6 +868,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # steer mode: false hides only the "Steered into current run" bubble; steering itself still
         # happens.
         "busy_steer_ack_enabled": True,
+        # Desktop: max chars of a widget hermes.send() prompt; integer 1..64000, else 4000.
+        "widget_intent_max_chars": 4000,
         # Classic CLI multiline beyond Alt+Enter: Ctrl+J newline, trailing backslash+Enter
         # continues, Shift+Enter reported distinctly. False restores the c-j submit fallback for
         # POSIX PTYs whose plain Enter arrives as LF.

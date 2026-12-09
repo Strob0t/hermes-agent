@@ -2546,6 +2546,7 @@ display:
   tool_progress_command: false  # Enable /verbose slash command in messaging gateway
   focus_view: false       # CLI focus view (/verbose focus) — reduced output, display-only
   inference_timer: false  # Opt-in: CLI status bar shows total and last inference time (wide bars)
+  widget_intent_max_chars: 4000  # Desktop: max chars of a widget hermes.send() prompt (integer 1..64000, else 4000); a longer prompt is rejected with too_long, never truncated
   platforms: {}           # Per-platform display overrides (see below)
   interim_assistant_messages: true  # Gateway: send natural mid-turn assistant updates as separate messages
   suppress_warning_notifications: false  # Opt-in: hide automatic warning/diagnostic notices, incl. the silence-marker notice (see messaging guide)

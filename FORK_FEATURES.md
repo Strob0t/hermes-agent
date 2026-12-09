@@ -771,6 +771,15 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - keywords: chain of note, memory, session_search, relevant turns
 - decision: fork (port of fork-mining finding 07e8dfe527ed, round 2; no upstream equivalent known)
 
+## Widget intent limit
+- purpose: Configurable prompt length cap for a desktop widget intent (hermes.send()); over-length intents are rejected, never truncated.
+- commits: this commit ("fork: make widget intent limit configurable (display.widget_intent_max_chars, default 4000)")
+- files: A apps/desktop/src/store/widget-intent.ts; M apps/desktop/src/app/session/hooks/use-hermes-config.ts; M apps/desktop/src/components/assistant-ui/inline-preview-directive.tsx; M apps/desktop/src/components/assistant-ui/inline-preview-directive.test.ts; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md; A local-tests/test_widget_intent_max_chars.py
+- tests: local-tests/test_widget_intent_max_chars.py
+- config: display.widget_intent_max_chars
+- keywords: widget intent, hermes.send, inline preview, too_long, intent limit
+- decision: fork (no upstream equivalent known)
+
 ## Goal loop config keys
 Every key is opt-in; with all defaults the loop behaves like `main`.
 

@@ -31,6 +31,7 @@ import {
   applyVoiceSilenceMsFromConfig,
   applyVoiceStopPhraseFromConfig
 } from '@/store/voice-prefs'
+import { setWidgetIntentMaxCharsFromConfig } from '@/store/widget-intent'
 import { setChatFontFamilyFromConfig } from '@/themes/chat-font'
 
 const DEFAULT_VOICE_SECONDS = 120
@@ -159,6 +160,9 @@ export function useHermesConfig({ activeSessionIdRef }: HermesConfigOptions) {
         setDisplayTimestampsFromConfig(config.display?.timestamps)
         setShowReasoningFromConfig(localShowReasoning(config.display))
         setShowToolActivityFromConfig(config.display?.tool_progress)
+        setWidgetIntentMaxCharsFromConfig(
+          (config.display as { widget_intent_max_chars?: unknown } | undefined)?.widget_intent_max_chars
+        )
         setTerminalFontFamilyFromConfig(config.terminal?.font_family)
         setChatFontFamilyFromConfig(config.desktop?.font_family)
 

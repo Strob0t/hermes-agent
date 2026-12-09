@@ -15,6 +15,7 @@
   "agent.verification_gate",
   "compression.turn_end",
   "display.inference_timer",
+  "display.widget_intent_max_chars",
   "gateway.api_server.image_vision_routing",
   "gateway.api_server.persist_data_url_images",
   "gateway.api_server.rate_limit_per_minute",

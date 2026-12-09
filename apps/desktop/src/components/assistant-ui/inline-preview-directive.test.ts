@@ -14,6 +14,8 @@ import {
   withInlineChrome
 } from './inline-preview-directive'
 
+import { $widgetIntentMaxChars, DEFAULT_WIDGET_INTENT_MAX_CHARS, setWidgetIntentMaxCharsFromConfig } from '@/store/widget-intent'
+
 describe('directiveFrameHeight', () => {
   it('returns null (auto-size) when absent or garbage', () => {
     expect(directiveFrameHeight(undefined)).toBeNull()
@@ -140,6 +142,8 @@ describe('frameSizeFromMessage', () => {
 })
 
 describe('evaluateIntent', () => {
+  afterEach(() => $widgetIntentMaxChars.set(DEFAULT_WIDGET_INTENT_MAX_CHARS))
+
   const msg = (over: Record<string, unknown> = {}) => ({
     type: 'hermes-inline-preview-intent',
     token: 'tok',
@@ -164,7 +168,7 @@ describe('evaluateIntent', () => {
   // #118973: a sliced JSON payload reached the agent as garbage while the
   // widget believed it sent. Over-length is an explicit rejection now.
   it('rejects an over-length prompt instead of truncating it', () => {
-    const payload = 'FC-FLUSH ' + JSON.stringify(Array.from({ length: 30 }, (_, i) => ({ card: i, rating: 3 })))
+    const payload = 'FC-FLUSH ' + JSON.stringify(Array.from({ length: 180 }, (_, i) => ({ card: i, rating: 3 })))
 
     expect(payload.length).toBeGreaterThan(MAX_INTENT_LENGTH)
     expect(evaluateIntent(msg({ prompt: payload }), 'tok', NOW, 0)).toEqual({
@@ -172,6 +176,35 @@ describe('evaluateIntent', () => {
       id: 7,
       kind: 'reject'
     })
+  })
+
+  it('uses display.widget_intent_max_chars: 4000 by default, the atom value when set', () => {
+    expect(MAX_INTENT_LENGTH).toBe(4000)
+    expect($widgetIntentMaxChars.get()).toBe(4000)
+    expect(evaluateIntent(msg({ prompt: 'x'.repeat(4000) }), 'tok', NOW, 0)).toMatchObject({ kind: 'accept' })
+    expect(evaluateIntent(msg({ prompt: 'x'.repeat(4001) }), 'tok', NOW, 0)).toEqual({
+      ack: { error: 'too_long', maxLength: 4000, ok: false },
+      id: 7,
+      kind: 'reject'
+    })
+
+    setWidgetIntentMaxCharsFromConfig(1200)
+    expect(evaluateIntent(msg({ prompt: 'x'.repeat(1200) }), 'tok', NOW, 0)).toMatchObject({ kind: 'accept' })
+    expect(evaluateIntent(msg({ prompt: 'x'.repeat(1201) }), 'tok', NOW, 0)).toEqual({
+      ack: { error: 'too_long', maxLength: 1200, ok: false },
+      id: 7,
+      kind: 'reject'
+    })
+  })
+
+  it('falls back to 4000 for a config value out of 1..64000 or not an integer', () => {
+    for (const bad of [0, -5, 64001, 12.5, '1200', null, undefined]) {
+      setWidgetIntentMaxCharsFromConfig(bad)
+      expect($widgetIntentMaxChars.get()).toBe(4000)
+    }
+
+    setWidgetIntentMaxCharsFromConfig(64000)
+    expect($widgetIntentMaxChars.get()).toBe(64000)
   })
 
   it('rejects a throttled intent with a retry hint instead of dropping it', () => {
@@ -240,9 +273,9 @@ describe('intentScript', () => {
     const pending = send('hello')
     const id = posted[0].id as number
 
-    reply(intentAckMessage('tok', id, { error: 'too_long', maxLength: 500, ok: false }))
+    reply(intentAckMessage('tok', id, { error: 'too_long', maxLength: 4000, ok: false }))
 
-    await expect(pending).resolves.toEqual({ error: 'too_long', maxLength: 500, ok: false })
+    await expect(pending).resolves.toEqual({ error: 'too_long', maxLength: 4000, ok: false })
   })
 
   it('ignores acks with the wrong token or from a non-parent source', async () => {
@@ -269,5 +302,15 @@ describe('intentScript', () => {
     await expect(send('   ')).resolves.toEqual({ error: 'invalid', ok: false })
     expect(posted).toHaveLength(0)
     expect(win.hermes?.maxLength).toBe(MAX_INTENT_LENGTH)
+  })
+
+  it('exposes the configured cap as hermes.maxLength at mount', () => {
+    setWidgetIntentMaxCharsFromConfig(1200)
+
+    try {
+      expect(mountFrame().win.hermes?.maxLength).toBe(1200)
+    } finally {
+      $widgetIntentMaxChars.set(DEFAULT_WIDGET_INTENT_MAX_CHARS)
+    }
   })
 })

@@ -9,6 +9,7 @@ import { PreviewDocumentFrame } from '@/components/ui/preview-document-frame'
 import { useThemeEpoch } from '@/hooks/use-theme-epoch'
 import { isReadFileErrorResult, readDesktopFileText } from '@/lib/desktop-fs'
 import { localPreviewTarget } from '@/lib/local-preview'
+import { $widgetIntentMaxChars, DEFAULT_WIDGET_INTENT_MAX_CHARS } from '@/store/widget-intent'
 
 /**
  * `::preview{file="…"}` — a workspace HTML file rendered LIVE inside the
@@ -79,11 +80,12 @@ const SIZE_MESSAGE_TYPE = 'hermes-inline-preview-size'
 const INTENT_MESSAGE_TYPE = 'hermes-inline-preview-intent'
 const INTENT_ACK_MESSAGE_TYPE = 'hermes-inline-preview-intent-ack'
 
-/** Prompt length cap for a widget intent — a sentence, not a payload dump.
+/** Default prompt length cap for a widget intent; the live cap is
+ *  `display.widget_intent_max_chars` ($widgetIntentMaxChars).
  *  Over-length intents are REJECTED back to the widget, never truncated: a
  *  sliced JSON payload reaches the agent as garbage while the widget thinks
  *  it sent. */
-export const MAX_INTENT_LENGTH = 500
+export const MAX_INTENT_LENGTH = DEFAULT_WIDGET_INTENT_MAX_CHARS
 /** One intent per frame per second; clicks are human-speed. A faster intent
  *  is rejected with `retryAfterMs`, not dropped silently. */
 export const INTENT_THROTTLE_MS = 1000
@@ -125,7 +127,7 @@ export function intentScript(token: string): string {
     JSON.stringify(INTENT_MESSAGE_TYPE) +
     ',token:t,id:id,prompt:p},"*")})}' +
     'window.hermes={send:send,maxLength:' +
-    String(MAX_INTENT_LENGTH) +
+    String($widgetIntentMaxChars.get()) +
     '};' +
     'addEventListener("click",function(e){var el=e.target&&e.target.closest?' +
     'e.target.closest("[data-hermes-send]"):null;' +
@@ -166,8 +168,10 @@ export function evaluateIntent(
     return { ack: { error: 'invalid', ok: false }, id, kind: 'reject' }
   }
 
-  if (prompt.length > MAX_INTENT_LENGTH) {
-    return { ack: { error: 'too_long', maxLength: MAX_INTENT_LENGTH, ok: false }, id, kind: 'reject' }
+  const maxLength = $widgetIntentMaxChars.get()
+
+  if (prompt.length > maxLength) {
+    return { ack: { error: 'too_long', maxLength, ok: false }, id, kind: 'reject' }
   }
 
   const elapsed = now - lastAcceptedAt
