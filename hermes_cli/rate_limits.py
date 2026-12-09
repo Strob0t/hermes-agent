@@ -26,7 +26,7 @@ def _configured_value(provider_id: str, model: Optional[str], key: str) -> Optio
     try:
         from hermes_cli.config import load_config_readonly
         config = load_config_readonly()
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         return None
     providers = config.get("providers", {}) if isinstance(config, dict) else {}
     provider_config = providers.get(provider_id, {}) if isinstance(providers, dict) else {}

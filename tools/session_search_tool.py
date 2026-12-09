@@ -821,7 +821,7 @@ _FOCUS_STOP_WORDS = frozenset((
 def _memory_flag(key: str) -> bool:
     """``memory.<key>`` is exactly true; a config read error means off."""
     try:
-        from hermes_cli.config import load_config
+        from hermes_cli.config import load_config  # health: allow PLC0415 -- lazy import: breaks an import cycle and keeps the module off the startup path
         memory = load_config().get("memory", {})
         return isinstance(memory, dict) and memory.get(key, False) is True
     except Exception:

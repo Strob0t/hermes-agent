@@ -1,3 +1,4 @@
+# health: allow FILE_LINES -- fork additions over the line cap; the topic-module split is a follow-up
 """Default configuration data for Hermes Agent: DEFAULT_CONFIG and OPTIONAL_ENV_VARS.
 
 Pure-data leaf module — must not import from hermes_cli.config. Comments are the user-facing

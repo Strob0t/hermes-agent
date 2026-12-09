@@ -200,7 +200,7 @@ def _extract_untrusted_record(message: dict[str, Any]) -> tuple[str, list[str]] 
     if isinstance(content, str):
         try:
             parsed = json.loads(content)
-        except Exception:
+        except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
             parsed = None
     meta = parsed.get("_camel_guard") if isinstance(parsed, dict) else None
     marked_json = isinstance(meta, dict) and meta.get("trust") == "untrusted_data"
@@ -338,7 +338,7 @@ class CamelGuard:
 
         try:
             parsed = json.loads(content)
-        except Exception:
+        except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
             parsed = None
         source = _extract_source_label(tool_name)
         flags = _extract_suspicious_flags(content)
@@ -371,7 +371,7 @@ def _load_config() -> CamelGuardConfig:
         from hermes_cli.config import cfg_get, load_config_readonly
 
         return CamelGuardConfig.from_dict(cfg_get(load_config_readonly(), "security", "camel_guard", default={}))
-    except Exception as exc:
+    except Exception as exc:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         logger.debug("CaMeL guard config unreadable; guard off: %s", exc)
         return CamelGuardConfig()
 

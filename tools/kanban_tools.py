@@ -798,7 +798,7 @@ def _strip_context_sections(text: str, headings: frozenset[str]) -> str:
 
 def _slim_task_body_note(body: Optional[str]) -> str:
     """Where the omitted ``task.body`` went — and whether it got there whole."""
-    from hermes_cli.kanban_db_context import _CTX_MAX_BODY_BYTES
+    from hermes_cli.kanban_db_context import _CTX_MAX_BODY_BYTES  # health: allow PLC0415 -- lazy import: breaks an import cycle and keeps the module off the startup path
     body = (body or "").strip()
     if not body:
         return "task has no body"
@@ -1196,7 +1196,7 @@ def _attach_config_flag(key: str) -> bool:
     """``kanban.<key>`` from config (default False); a config read failure counts as off."""
     try:
         return bool(cfg_get(load_config(), "kanban", key, default=False))
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         return False
 
 

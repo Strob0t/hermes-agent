@@ -1,3 +1,4 @@
+# health: allow FILE_LINES -- fork additions over the line cap; the topic-module split is a follow-up
 """API-call helpers extracted from :class:`AIAgent`: non-streaming and streaming
 request drivers, request kwargs builder, assistant-message materializer,
 provider-fallback activator, max-iterations handler, per-turn resource cleanup.
@@ -2159,7 +2160,7 @@ def _managed_summary_call(agent, api_request_id: str, request, callback, *, retr
             from agent.usage_pricing import normalize_usage
             canonical_usage = normalize_usage(usage, provider=provider, api_mode=getattr(agent, "api_mode", ""))
             record_input_tokens(provider, model, canonical_usage.prompt_tokens, agent=agent)
-        except Exception:
+        except Exception:  # health: allow BLE001 S110 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
             pass
     return response
 

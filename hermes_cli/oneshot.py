@@ -163,7 +163,7 @@ def wait_for_oneshot_mcp_discovery(seconds: float) -> bool:
     wait_for_mcp_discovery(timeout=seconds)
     try:
         from tools.mcp import client as mcp_tool
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         return True
     pause = threading.Event()
     while time.monotonic() < deadline:

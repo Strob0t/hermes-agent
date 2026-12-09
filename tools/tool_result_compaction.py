@@ -50,7 +50,7 @@ def _compact_json(content: str) -> str:
 def _read_policy() -> tuple:
     """Return ``(mode, exclude_tools, min_chars, min_savings_ratio)``; invalid = disabled."""
     try:
-        from hermes_cli.config import load_config_readonly
+        from hermes_cli.config import load_config_readonly  # health: allow PLC0415 -- lazy import: breaks an import cycle and keeps the module off the startup path
         policy = load_config_readonly().get("tool_output", {}).get("json_compaction", {})
     except (AttributeError, TypeError, ValueError, OSError, ImportError):
         return _DISABLED

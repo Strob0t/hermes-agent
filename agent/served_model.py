@@ -91,7 +91,7 @@ def session_window_or(default: int, *keys: Any) -> int:
     """The window of the model that served the session last, else ``default`` (the window of the alias row)."""
     try:
         found = session_window(*keys)
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         return default
     if not found or found[1] == default:
         return default

@@ -53,8 +53,8 @@ class _Case(unittest.TestCase):
 
         async def fake_vision(image_url, user_prompt, **_kw):
             self.vision_calls.append(image_url)
-            if os.path.isfile(image_url):
-                self.seen_files.append(Path(image_url).read_bytes())
+            if os.path.isfile(image_url):  # health: allow ASYNC240 -- reads a local temp file in a test double or a stat on a local export path
+                self.seen_files.append(Path(image_url).read_bytes())  # health: allow ASYNC240 -- reads a local temp file in a test double or a stat on a local export path
             return json.dumps({"success": True, "analysis": f"DESC#{len(self.vision_calls)}"})
 
         vp = patch("tools.vision_tools.vision_analyze_tool", fake_vision)

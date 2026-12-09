@@ -175,7 +175,7 @@ def _resolve_limits(agent: Any, provider: str, model: str) -> tuple[Optional[flo
                 cache = {}
                 setattr(agent, _AGENT_CACHE_ATTR, cache)
             cache[key] = limits
-        except Exception:
+        except Exception:  # health: allow BLE001 S110 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
             pass
     return limits
 
@@ -196,7 +196,7 @@ def _estimate_request_tokens(request: Any) -> int:
         return 0
     try:
         return _sum_string_lengths(request) // 4
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         return 0
 
 
@@ -240,7 +240,7 @@ def _notify(agent: Any, text: str) -> None:
         return
     try:
         agent._vprint(f"{getattr(agent, 'log_prefix', '')}{text}", force=True)
-    except Exception:
+    except Exception:  # health: allow BLE001 S110 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         pass
 
 

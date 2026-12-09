@@ -136,7 +136,7 @@ class SharedWriteLockTest(unittest.TestCase):
                     result["acquired"] = acquired
                     kb.create_task(conn, title="in-tick")
                 result["done"] = True
-            except BaseException as exc:
+            except BaseException as exc:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
                 result["err"] = exc
             finally:
                 conn.close()

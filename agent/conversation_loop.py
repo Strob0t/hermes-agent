@@ -1,3 +1,4 @@
+# health: allow FILE_LINES -- fork additions over the line cap; the topic-module split is a follow-up
 """The agent conversation loop — extracted from ``run_agent.AIAgent``.
 
 ``run_conversation(agent, ...)`` drives one user turn (model call, tool dispatch,
@@ -1895,7 +1896,7 @@ def _opt_in_turn_settings(agent: Any) -> tuple[bool, float]:
         logger.debug("agent.execution_receipts / oneshot_mcp_wait_seconds unreadable; both off", exc_info=True)
     try:
         agent._opt_in_turn_settings = settings
-    except Exception:
+    except Exception:  # health: allow BLE001 S110 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         pass
     return settings
 

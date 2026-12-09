@@ -53,7 +53,7 @@ class HomeCase(unittest.TestCase):
         self.home.mkdir()
         self._old_env = os.environ.get("HERMES_HOME")
         os.environ["HERMES_HOME"] = str(self.home)
-        token = set_hermes_home_override(self.home)
+        token = set_hermes_home_override(self.home)  # health: allow HX016 -- test pins the home override directly to isolate state
         self.addCleanup(reset_hermes_home_override, token)
         self.addCleanup(self._restore_env)
 

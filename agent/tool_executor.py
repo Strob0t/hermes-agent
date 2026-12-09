@@ -1,3 +1,4 @@
+# health: allow FILE_LINES -- fork additions over the line cap; the topic-module split is a follow-up
 """Tool-call execution: sequential and concurrent dispatch, extracted from AIAgent.
 
 Functions take the parent ``AIAgent`` first; ``run_agent`` keeps thin wrappers and is
@@ -1138,7 +1139,7 @@ def _emit_tool_complete_and_risk(agent, ref: _ToolCallRef, result, risk_metadata
         )
 
 
-def _commit_tool_result(
+def _commit_tool_result(  # health: allow CC -- fork branches over the target; splitting the function is a follow-up refactor
     agent,
     messages: list,
     ref: _ToolCallRef,

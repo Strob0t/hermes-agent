@@ -34,7 +34,7 @@ def rate_limit_tail_wait_seconds() -> float:
         from hermes_cli.config import load_config_readonly
         section = (load_config_readonly() or {}).get("agent") or {}
         value = float(section.get("rate_limit_tail_wait_seconds", 0) or 0)
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         return 0.0
     if value != value or value <= 0:
         return 0.0

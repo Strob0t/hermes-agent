@@ -180,7 +180,7 @@ def _shared_write_lock_enabled() -> bool:
             from hermes_cli.config import load_config_readonly
             raw = ((load_config_readonly() or {}).get("kanban") or {}).get("shared_write_lock", False)
             _SHARED_WRITE_LOCK = raw is True or str(raw).strip().lower() in ("1", "true", "yes", "on")
-        except Exception:
+        except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
             _SHARED_WRITE_LOCK = False
     return _SHARED_WRITE_LOCK
 

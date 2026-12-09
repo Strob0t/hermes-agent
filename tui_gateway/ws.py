@@ -946,7 +946,7 @@ async def handle_ws(ws: Any, *, auth_identity: dict | None = None, subprotocol: 
             except _WebSocketDisconnect as exc:
                 lanes.disconnect_reason = f"client_disconnect(code={getattr(exc, 'code', None)},reason={getattr(exc, 'reason', None)})"
                 break
-            except Exception as exc:
+            except Exception as exc:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
                 if _peer_gone(ws):
                     # A reply already met the departed peer and Starlette latched; this read is the echo of it.
                     if not lanes.disconnect_reason.startswith("client_disconnect"):

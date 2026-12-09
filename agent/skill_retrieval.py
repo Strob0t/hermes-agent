@@ -145,7 +145,7 @@ def _scan_entries() -> list[tuple[tuple, tuple[str, str, str]]]:
         try:
             stat = path.stat()
             frontmatter, _ = _parse_frontmatter(_read_skill_text(path)[:4000])
-        except Exception as exc:
+        except Exception as exc:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
             logger.debug("skill retrieval: skipping %s: %s", path, exc)
             continue
         name = str(skill.get("load_name") or skill.get("name") or path.parent.name)
@@ -184,6 +184,6 @@ def retrieve_skills(query: str, top_k: int = DEFAULT_TOP_K) -> list[RetrievedSki
     """Top-k skills for *query*; [] when disabled-by-content (no positive BM25 match)."""
     try:
         return get_index().rank(query, clamp_top_k(top_k))
-    except Exception as exc:  # retrieval is a hint; it must never break a turn
+    except Exception as exc:  # retrieval is a hint; it must never break a turn  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         logger.debug("skill retrieval failed: %s", exc)
         return []

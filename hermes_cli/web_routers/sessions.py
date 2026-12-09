@@ -1041,7 +1041,7 @@ def _current_read_segment(store, sid: str) -> str:
     children are skipped by ``resolve_resume_target``), then the compression tip."""
     try:
         sid = store.lineage.current_segments([sid]).get(sid, sid)
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         _log.debug("current_segments failed for %s; resolving without the receipt", sid, exc_info=True)
     return store.lineage.resolve_resume_target(sid)
 

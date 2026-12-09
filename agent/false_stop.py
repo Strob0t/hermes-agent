@@ -59,7 +59,7 @@ def _session_is_messaging_surface() -> bool:
     try:
         from gateway.session_context import session_is_messaging_surface
         return session_is_messaging_surface()
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         return False
 
 
@@ -70,7 +70,7 @@ def false_stop_detection_enabled(config: Optional[dict[str, Any]] = None) -> boo
         try:
             from hermes_cli.config import load_config_readonly
             config = load_config_readonly()
-        except Exception as exc:
+        except Exception as exc:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
             logger.debug("agent.false_stop_detection unreadable; detection off: %s", exc)
             return False
     agent_cfg = config.get("agent") if isinstance(config, dict) else None

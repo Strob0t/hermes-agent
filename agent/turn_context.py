@@ -1025,7 +1025,7 @@ def _skills_retrieval_hint(agent: Any, user_message: Any) -> str:
     try:
         from agent.skill_retrieval import retrieve_skills
         hits = retrieve_skills(user_message, top_k)
-    except Exception as exc:
+    except Exception as exc:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         logger.debug("skills retrieval hint failed: %s", exc)
         return ""
     if not hits:

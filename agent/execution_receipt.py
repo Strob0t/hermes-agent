@@ -81,7 +81,7 @@ def _process_identity() -> tuple[int, str]:
     try:
         from gateway.status import get_gateway_execution_receipt_identity
         return get_gateway_execution_receipt_identity()
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         pid = os.getpid()
         return pid, f"process:{pid}:{uuid.uuid4().hex}"
 

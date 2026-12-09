@@ -19,7 +19,7 @@ from tools.registry import no_cache_check_fn, registry, tool_error, tool_result
 @no_cache_check_fn
 def check_goal_tools_enabled() -> bool:
     """``goals.agent_tools``: without it the goal tools are not offered."""
-    from hermes_cli.goals import agent_tools_enabled
+    from hermes_cli.goals import agent_tools_enabled  # health: allow PLC0415 -- lazy import: breaks an import cycle and keeps the module off the startup path
 
     return agent_tools_enabled()
 
@@ -177,7 +177,7 @@ def goal_set(goals: Any, session_id: Optional[str] = None) -> str:
     if not entries:
         return tool_error("goal_set needs at least one goal with an id, a text and a check")
 
-    from hermes_cli.goals import _DERIVED_GOAL_CHARS, _truncate
+    from hermes_cli.goals import _DERIVED_GOAL_CHARS, _truncate  # health: allow PLC0415 -- lazy import: breaks an import cycle and keeps the module off the startup path
 
     new_goal = not mgr.has_goal()
     if new_goal:
@@ -201,7 +201,7 @@ def goal_set(goals: Any, session_id: Optional[str] = None) -> str:
         f"re-scoped {', '.join(rescoped)}" if rescoped else "") if part)
     # goals.owner_gate: a new goal or a new id was parked on the gate by set()/add_item(); a
     # re-scope of known ids must not take back a go the owner already gave.
-    from hermes_cli.goals import AWAITING_GO_TOOL_NOTE, owner_gate_enabled
+    from hermes_cli.goals import AWAITING_GO_TOOL_NOTE, owner_gate_enabled  # health: allow PLC0415 -- lazy import: breaks an import cycle and keeps the module off the startup path
 
     if owner_gate_enabled() and (new_goal or added):
         return tool_result(
@@ -328,7 +328,7 @@ def goal_claim(goal_id: str, claim: Any, session_id: Optional[str] = None,
     if refusal is not None:
         return tool_error(refusal)
 
-    from hermes_cli.goal_claim import ClaimError, serialize_completion_claim
+    from hermes_cli.goal_claim import ClaimError, serialize_completion_claim  # health: allow PLC0415 -- lazy import: breaks an import cycle and keeps the module off the startup path
 
     try:
         evidence_text = serialize_completion_claim(claim)

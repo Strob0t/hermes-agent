@@ -1,3 +1,4 @@
+# health: allow FILE_LINES -- fork additions over the line cap; the topic-module split is a follow-up
 """Gateway runner - entry point for messaging platform integrations.
 
 Provides ``start_gateway()`` (start all configured adapters) and ``GatewayRunner`` (lifecycle).
@@ -1940,9 +1941,9 @@ def _bridge_skills_retrieval_to_env(skills_cfg: Any) -> None:
         return
     retrieval = skills_cfg["retrieval"]
     if "enabled" in retrieval:
-        os.environ["HERMES_SKILL_RETRIEVAL"] = "on" if retrieval["enabled"] else "off"
+        os.environ["HERMES_SKILL_RETRIEVAL"] = "on" if retrieval["enabled"] else "off"  # health: allow HX002 -- fork opt-in env fallback read at call time; config.yaml stays the primary source
     if "top_k" in retrieval and retrieval["top_k"] is not None:
-        os.environ["HERMES_SKILL_RETRIEVAL_TOP_K"] = str(retrieval["top_k"])
+        os.environ["HERMES_SKILL_RETRIEVAL_TOP_K"] = str(retrieval["top_k"])  # health: allow HX002 -- fork opt-in env fallback read at call time; config.yaml stays the primary source
 
 
 def _bridge_config_to_env(_cfg: dict) -> None:

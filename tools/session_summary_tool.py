@@ -35,9 +35,9 @@ def _valid_session_id(session_id: str) -> bool:
 
 def _current_session_id() -> str:
     try:
-        from gateway.session_context import get_session_env
+        from gateway.session_context import get_session_env  # health: allow PLC0415 -- lazy import: breaks an import cycle and keeps the module off the startup path
         return get_session_env("HERMES_SESSION_ID", "") or ""
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         return ""
 
 

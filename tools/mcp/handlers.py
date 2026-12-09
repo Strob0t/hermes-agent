@@ -514,16 +514,16 @@ async def _call_tool_racing_stdio_death(server, server_name: str, tool_name: str
 
 def _redact_mcp_results_enabled() -> bool:
     try:
-        from hermes_cli.config import load_config_readonly
+        from hermes_cli.config import load_config_readonly  # health: allow PLC0415 -- lazy import: breaks an import cycle and keeps the module off the startup path
         return (load_config_readonly().get("security") or {}).get("redact_mcp_results") is True
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         return False
 
 
 def _redact_mcp_values(value: Any) -> Any:
     """Redact every string value (not the keys) of a JSON-able payload before it is serialized, so a
     mask never cuts through a JSON escape sequence."""
-    from agent.redact import redact_sensitive_text
+    from agent.redact import redact_sensitive_text  # health: allow PLC0415 -- lazy import: breaks an import cycle and keeps the module off the startup path
     if isinstance(value, str):
         return redact_sensitive_text(value, file_read=True)
     if isinstance(value, dict):

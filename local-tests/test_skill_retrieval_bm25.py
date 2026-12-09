@@ -221,25 +221,25 @@ class SkillRetrievalTest(unittest.TestCase):
         self.assertEqual(enabled_prompt, disabled_prompt)
 
     def test_env_fallback_applies_only_when_config_key_absent(self):
-        os.environ["HERMES_SKILL_RETRIEVAL"] = "on"
+        os.environ["HERMES_SKILL_RETRIEVAL"] = "on"  # health: allow HX002 -- fork opt-in env fallback read at call time; config.yaml stays the primary source
         self.assertEqual(resolve_retrieval_settings({}), (True, DEFAULT_TOP_K))
-        os.environ["HERMES_SKILL_RETRIEVAL"] = "off"
+        os.environ["HERMES_SKILL_RETRIEVAL"] = "off"  # health: allow HX002 -- fork opt-in env fallback read at call time; config.yaml stays the primary source
         self.assertEqual(resolve_retrieval_settings({}), (False, DEFAULT_TOP_K))
-        os.environ["HERMES_SKILL_RETRIEVAL"] = "on"
+        os.environ["HERMES_SKILL_RETRIEVAL"] = "on"  # health: allow HX002 -- fork opt-in env fallback read at call time; config.yaml stays the primary source
         self.assertEqual(resolve_retrieval_settings({"skills": {"retrieval": {"enabled": False}}}),
                          (False, DEFAULT_TOP_K))
         self.assertEqual(resolve_retrieval_settings(_enabled_cfg()), (True, DEFAULT_TOP_K))
 
     def test_env_on_end_to_end_turn_gets_hint(self):
-        os.environ["HERMES_SKILL_RETRIEVAL"] = "on"
-        os.environ["HERMES_SKILL_RETRIEVAL_TOP_K"] = "1"
+        os.environ["HERMES_SKILL_RETRIEVAL"] = "on"  # health: allow HX002 -- fork opt-in env fallback read at call time; config.yaml stays the primary source
+        os.environ["HERMES_SKILL_RETRIEVAL_TOP_K"] = "1"  # health: allow HX002 -- fork opt-in env fallback read at call time; config.yaml stays the primary source
         _content, _prompt, msg = _run_turn(TurnAgent({}))
         hits = self._hint_lines(msg["api_content"])
         self.assertEqual(len(hits), 1)
         self.assertTrue(hits[0].startswith("- homelab-deploy:"), hits)
 
     def test_config_wins_over_env_for_top_k(self):
-        os.environ["HERMES_SKILL_RETRIEVAL_TOP_K"] = "1"
+        os.environ["HERMES_SKILL_RETRIEVAL_TOP_K"] = "1"  # health: allow HX002 -- fork opt-in env fallback read at call time; config.yaml stays the primary source
         self.assertEqual(resolve_retrieval_settings(_enabled_cfg(top_k=4)), (True, 4))
         self.assertEqual(resolve_retrieval_settings({}), (False, 1))
 
@@ -266,14 +266,14 @@ class SkillRetrievalTest(unittest.TestCase):
     def test_gateway_bridge_exports_config_values_config_wins(self):
         from gateway.run import _bridge_skills_retrieval_to_env
 
-        os.environ["HERMES_SKILL_RETRIEVAL"] = "off"
-        os.environ["HERMES_SKILL_RETRIEVAL_TOP_K"] = "1"
+        os.environ["HERMES_SKILL_RETRIEVAL"] = "off"  # health: allow HX002 -- fork opt-in env fallback read at call time; config.yaml stays the primary source
+        os.environ["HERMES_SKILL_RETRIEVAL_TOP_K"] = "1"  # health: allow HX002 -- fork opt-in env fallback read at call time; config.yaml stays the primary source
         _bridge_skills_retrieval_to_env({"retrieval": {"enabled": True, "top_k": 4}})
-        self.assertEqual(os.environ["HERMES_SKILL_RETRIEVAL"], "on")
-        self.assertEqual(os.environ["HERMES_SKILL_RETRIEVAL_TOP_K"], "4")
+        self.assertEqual(os.environ["HERMES_SKILL_RETRIEVAL"], "on")  # health: allow HX002 -- fork opt-in env fallback read at call time; config.yaml stays the primary source
+        self.assertEqual(os.environ["HERMES_SKILL_RETRIEVAL_TOP_K"], "4")  # health: allow HX002 -- fork opt-in env fallback read at call time; config.yaml stays the primary source
         # Absent config key: pre-existing env stays untouched (fallback).
         _bridge_skills_retrieval_to_env({})
-        self.assertEqual(os.environ["HERMES_SKILL_RETRIEVAL"], "on")
+        self.assertEqual(os.environ["HERMES_SKILL_RETRIEVAL"], "on")  # health: allow HX002 -- fork opt-in env fallback read at call time; config.yaml stays the primary source
 
     def test_skill_manage_create_patch_delete_invalidates_index(self):
         agent = TurnAgent(_enabled_cfg(top_k=1))

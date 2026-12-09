@@ -867,7 +867,7 @@ class OpenAICompatRoutesMixin:
         agent_task.add_done_callback(_done)
         return agent_task, agent_ref
 
-    async def _handle_chat_completions(self, request: web.Request) -> web.StreamResponse:
+    async def _handle_chat_completions(self, request: web.Request) -> web.StreamResponse:  # health: allow CC -- fork branches over the target; splitting the function is a follow-up refactor
         """POST /v1/chat/completions — OpenAI Chat Completions format."""
         from gateway.platforms.api_server import (
             ThreadSafeAsyncQueue, _api_request_profile, _chat_usage_payload, _coerce_request_bool,
@@ -1169,7 +1169,7 @@ class OpenAICompatRoutesMixin:
         await response.prepare(request)
         return response
 
-    async def _write_sse_chat_completion(
+    async def _write_sse_chat_completion(  # health: allow CC -- fork branches over the target; splitting the function is a follow-up refactor
         self, request: web.Request, completion_id: str, model: str,
         created: int, stream_q, agent_task, agent_ref=None, session_id: str | None = None,
         gateway_session_key: str | None = None, admission_future=None) -> web.StreamResponse:

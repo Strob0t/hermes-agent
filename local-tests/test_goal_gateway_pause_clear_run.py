@@ -35,7 +35,7 @@ def _make_home(test):
     env.start()
     test.addCleanup(env.stop)
     from hermes_constants import reset_hermes_home_override, set_hermes_home_override
-    token = set_hermes_home_override(str(home))
+    token = set_hermes_home_override(str(home))  # health: allow HX016 -- test pins the home override directly to isolate state
     from hermes_cli import goals
     goals._DB_CACHE.clear()
     goals._get_session_db()

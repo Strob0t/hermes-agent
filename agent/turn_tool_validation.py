@@ -101,7 +101,7 @@ def _partial_exit(agent, messages, conversation_history, api_call_count, final_r
     }, reason, retryable)
 
 
-def validate_tool_calls(
+def validate_tool_calls(  # health: allow CC -- fork branches over the target; splitting the function is a follow-up refactor
     agent: Any, assistant_message: Any, finish_reason: str, *, messages: list[dict[str, Any]],
     conversation_history: Any, api_call_count: int, effective_task_id: Any,
 ) -> ToolValidationVerdict:

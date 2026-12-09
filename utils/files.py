@@ -730,12 +730,12 @@ def _yaml_write_lock(path: Path):
     to the file. Without it, two concurrent writers both snapshot the pre-write file and the
     loser's replace silently drops the winner's key. The import is call-time: ``hermes_cli.auth``
     imports ``utils`` at module level. Without flock it degrades to a depth-only guard."""
-    from hermes_cli.auth import _file_lock
+    from hermes_cli.auth import _file_lock  # health: allow HX018 -- call-time import of the file lock; hermes_cli.auth imports utils at module level
 
     path = Path(path)
     try:
         holder_key = str(path.resolve(strict=False))
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         holder_key = str(path)
     with _YAML_WRITE_LOCK_HOLDERS_GUARD:
         holder = _YAML_WRITE_LOCK_HOLDERS.setdefault(holder_key, threading.local())

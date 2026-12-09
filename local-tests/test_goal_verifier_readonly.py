@@ -66,7 +66,7 @@ def _run_in_thread(read_only_tools, observed, *, raises=False):
     def _runner():
         try:
             service._run(record, "goal", None, read_only_tools)
-        except Exception as exc:  # pragma: no cover - reported by the assertion below
+        except Exception as exc:  # pragma: no cover - reported by the assertion below  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
             errors.append(exc)
 
     with patch("agent.subagents.spawn._run_child_lifecycle", _observing_child(observed, raises=raises)):

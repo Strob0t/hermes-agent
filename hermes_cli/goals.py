@@ -1,3 +1,4 @@
+# health: allow FILE_LINES -- fork additions over the line cap; the topic-module split is a follow-up
 """Persistent session goals — the Ralph loop for Hermes.
 
 A goal is a free-form objective that stays active across turns; after each turn an auxiliary-model

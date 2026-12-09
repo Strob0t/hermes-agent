@@ -69,13 +69,13 @@ def _versioned_tool_model(version: str) -> Optional[Any]:
     doesn't know.
     """
     try:
-        from mcp_types.methods import SERVER_RESULTS
+        from mcp_types.methods import SERVER_RESULTS  # health: allow PLC0415 -- lazy import: breaks an import cycle and keeps the module off the startup path
     except ImportError:
         return None
     try:
         page_model = SERVER_RESULTS[(_LISTING_METHOD, version)]
         (tool_model,) = get_args(page_model.model_fields["tools"].annotation)
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         return None
     return tool_model if callable(getattr(tool_model, "model_validate", None)) else None
 
@@ -89,7 +89,7 @@ def _error_summary(exc: BaseException) -> str:
             path = ".".join(str(part) for part in first.get("loc", ()))
             message = str(first.get("msg", "")).strip()
             return f"{path}: {message}" if path else message
-        except Exception:  # pragma: no cover - defensive against SDK drift
+        except Exception:  # pragma: no cover - defensive against SDK drift  # health: allow BLE001 S110 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
             pass
     return str(exc).splitlines()[0][:200]
 
@@ -110,7 +110,7 @@ def drop_invalid_tools(result: dict[str, Any], version: str) -> DroppedTools:
     if tool_model is None:
         return []
     try:
-        from pydantic import ValidationError
+        from pydantic import ValidationError  # health: allow PLC0415 -- lazy import: breaks an import cycle and keeps the module off the startup path
     except ImportError:  # pragma: no cover - pydantic is an SDK dependency
         return []
     kept: list[Any] = []

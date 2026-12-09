@@ -571,7 +571,7 @@ def apply_llm_output_transform(
     try:
         from agent.turn_stop_gates import _conversation_id_safe
         payload["conversation_id"] = _conversation_id_safe(agent)
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         payload["conversation_id"] = ""
     held = getattr(agent, "_held_transforms", None) if getattr(agent, "_hold_stream", False) else None
     if held:
@@ -673,7 +673,7 @@ def _mirror_turn_to_memory(
             )
 
 
-def finalize_turn(
+def finalize_turn(  # health: allow CC -- fork branches over the target; splitting the function is a follow-up refactor
     agent, *, final_response, api_call_count, interrupted, failed, messages, conversation_history,
     effective_task_id, turn_id, user_message, original_user_message, _should_review_memory,
     _turn_exit_reason, _pending_verification_response=None,

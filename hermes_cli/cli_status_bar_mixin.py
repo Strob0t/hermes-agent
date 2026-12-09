@@ -239,7 +239,7 @@ class CLIStatusBarMixin:
             return ""
         return f"✓ {format_duration_compact(max(0.0, time.time() - last_finished_at))}"
 
-    def _get_status_bar_snapshot(self) -> dict[str, Any]:
+    def _get_status_bar_snapshot(self) -> dict[str, Any]:  # health: allow CC -- fork branches over the target; splitting the function is a follow-up refactor
         from cli import _reverse_alias_for_display, datetime, format_duration_compact
         agent = getattr(self, "agent", None)
         # Prefer the agent's model name — it updates on fallback; self.model never changes.
@@ -460,7 +460,7 @@ class CLIStatusBarMixin:
             from agent.rate_limit_throttle import status_snapshot as _rl_status_snapshot
             rl_status = _rl_status_snapshot(
                 str(getattr(agent, "provider", "") or ""), str(getattr(agent, "model", "") or ""), agent=agent)
-        except Exception:
+        except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
             rl_status = None
         if rl_status is not None:
             snapshot["rpm_used"] = rl_status.rpm_used
@@ -1086,7 +1086,7 @@ class CLIStatusBarMixin:
         self._status_bar_field_set_cache = result
         return result
 
-    def _status_bar_segments(
+    def _status_bar_segments(  # health: allow CC -- fork branches over the target; splitting the function is a follow-up refactor
         self, snapshot, width: int, field_set, yolo_active: bool, *, styled: bool) -> list:
         """Ordered status-bar segments for one width tier (<52 / <76 / wide), each a list of
         ``(style, text)`` fragments. Shared by the plain-text and prompt_toolkit renderers so

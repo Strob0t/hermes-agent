@@ -131,7 +131,7 @@ def _post_tool_placeholder_nudge_enabled() -> bool:
     try:
         from hermes_cli.config import cfg_get, load_config_readonly
         return cfg_get(load_config_readonly(), "agent", "post_tool_placeholder_nudge", default=False) is True
-    except Exception as exc:
+    except Exception as exc:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         logger.debug("agent.post_tool_placeholder_nudge unreadable; nudge off: %s", exc)
         return False
 
@@ -309,7 +309,7 @@ def _absorb_continuation_fragments(final_response: Any, parts: Any, messages: An
     return _join_truncated_parts([*parts, (final_response, False)]), True
 
 
-def finish_text_response(
+def finish_text_response(  # health: allow CC -- fork branches over the target; splitting the function is a follow-up refactor
     agent: Any, *, assistant_message: Any, response: Any, finish_reason: Any, messages: Any,
     api_messages: Any, conversation_history: Any, api_call_count: Any, user_message: Any,
     active_system_prompt: Any, final_response: Any, _turn_exit_reason: Any,

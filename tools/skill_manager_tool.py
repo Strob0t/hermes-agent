@@ -771,7 +771,7 @@ def _record_success(action, name, result, *, file_path, absorbed_into, task_id,
     # Opt-in skill-retrieval corpus: create/patch/delete (and supporting-file edits) must
     # re-rank from the new frontmatter on the next turn. Never blocks skill management.
     with suppress(Exception):
-        from agent.skill_retrieval import invalidate_retrieval_index
+        from agent.skill_retrieval import invalidate_retrieval_index  # health: allow PLC0415 -- lazy import: breaks an import cycle and keeps the module off the startup path
         invalidate_retrieval_index()
     # Curator telemetry: only the background review fork marks a skill agent-created
     # (foreground creates belong to the user). A recoverable curator archive keeps its

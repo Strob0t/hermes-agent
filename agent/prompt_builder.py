@@ -365,7 +365,7 @@ def kanban_worker_guidance() -> str:
     try:
         from hermes_cli.config import cfg_get, load_config
         slim = bool(cfg_get(load_config(), "kanban", "slim_show", default=False))
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         slim = False
     return KANBAN_GUIDANCE_SLIM if slim else KANBAN_GUIDANCE
 
