@@ -14,6 +14,7 @@ import pytest
 
 import run_agent
 from run_agent import AIAgent
+from agent.environment_probe import get_environment_probe_line
 from agent.error_classifier import FailoverReason
 from agent.memory_manager import MemoryManager
 from tests.agent import test_run_agent as _base
@@ -51,6 +52,9 @@ class TestExecuteToolCalls:
         tc2 = _mock_tool_call(name="web_search", arguments="{}", call_id="c2")
         mock_msg = _mock_assistant_msg(content="", tool_calls=[tc1, tc2])
         messages = []
+        # fork: the warm env-probe thread polls subprocesses with time.sleep(0.05), and
+        # the patch below is process-wide; wait for the probe so only tool-loop sleeps count.
+        get_environment_probe_line()
         with (
             patch("tools.calls.handle_function_call", return_value="ok") as mock_hfc,
             patch("agent.tool_executor.time.sleep") as mock_sleep,
