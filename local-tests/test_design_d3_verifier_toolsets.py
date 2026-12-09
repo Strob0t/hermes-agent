@@ -39,8 +39,8 @@ class TestD3VerifierToolsets(unittest.TestCase):
         request = SubagentLaunchRequest(
             goal="g", allowed_toolsets=("file", "terminal"),
             read_only_tools=("read_file", "terminal"))
-        with patch("tools.delegate_tool._build_child_agent", build), \
-                patch("tools.delegate_tool._run_single_child", run):
+        with patch("agent.subagents.spawn._build_child_agent", build), \
+                patch("agent.subagents.spawn._run_single_child", run):
             try:
                 handle = service.launch(request)
                 service.wait(handle, timeout_seconds=5)

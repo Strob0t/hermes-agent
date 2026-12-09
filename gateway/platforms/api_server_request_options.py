@@ -58,7 +58,7 @@ def _request_agent_overrides(
     OpenAI-compatible handlers pass the ``direct_model_requests`` opt-in, Hermes-native
     endpoints always allow it). An explicit ``provider`` is always honored.
     """
-    from gateway.platforms.api_server import _clean_request_string
+    from gateway.platforms.api_server import _clean_request_string, _request_toolset_override
 
     if not isinstance(body, dict):
         return {}
@@ -72,4 +72,7 @@ def _request_agent_overrides(
     model_options = body.get("model_options")
     if isinstance(model_options, dict):
         overrides["model_options"] = dict(model_options)
+    toolsets = _request_toolset_override(body)
+    if toolsets is not None:
+        overrides["enabled_toolsets_override"] = toolsets
     return overrides

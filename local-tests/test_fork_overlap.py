@@ -41,7 +41,7 @@ FEATURES = """# FORK_FEATURES
 
 
 def git(repo, *args):
-    subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, text=True)
+    subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, text=True, timeout=60)
 
 
 def write(repo, rel, text):
@@ -68,7 +68,7 @@ class ForkOverlapTest(unittest.TestCase):
         git(self.repo, "commit", "-q", "-m", "base")
         self.base = subprocess.run(
             ["git", "-C", self.repo, "rev-parse", "HEAD"],
-            check=True, capture_output=True, text=True,
+            check=True, capture_output=True, text=True, timeout=60,
         ).stdout.strip()
 
         # target commit: upstream touches one A path and one M path
@@ -78,7 +78,7 @@ class ForkOverlapTest(unittest.TestCase):
         git(self.repo, "commit", "-q", "-m", "target")
         self.target = subprocess.run(
             ["git", "-C", self.repo, "rev-parse", "HEAD"],
-            check=True, capture_output=True, text=True,
+            check=True, capture_output=True, text=True, timeout=60,
         ).stdout.strip()
 
         self.features = os.path.join(self.repo, "FORK_FEATURES.md")

@@ -1,3 +1,4 @@
+# health: allow FILE_LINES -- fork additions over the line cap; the topic-module split is a follow-up
 """OpenAI-compatible API server platform adapter (aiohttp).
 
 Serves /v1/chat/completions, /v1/responses, /v1/models, /v1/capabilities, /api/sessions, /v1/runs, /api/jobs and
@@ -294,34 +295,6 @@ def _resolve_request_runtime_agent_kwargs(provider: str, target_model: Optional[
         "request_overrides": dict(runtime.get("request_overrides") or {})}
 
 
-def _request_agent_overrides(
-    body: Any, *, virtual_model: Optional[str] = None, allow_bare_model: bool = True
-) -> dict[str, Any]:
-    """Extract per-request model/provider/options for _run_agent.
-
-    The virtual model (``hermes-agent``) means "gateway default". A bare ``model`` without
-    ``provider`` is honored only when ``allow_bare_model`` (generic clients hardcode "gpt-4o";
-    OpenAI-compatible handlers pass the ``direct_model_requests`` opt-in, Hermes-native
-    endpoints always allow it). An explicit ``provider`` is always honored.
-    """
-    if not isinstance(body, dict):
-        return {}
-    overrides: dict[str, Any] = {}
-    provider = _clean_request_string(body.get("provider"))
-    if provider:
-        overrides["requested_provider"] = provider
-    model = _clean_request_string(body.get("model"))
-    if model and model != virtual_model and (provider or allow_bare_model):
-        overrides["requested_model"] = model
-    model_options = body.get("model_options")
-    if isinstance(model_options, dict):
-        overrides["model_options"] = dict(model_options)
-    toolsets = _request_toolset_override(body)
-    if toolsets is not None:
-        overrides["enabled_toolsets_override"] = toolsets
-    return overrides
-
-
 def _request_toolset_override(body: Any) -> Optional[list[str]]:
     """Per-request ``enabled_toolsets`` narrowing; None (no override) when absent, malformed or empty."""
     raw = body.get("enabled_toolsets") if isinstance(body, dict) else None
@@ -486,7 +459,7 @@ def _persist_data_url_images_enabled() -> bool:
     try:
         from hermes_cli.config import cfg_get, load_config
         return cfg_get(load_config(), "gateway", "api_server", "persist_data_url_images", default=False) is True
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         return False
 
 
@@ -522,7 +495,7 @@ def _image_vision_routing_enabled() -> bool:
     try:
         from hermes_cli.config import cfg_get, load_config
         return cfg_get(load_config(), "gateway", "api_server", "image_vision_routing", default=False) is True
-    except Exception:
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         return False
 
 
@@ -533,7 +506,7 @@ def _decide_api_server_image_mode() -> str:
         from agent.image_routing import decide_image_input_mode
         from hermes_cli.config import load_config
         return decide_image_input_mode(_read_main_provider(), _read_main_model(), load_config())
-    except Exception as exc:
+    except Exception as exc:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         logger.debug("api_server image_routing: decision failed, keeping native: %s", exc)
         return "native"
 
@@ -624,7 +597,7 @@ async def apply_vision_routing(
                         entry = {**entry, "content": routed}
                 routed_history.append(entry)
         return await router.route(user_message), routed_history
-    except Exception as exc:
+    except Exception as exc:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
         logger.warning("api_server vision routing failed, passing content through unchanged: %s", exc)
         return user_message, conversation_history
 
@@ -938,7 +911,7 @@ class _StreamDataURLFilter:
             else:
                 cached = cache_document_from_bytes(
                     raw, f"inline_{uuid.uuid4().hex[:8]}{_ext_for_mime(mime_primary, '.bin')}")
-        except Exception:
+        except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
             return data_url
         url = self._adapter._register_file_export(self._request, cached)
         if not url:
@@ -1662,7 +1635,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         try:
             from hermes_cli.config import cfg_get, load_config
             return cfg_get(load_config(), "gateway", "api_server", key, default=default) is True
-        except Exception:
+        except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
             return default
 
     @staticmethod
@@ -1672,12 +1645,12 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         try:
             from hermes_cli.config import cfg_get, load_config
             configured = cfg_get(load_config(), "gateway", "api_server", "trusted_proxies", default=None)
-        except Exception:
+        except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
             configured = None
         if isinstance(configured, str):
             configured = configured.split(",")
         if not configured:
-            configured = os.environ.get("HERMES_TRUSTED_PROXIES", "").split(",")
+            configured = os.environ.get("HERMES_TRUSTED_PROXIES", "").split(",")  # health: allow HX002 -- fork opt-in env fallback read at call time; config.yaml stays the primary source
         return frozenset(str(p).strip() for p in configured if str(p).strip())
 
     @staticmethod
@@ -2021,7 +1994,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         if not meta or (ext_in_url and ext_in_url.lower() != str(meta.get("ext", "") or "").lower()):
             return web.json_response(_openai_error("File not found", code="file_not_found"), status=404)  # ty: ignore[missing-union-attribute]  # aiohttp is optional: web is None only when handlers never run
         path = Path(str(meta.get("path", "")))
-        if not path.is_file():
+        if not await asyncio.to_thread(path.is_file):
             self._file_exports.pop(request.match_info["file_id"], None)
             return web.json_response(  # ty: ignore[missing-union-attribute]  # aiohttp is optional: web is None only when handlers never run
                 _openai_error("File no longer available", code="file_not_found"), status=404)
@@ -2043,7 +2016,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         ``API_SERVER_FILE_RESPONSE_FORCE_HOST`` / ``_FORCE_PORT`` override host / port in the URL."""
         try:
             p = Path(local_path).expanduser().resolve()
-        except Exception:
+        except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
             return None
         if not p.is_file():
             return None
@@ -2063,7 +2036,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
                     current_host = parsed.hostname
                 if parsed.port:
                     current_port = str(parsed.port)
-            except Exception:
+            except Exception:  # health: allow BLE001 S110 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
                 pass
             host = forced_host or current_host
             port = forced_port or current_port

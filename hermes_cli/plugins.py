@@ -1324,7 +1324,7 @@ def _terminal_command_is_read_only(command: str) -> bool:
     known read command; write redirection and command substitution are refused."""
     if not command.strip():
         return False
-    from tools.approval_detection import detect_dangerous_command
+    from approval.detection.patterns import detect_dangerous_command
     if detect_dangerous_command(command)[0]:
         return False
     if "`" in command or "$(" in command or "<(" in command:
