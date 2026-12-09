@@ -65,7 +65,7 @@ def _compressor():
 def _compress(messages, summary_available):
     prompts = []
 
-    def summarize(self, prompt_messages, started_at):
+    def summarize(self, prompt_messages, started_at, data_use=frozenset()):
         text = "\n".join(str(m.get("content", "")) for m in prompt_messages)
         prompts.append(text)
         if not summary_available:
