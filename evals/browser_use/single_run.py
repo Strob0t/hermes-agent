@@ -115,7 +115,7 @@ else:
     )
 
 agent = AIAgent(
-    **_agent_auth,
+    **_agent_auth,  # ty: ignore[invalid-argument-type]  # _agent_auth is an untyped dict of auth kwargs
     model=MODEL,
     max_iterations=30,
     quiet_mode=True,

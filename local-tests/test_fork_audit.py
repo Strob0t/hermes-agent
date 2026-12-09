@@ -12,8 +12,8 @@ def git(repo, *a):
                           check=True, capture_output=True, text=True, encoding="utf-8", timeout=120).stdout.strip()
 
 _spec = importlib.util.spec_from_file_location("fork_audit_under_test", SCRIPT)
-fork_audit = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(fork_audit)
+fork_audit = importlib.util.module_from_spec(_spec)  # ty: ignore[invalid-argument-type]  # the script path always exists
+_spec.loader.exec_module(fork_audit)  # ty: ignore[missing-union-attribute]  # the script path always exists
 
 
 class ForkAuditTest(unittest.TestCase):

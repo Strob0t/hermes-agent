@@ -116,7 +116,7 @@ def _side_agent(authority, policy, live, task_id, **overrides):
         load_soul_identity=not policy.ignore_rules, skip_memory=policy.ignore_rules,
         side_agent=True)
     kwargs.update(overrides)
-    return AIAgent(**kwargs)
+    return AIAgent(**kwargs)  # ty: ignore[invalid-argument-type]  # kwargs is a loose dict; enabled_toolsets is a list[str] by construction
 
 
 def _abandoned(holder):

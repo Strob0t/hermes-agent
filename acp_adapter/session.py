@@ -680,7 +680,7 @@ class SessionManager:
             logger.debug("ACP: bounded MCP discovery wait failed", exc_info=True)
 
         try:
-            agent = AIAgent(**kwargs)
+            agent = AIAgent(**kwargs)  # ty: ignore[invalid-argument-type]  # kwargs is a loose dict; enabled_toolsets is a list[str] by construction
         except Exception as exc:
             # The bare-AIAgent fallback dies with "No LLM provider configured. Run `hermes setup`" on a
             # machine that is configured and was working a call earlier; the swallowed resolution
