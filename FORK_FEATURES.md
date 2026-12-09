@@ -601,6 +601,176 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - decision: retired by K3/K4 (7ccad9ace2): the verifier stays inside the parent toolsets; config key goals.judge.verifier_toolsets has no effect
 - switch: none. The verifier uses the intersection with the parent toolsets: file and terminal only when the judged turn has them. The child stays read-only: the read-only tool whitelist applies, and the central dangerous-command detector (detect_dangerous_command) guards its terminal.
 
+## Kanban stop guard: only successful terminal calls
+- purpose: The kanban stop guard counts only terminal calls that succeeded, so a failed command does not end the worker early.
+- finding: 2e65b9701f49
+- commits: 2a75a48625
+- files: M agent/kanban_stop.py
+- tests: local-tests/test_kanban_stop_failed_terminal.py
+- config: none
+- keywords: kanban stop guard, terminal, failed command, worker stop
+- decision: fork (port of fork-mining finding 2e65b9701f49, round 2; no upstream equivalent known)
+
+## Merge guard for compressed-summary rows
+- purpose: Two adjacent user rows are never merged when one is a _compressed_summary row, so the summary stays a separate row.
+- finding: 13e67eb236fe
+- commits: 563c4f9848
+- files: M agent/agent_runtime_helpers.py; M session_rules/turns.py
+- tests: local-tests/test_merge_guard_compressed_summary.py
+- config: none
+- keywords: compressed summary, merge, user rows, compression
+- decision: fork (port of fork-mining finding 13e67eb236fe, round 2; no upstream equivalent known)
+
+## Stream-unsupported word match
+- purpose: The provider error 'stream not supported' is matched as whole words before the non-stream fallback, so other errors do not trigger it.
+- finding: 361330d67462
+- commits: e8a21de5ed
+- files: M agent/anthropic_adapter.py; M agent/chat_completion_helpers.py
+- tests: local-tests/test_stream_unsupported_word_match.py
+- config: none
+- keywords: stream not supported, fallback, provider error, word match
+- decision: fork (port of fork-mining finding 361330d67462, round 2; no upstream equivalent known)
+
+## Cron agent-reported timeout re-run
+- purpose: A cron run whose agent reports a timeout uses the unreachable re-run path instead of a final failure.
+- finding: 9b3bb1bb815b
+- commits: a55edaedfc
+- files: M cron/scheduler.py; M cron/unreachable_retry.py
+- tests: local-tests/test_cron_agent_reported_timeout.py
+- config: none
+- keywords: cron, timeout, unreachable, re-run, retry
+- decision: fork (port of fork-mining finding 9b3bb1bb815b, round 2; no upstream equivalent known)
+
+## Native-vision claim persistence
+- purpose: The native-vision claim text of vision_analyze stays in the persisted session, so a resumed session keeps it.
+- finding: 86820b8eacde
+- commits: b18a281334
+- files: M tools/vision_tools.py
+- tests: local-tests/test_native_vision_claim_persistence.py
+- config: none
+- keywords: vision, native vision, session persistence, vision_analyze
+- decision: fork (port of fork-mining finding 86820b8eacde, round 2; no upstream equivalent known)
+
+## Steer defers unstarted tool calls
+- purpose: Opt-in: on /steer, tool calls of the current batch that did not start yet are deferred instead of executed.
+- finding: 85c6be58bf73
+- commits: 987449ad65
+- files: M agent/agent_init.py; M agent/tool_executor.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md
+- tests: local-tests/test_steer_defers_tools.py
+- config: agent.steer_defers_pending_tools
+- keywords: steer, defer, pending tool calls, interrupt
+- decision: fork (port of fork-mining finding 85c6be58bf73, round 2; no upstream equivalent known)
+
+## Verification gate for no-tool answers
+- purpose: Opt-in: a final answer that claims work without any tool call in the turn gets one verification nudge.
+- finding: 5b113ca777a4
+- commits: db7e5583f8
+- files: M agent/agent_init.py; M agent/turn_context.py; M agent/turn_final_response.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md
+- tests: local-tests/test_verification_gate.py
+- config: agent.verification_gate
+- keywords: verification gate, no-tool answer, claim, nudge
+- decision: fork (port of fork-mining finding 5b113ca777a4, round 2; no upstream equivalent known)
+
+## DSML tool-call markup scrubber
+- purpose: Text-encoded DSML tool-call markup is removed from streamed and final text.
+- finding: ea23b2254319
+- commits: 97cdd8ded8
+- files: M agent/agent_init.py; M agent/stream_delivery.py; A agent/tool_call_scrubber.py; M agent/turn_context.py; M gateway/run.py; M gateway/stream_consumer.py; M gateway/stream_consumer_think.py
+- tests: local-tests/test_tool_call_scrubber.py
+- config: none
+- keywords: dsml, tool-call markup, scrub, stream
+- decision: fork (port of fork-mining finding ea23b2254319, round 2; no upstream equivalent known)
+
+## Kanban shared write lock
+- purpose: Opt-in: board writes take a file lock that the dispatcher shares, so concurrent writers do not collide.
+- finding: cc498384c6bd
+- commits: e8c4670269
+- files: M hermes_cli/config_defaults.py; M hermes_cli/kanban_db_connect.py; M website/docs/user-guide/features/kanban.md
+- tests: local-tests/test_kanban_shared_write_lock.py
+- config: kanban.shared_write_lock
+- keywords: kanban, write lock, dispatcher, concurrency
+- decision: fork (port of fork-mining finding cc498384c6bd, round 2; no upstream equivalent known)
+
+## Kanban attachment integrity and attach_file tool
+- purpose: Kanban attachments store a sha256 and are checked on read; opt-in kanban_attach_file tool and path heuristic.
+- finding: 5e64810f44a7
+- commits: 7ae428a9c4
+- files: M hermes_cli/config_defaults.py; M hermes_cli/kanban_db.py; M hermes_cli/kanban_db_connect.py; M plugins/kanban/dashboard/plugin_api.py; M tools/kanban_tools.py; M tools/kanban_tools_schemas.py; M website/docs/user-guide/features/kanban.md
+- tests: local-tests/test_kanban_attach_integrity.py
+- config: kanban.attach_file_tool, kanban.attach_path_heuristic
+- keywords: kanban, attachment, sha256, integrity, attach_file
+- decision: fork (port of fork-mining finding 5e64810f44a7, round 2; no upstream equivalent known)
+
+## Slim kanban_show payload
+- purpose: Opt-in: kanban_show returns a slim payload without repeated body and event data.
+- finding: 2ee50741fb55
+- commits: 81bd60c758
+- files: M agent/agent_init.py; M agent/prompt_builder.py; M agent/system_prompt.py; M hermes_cli/config_defaults.py; M tools/kanban_tools.py; M tools/kanban_tools_schemas.py; M website/docs/user-guide/features/kanban.md
+- tests: local-tests/test_kanban_show_slim.py
+- config: kanban.slim_show
+- keywords: kanban_show, slim, payload, tokens
+- decision: fork (port of fork-mining finding 2ee50741fb55, round 2; no upstream equivalent known)
+
+## Concise-output guidance and inference timer
+- purpose: Opt-in system-prompt guidance for concise output, and an opt-in inference timer in the CLI status bar.
+- finding: 0273e533566e
+- commits: 6f83aeaadc
+- files: M agent/agent_init.py; M agent/prompt_builder.py; M agent/system_prompt.py; M hermes_cli/cli_chat_turn_mixin.py; M hermes_cli/cli_init_mixin.py; M hermes_cli/cli_status_bar_mixin.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md
+- tests: local-tests/test_concise_output_guidance.py
+- config: agent.concise_output_guidance, display.inference_timer
+- keywords: concise output, prompt guidance, inference timer, status bar
+- decision: fork (port of fork-mining finding 0273e533566e, round 2; no upstream equivalent known)
+
+## Compaction at turn end
+- purpose: Opt-in: context compaction runs at the end of a turn instead of in the middle of the next one.
+- finding: b64d33113e77
+- commits: bf8d0b2042
+- files: M agent/agent_init.py; M agent/conversation_compression.py; M agent/turn_context_compaction.py; M agent/turn_finalizer.py; M gateway/run.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md
+- tests: local-tests/test_turn_end_compaction.py
+- config: compression.turn_end
+- keywords: compaction, compression, turn end, context
+- decision: fork (port of fork-mining finding b64d33113e77, round 2; no upstream equivalent known)
+
+## API-server data-URL export in streams
+- purpose: Opt-in: the API server streams generated data-URL exports to the client; goal flags for no-ask runs.
+- finding: 1c607768b245
+- commits: f696b4ce9a
+- files: M gateway/platforms/api_server.py; M gateway/platforms/api_server_openai_routes.py; M hermes_cli/config_defaults.py; M hermes_cli/goals.py; M website/docs/user-guide/features/api-server.md
+- tests: local-tests/test_api_server_stream_data_url.py
+- config: gateway.api_server.stream_data_url_exports
+- keywords: api server, data url, stream, export, no-ask
+- decision: fork (port of fork-mining finding 1c607768b245, round 2; no upstream equivalent known)
+
+## API-server per-IP rate limit and /v2 aliases
+- purpose: Opt-in per-IP request rate limit and /v2 route aliases for the API server, plus an OpenAPI generator and a small client.
+- finding: 317da66d5885
+- commits: a600717fdf
+- files: M gateway/platforms/api_server.py; M hermes_cli/config_defaults.py; A scripts/gen_openapi.py; A scripts/hermes_client.py; M website/docs/user-guide/features/api-server.md
+- tests: local-tests/test_api_server_rate_limit.py
+- config: gateway.api_server.rate_limit_per_minute, gateway.api_server.v2_aliases
+- keywords: api server, rate limit, per ip, v2, openapi
+- decision: fork (port of fork-mining finding 317da66d5885, round 2; no upstream equivalent known)
+
+## TUI gateway peer-gone disconnect
+- purpose: A websocket client that leaves during an RPC is handled as a disconnect, not as an error.
+- finding: 18418fad64c6
+- commits: bf89350e88
+- files: M tui_gateway/ws.py
+- tests: local-tests/test_ws_peer_gone.py
+- config: none
+- keywords: tui gateway, websocket, disconnect, peer gone, rpc
+- decision: fork (port of fork-mining finding 18418fad64c6, round 2; no upstream equivalent known)
+
+## Chain-of-Note hint and relevant-turns session search
+- purpose: Opt-in Chain-of-Note hint for memory context and an opt-in relevant-turns read mode for session_search.
+- finding: 07e8dfe527ed
+- commits: 01552d091b
+- files: M agent/memory_context.py; M hermes_cli/config_defaults.py; M tools/session_search_tool.py; M website/docs/user-guide/features/memory.md
+- tests: local-tests/test_chain_of_note_and_turn_search.py
+- config: memory.chain_of_note_hint, memory.session_search_relevant_turns
+- keywords: chain of note, memory, session_search, relevant turns
+- decision: fork (port of fork-mining finding 07e8dfe527ed, round 2; no upstream equivalent known)
+
 ## Goal loop config keys
 Every key is opt-in; with all defaults the loop behaves like `main`.
 
