@@ -53,6 +53,8 @@ from tools.mcp.policy import (
 )
 
 logger = logging.getLogger("tools.mcp.client")
+
+_MCP_PROGRESS_MAX_TIMEOUT_FACTOR = 4
 from tools.mcp.models import get_runtime_store
 _store = get_runtime_store()
 from tools.mcp import models as _models
@@ -340,15 +342,19 @@ def _close_unscheduled(made: list) -> None:
             inner.close()
 
 
-def _run_admitted(server_name: str, server: Any, call, tool_timeout: float):
+def _run_admitted(server_name: str, server: Any, call, tool_timeout: float,
+                  progress_state: Optional[Any] = None, absolute_timeout: Optional[float] = None):
     """Run coroutine function *call* on the MCP loop. On another profile's connection the current
     profile was admitted under one identity: compared on the loop right before the RPC starts, so
     an owner reconnect with other resolved inputs never serves this profile's call (#133722). A
     mismatch drops the adoption; the next discovery pass re-adopts on a match or connects this
     profile's own server."""
+    loop_kwargs: dict = {}
+    if progress_state is not None:
+        loop_kwargs = {"deadline_provider": progress_state.deadline, "absolute_timeout": absolute_timeout}
     admission = _foreign_admission(server_name, server)
     if admission is None:
-        return _loop._run_on_mcp_loop(call, timeout=tool_timeout)
+        return _loop._run_on_mcp_loop(call, timeout=tool_timeout, **loop_kwargs)
     key, admitted = admission
     lapsed: list = []
     made: list = []
@@ -376,7 +382,7 @@ def _run_admitted(server_name: str, server: Any, call, tool_timeout: float):
         return guard
 
     try:
-        result = _loop._run_on_mcp_loop(factory, timeout=tool_timeout)
+        result = _loop._run_on_mcp_loop(factory, timeout=tool_timeout, **loop_kwargs)
     except BaseException:
         _close_unscheduled(made)
         raise
@@ -393,16 +399,18 @@ def _run_admitted(server_name: str, server: Any, call, tool_timeout: float):
 
 
 def _dispatch(server_name: str, server: Any, op: str, call, tool_timeout: float, recoverers,
-              on_final_failure: Callable[[BaseException], None], record_outcome: bool = False) -> str:
+              on_final_failure: Callable[[BaseException], None], record_outcome: bool = False,
+              progress_state: Optional[Any] = None, absolute_timeout: Optional[float] = None) -> str:
     """Mark the call started on *server* (doubles may lack ``mark_tool_call``), run coroutine function *call*
     on the MCP loop and, on failure, walk ``recoverers`` (``(server_name, exc, retry_call, op) -> Optional[str]``,
     None = not its kind; order matters). Unrecovered exceptions go through ``on_final_failure`` and become the
-    generic call-failed error. ``record_outcome`` applies breaker bookkeeping to the FIRST attempt only."""
+    generic call-failed error. ``record_outcome`` applies breaker bookkeeping to the FIRST attempt only.
+    ``progress_state.deadline`` refreshes the idle timeout; ``absolute_timeout`` caps the total."""
     if callable(getattr(server, "mark_tool_call", None)):
         server.mark_tool_call()
 
     def call_once():
-        return _run_admitted(server_name, server, call, tool_timeout)
+        return _run_admitted(server_name, server, call, tool_timeout, progress_state, absolute_timeout)
 
     try:
         result = call_once()
@@ -729,7 +737,12 @@ def _make_tool_handler(server_name: str, tool_name: str, tool_timeout: float, *,
         image_paths: list[str] = []
         report = current_tool_progress()
 
+        absolute_timeout = tool_timeout * _MCP_PROGRESS_MAX_TIMEOUT_FACTOR
+        progress_state = _loop._McpProgressState(tool_timeout, absolute_timeout)
+
         async def _on_progress(progress, total, message):
+            # Refresh the idle deadline even with no UI sink: a silent relay must not bring back the fixed timeout.
+            progress_state.touch()
             if report is not None:
                 report(progress, total, message)
 
@@ -749,7 +762,7 @@ def _make_tool_handler(server_name: str, tool_name: str, tool_timeout: float, *,
                 reached_server = True
                 try:
                     result = await _call_tool_racing_stdio_death(
-                        server, server_name, tool_name, args, _on_progress if report is not None else None)
+                        server, server_name, tool_name, args, _on_progress)
                 except Exception as exc:
                     if _never_reached_server(exc) or 401 in statuses.values():
                         reached_server = prev_reached
@@ -774,7 +787,8 @@ def _make_tool_handler(server_name: str, tool_name: str, tool_timeout: float, *,
             text = _dispatch(
                 server_name, server, op, _call, tool_timeout,
                 (_handle_stdio_child_exited_and_retry, auth, session_expired),
-                _on_failure, record_outcome=True)
+                _on_failure, record_outcome=True, progress_state=progress_state,
+                absolute_timeout=absolute_timeout)
         finally:
             if not reached_server:
                 for charge in booked:

@@ -117,7 +117,7 @@ class McpProgressTimeoutTest(unittest.TestCase):
         cls._empty_plugins = tempfile.TemporaryDirectory()
         os.environ["HERMES_BUNDLED_PLUGINS"] = cls._empty_plugins.name
 
-        from tools.mcp import discovery as disc
+        from tools.mcp import manager as disc
         from tools.registry import registry
         cls.registry = registry
         # An earlier MCP test in the same process can leave a connect-retry cooldown behind (30s
@@ -126,15 +126,15 @@ class McpProgressTimeoutTest(unittest.TestCase):
         # nothing and returns [] -- the bare "AssertionError: []" below. The cooldown survives in
         # the module-level ledgers of tools.mcp.client, which no HERMES_HOME switch resets, so clear
         # it for our own server names before discovering.
-        import tools.mcp.client as mcp_core
-        from tools.mcp.scope import _server_key
+        from tools.mcp import runtime as mcp_core
+        from tools.mcp.models import _server_key
 
         def _clear_connect_cooldown():
-            with mcp_core._lock:
+            with mcp_core._store.lock:
                 for n in names:
                     key = _server_key(f"p{n}")
-                    mcp_core._server_connect_retry_after.pop(key, None)
-                    mcp_core._server_connect_failures.pop(key, None)
+                    mcp_core._store.connect_retry_after.pop(key, None)
+                    mcp_core._store.connect_failures.pop(key, None)
 
         def _all_registered(found):
             return all(f"mcp__p{n}__{n}" in found and f"mcp__p{n}__warm" in found for n in names)
@@ -180,8 +180,8 @@ class McpProgressTimeoutTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        from tools.mcp import loop as _loop
-        from tools.mcp.lifecycle import shutdown_mcp_servers
+        from tools.mcp import runtime as _loop
+        from tools.mcp.runtime import shutdown_mcp_servers
         shutdown_mcp_servers()
         _loop._stop_mcp_loop()
         if cls._old_home is None:

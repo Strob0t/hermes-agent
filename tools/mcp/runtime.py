@@ -15,7 +15,7 @@ from collections.abc import Generator, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from hermes_cli.process_identity import is_owner_death_supervisor, release_process_groups
 from hermes_constants import get_hermes_home
@@ -121,7 +121,42 @@ def _running_loop() -> Optional[asyncio.AbstractEventLoop]:
     return loop if loop is not None and loop.is_running() else None
 
 
-def _run_on_mcp_loop(coro_or_factory, timeout: float = 30):
+class _McpProgressState:
+    """One MCP call's idle deadline (refreshed by progress) and absolute execution cap."""
+
+    def __init__(self, idle_timeout: float, max_timeout: float):
+        self._lock = threading.Lock()
+        self._idle_timeout = float(idle_timeout)
+        self._max_timeout = float(max_timeout)
+        self._last_progress_at: Optional[float] = None
+        self._absolute_deadline: Optional[float] = None
+
+    def _start_locked(self, now: float) -> None:
+        if self._last_progress_at is None:
+            self._last_progress_at = now
+            self._absolute_deadline = now + self._max_timeout
+
+    def touch(self) -> None:
+        """Refresh the idle deadline when the server reports progress."""
+        now = time.monotonic()
+        with self._lock:
+            self._start_locked(now)
+            self._last_progress_at = now
+
+    def deadline(self) -> float:
+        """The idle deadline, bounded by the absolute execution cap."""
+        now = time.monotonic()
+        with self._lock:
+            # Started on the first poll after submission, so loop backpressure does not use the window.
+            self._start_locked(now)
+            return min(self._last_progress_at + self._idle_timeout, self._absolute_deadline)
+
+
+def _run_on_mcp_loop(coro_or_factory, timeout: float = 30,
+                     deadline_provider: Optional[Callable[[], float]] = None,
+                     absolute_timeout: Optional[float] = None):
+    """Run on the MCP loop and block until done. ``deadline_provider`` may move the monotonic deadline
+    while the call runs."""
     from agent.async_utils import safe_schedule_threadsafe  # health: allow PLC0415 -- avoid runtime<->agent startup import
 
     loop = _running_loop()
@@ -139,13 +174,16 @@ def _run_on_mcp_loop(coro_or_factory, timeout: float = 30):
         if is_interrupted():
             future.cancel()
             raise InterruptedError("User sent a new message")
+        if deadline_provider is not None:
+            deadline = deadline_provider()
         remaining = 0.1 if deadline is None else deadline - time.monotonic()
         if remaining <= 0:
             future.cancel()
-            raise TimeoutError(
-                f"MCP call timed out after {time.monotonic() - start_time:.1f}s "
-                f"(configured timeout: {float(timeout):.1f}s)"
-            )
+            if deadline_provider is not None and absolute_timeout is not None:
+                detail = f"idle timeout: {float(timeout):.1f}s, absolute cap: {float(absolute_timeout):.1f}s"
+            else:
+                detail = f"configured timeout: {float(timeout):.1f}s"
+            raise TimeoutError(f"MCP call timed out after {time.monotonic() - start_time:.1f}s ({detail})")
         try:
             return future.result(timeout=min(0.1, remaining))
         except concurrent.futures.TimeoutError:
