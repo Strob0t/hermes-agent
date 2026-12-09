@@ -108,9 +108,9 @@ class RestCurrentSegmentTest(unittest.TestCase):
         home = self.home
         _seed_reset_chat(home)
         with _client() as client:
-            assert _read(client, LOGICAL) == (RESET, ["new question", "new answer"])
-            assert client.get(f"/api/sessions/{LOGICAL}/timeline").json()["session_id"] == RESET
-        assert _timeline_sid(home, LOGICAL) == RESET
+            assert _read(client, LOGICAL) == (LOGICAL, ["new question", "new answer"])
+            assert client.get(f"/api/sessions/{LOGICAL}/timeline").json()["session_id"] == LOGICAL
+        assert _timeline_sid(home, LOGICAL) == LOGICAL
 
     def test_plain_session_reads_its_own_rows(self):
         home = self.home
