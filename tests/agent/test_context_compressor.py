@@ -3028,9 +3028,10 @@ class TestSummaryPromptBounding:
     _ELISION_MARKER = re.compile(r"\n*\.\.\.\[[^\]]*elided[^\n]*\.\.\.\n*")
 
     def test_lean_sampling_keeps_record_boundaries(self, fake_llm):
-        """Lean sampling must elide whole serialized records: no section between elision markers
-        may start mid-record, and every retained record must be complete — including records
-        whose body contains blank lines, which are not record delimiters."""
+        """Lean input over the bound is split into several summarizer passes on whole serialized
+        records: every record reaches exactly one pass complete, in order, with no elision --
+        including records whose body contains blank lines, which are not record delimiters.
+        Input below the bound stays one call."""
         compressor = ContextCompressor(
             model="test/model", threshold_percent=0.85, protect_first_n=2, protect_last_n=2,
             quiet_mode=True, tail_mode="lean", config_context_length=100_000,
@@ -3041,27 +3042,32 @@ class TestSummaryPromptBounding:
         fake_llm.push_aux(Text("## Historical Task Snapshot\nDone."))
         assert compressor._generate_summary(messages) is not None
         reqs = fake_llm.aux_requests()
-        assert len(reqs) == 1
-        sent_messages = reqs[0]["messages"]
-        prompt = "\n".join(m["content"] for m in sent_messages)
-        assert "chars elided" in prompt
+        # fork: multi-pass summary replaces upstream's single elided call.
+        assert len(reqs) > 1
 
-        # Each retained record is a whole user turn in its own role (#146750), never a fragment.
-        transcript = "\n\n".join(m["content"] for m in sent_messages[1:-1] if m["role"] == "user")
-        transcript = transcript[transcript.index("record-"):]
-        whole = ["[USER]: " + r for r in re.findall(r"record-\d{4} " + re.escape(body) + r"(?=\n\nrecord-|\n\n\[|$)", transcript)]
-        assert len(whole) == transcript.count("record-") > 8
-        # Newest record anchors the tail and both ends of the history are represented.
-        assert whole[-1].startswith("[USER]: record-1199 ")
-        assert whole[0].startswith("[USER]: record-0000 ")
-        # Coverage telemetry describes exactly what the prompt shows, in records and record chars.
+        # Each record is a whole user turn in its own role (#146750), never a fragment, in one pass.
+        seen = []
+        for req in reqs:
+            sent_messages = req["messages"]
+            prompt = "\n".join(m["content"] for m in sent_messages)
+            assert "chars elided" not in prompt
+            transcript = "\n\n".join(m["content"] for m in sent_messages[1:-1] if m["role"] == "user")
+            transcript = transcript[transcript.index("record-"):]
+            whole = re.findall(r"record-(\d{4}) " + re.escape(body) + r"(?=\n\nrecord-|\n\n\[|$)", transcript)
+            assert len(whole) == transcript.count("record-") > 0
+            seen.extend(int(i) for i in whole)
+        assert seen == list(range(1200))
+        # Coverage telemetry sums all passes: every record and every record char is shown.
         assert telemetry["summary_input_record_count"] == 1200
-        assert telemetry["summary_input_sampled_record_count"] == len(whole)
-        assert telemetry["summary_input_elided_record_count"] == 1200 - len(whole)
-        assert telemetry["summary_input_sampled_chars"] == sum(map(len, whole))
-        assert telemetry["summary_input_chars"] == (
-            telemetry["summary_input_sampled_chars"] + telemetry["summary_input_omitted_chars"]
-        )
+        assert telemetry["summary_input_sampled_record_count"] == 1200
+        assert telemetry["summary_input_elided_record_count"] == 0
+        assert telemetry["summary_input_omitted_chars"] == 0
+        assert telemetry["summary_input_chars"] == telemetry["summary_input_sampled_chars"]
+
+        before = len(fake_llm.aux_requests())
+        fake_llm.push_aux(Text("## Historical Task Snapshot\nDone."))
+        assert compressor._generate_summary(messages[:10]) is not None
+        assert len(fake_llm.aux_requests()) - before == 1
 
     def test_lean_sampling_oversized_middle_record_does_not_evict_tail(self):
         """A record larger than one region's share is bounded inside itself, not allowed to consume
