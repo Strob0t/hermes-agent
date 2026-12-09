@@ -1852,6 +1852,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "redact_phone_numbers": True,  # false: E.164 numbers shown in replies/chat only, never other secrets
         # Scrub MCP tool results (text, structuredContent, _meta), resource reads and prompt messages.
         "redact_mcp_results": False,
+        # Replace chat-template special tokens (<|im_start|>, [INST], ...) in user and tool text on the wire copy.
+        "sanitize_special_tokens": False,
         # Ack for unattended model overrides on a vendor-trains-on-prompts tier (startup still warns).
         "allow_data_training_tiers_noninteractive": False,
         # Human-approval presentation transport. "builtin" = CLI/TUI/gateway/ACP surfaces; a plugin

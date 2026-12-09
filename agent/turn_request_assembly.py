@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import logging
 from typing import Any
 
-from agent.message_sanitization import _sanitize_messages_surrogates
+from agent.message_sanitization import _sanitize_messages_surrogates, sanitize_untrusted_special_tokens
 from agent.usage_anchor import anchored_context_tokens
 from agent.prompt_caching import build_prompt_cache_plan, effective_cache_ttl
 from agent.turn_context import build_api_messages
@@ -36,6 +36,16 @@ class AssembledRequest:
     approx_tokens: Any
     request_pressure_tokens: Any
     total_chars: Any
+
+
+def _special_token_sanitizing_enabled() -> bool:
+    try:
+        from hermes_cli.config import load_config_readonly
+        security = load_config_readonly().get("security")
+    except Exception as exc:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
+        logger.debug("security.sanitize_special_tokens unreadable; off: %s", exc)
+        return False
+    return isinstance(security, dict) and security.get("sanitize_special_tokens") is True
 
 
 def _append_moa_context(agent: Any, api_messages: Any, moa_config: Any, original_user_message: Any) -> None:
@@ -224,6 +234,10 @@ def assemble_api_request(
     # Strip lone surrogates (U+D800-U+DFFF) that some Ollama-served models emit;
     # they crash json.dumps() inside the OpenAI SDK and trigger the 3-retry cycle.
     _sanitize_messages_surrogates(api_messages)
+
+    # Opt-in (security.sanitize_special_tokens): untrusted text must not carry role-boundary tokens.
+    if _special_token_sanitizing_enabled():
+        sanitize_untrusted_special_tokens(api_messages)
 
     _empty_retry_suffix = add_empty_response_retry_hint(agent, api_messages)
 

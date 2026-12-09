@@ -40,6 +40,52 @@ def _sanitize_surrogates(text: str) -> str:
     return _SURROGATE_RE.sub('\ufffd', text)
 
 
+_SPECIAL_TOKEN_REPLACEMENT = "[REMOVED_SPECIAL_TOKEN]"
+_SPECIAL_TOKEN_LITERALS = (
+    "<|im_start|>", "<|im_end|>", "<|endoftext|>",
+    "<|begin_of_text|>", "<|end_of_text|>", "<|start_header_id|>", "<|end_header_id|>",
+    "<|eot_id|>", "<|python_tag|>", "<|eom_id|>",
+    "[INST]", "[/INST]", "<<SYS>>", "<</SYS>>", "<s>", "</s>",
+    "<|channel|>", "<|message|>", "<|return|>", "<|call|>",
+    "<start_of_turn>", "<end_of_turn>",
+)
+_SPECIAL_TOKEN_RESERVED_RE = re.compile(r"<\|reserved_special_token_\d+\|>")
+_SPECIAL_TOKEN_NESTED_RE = re.compile(
+    r"<\|(?:im_start|im_end|endoftext|begin_of_text|end_of_text|start_header_id|"
+    r"end_header_id|eot_id|python_tag|eom_id|channel|message|return|call)"
+    + re.escape(_SPECIAL_TOKEN_REPLACEMENT) + r"\|>"
+)
+
+
+def _sanitize_special_tokens(text: str) -> str:
+    """Replace chat-template special-token literals; repeats until a nested form (a token
+    split by an inner token) is gone. Output depends only on the input text."""
+    while True:
+        previous = text
+        for literal in _SPECIAL_TOKEN_LITERALS:
+            text = text.replace(literal, _SPECIAL_TOKEN_REPLACEMENT)
+        text = _SPECIAL_TOKEN_RESERVED_RE.sub(_SPECIAL_TOKEN_REPLACEMENT, text)
+        text = _SPECIAL_TOKEN_NESTED_RE.sub(_SPECIAL_TOKEN_REPLACEMENT, text)
+        if text == previous:
+            return text
+
+
+def sanitize_untrusted_special_tokens(api_messages: list) -> bool:
+    """Strip special-token literals from the text of user and tool rows (wire copy, in place)."""
+    found = False
+    for msg in api_messages:
+        if not isinstance(msg, dict) or msg.get("role") not in ("user", "tool"):
+            continue
+        content = msg.get("content")
+        if isinstance(content, str):
+            found |= _fix_str_field(msg, "content", _sanitize_special_tokens)
+        elif isinstance(content, list):
+            for part in content:
+                if isinstance(part, dict):
+                    found |= _fix_str_field(part, "text", _sanitize_special_tokens)
+    return found
+
+
 # OpenAI / Anthropic / Responses all bound ``function.name`` to this; one poisoned stored name
 # (``multi_tool_use.parallel``, a shell command a weak model put in ``name``) 400s every later
 # request on a strict endpoint (#51944).

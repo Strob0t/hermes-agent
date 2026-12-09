@@ -53,6 +53,7 @@
   "security.camel_guard.enabled",
   "security.camel_guard.mode",
   "security.redact_mcp_results",
+  "security.sanitize_special_tokens",
   "skills.retrieval.enabled",
   "skills.retrieval.top_k",
   "tool_loop_guardrails.hard_stop_after.repeated_result",

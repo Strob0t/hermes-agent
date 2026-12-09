@@ -853,3 +853,13 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_usage_served_model_line.py
 - keywords: usage, served model, context window, routing proxy
 - decision: fork (reduced port of fork-mining finding f56cd9023313; display only, no behaviour change, no config key; en and de text, other locales carry the English text because the placeholder parity test needs the key)
+
+## Strip chat-template special tokens from untrusted text
+- purpose: With the opt-in key, chat-template special tokens (`<|im_start|>`, `[INST]`, `<<SYS>>`, reserved tokens, nested forms) in user and tool text are replaced by `[REMOVED_SPECIAL_TOKEN]` in the request copy. The stored history is not changed.
+- finding: 21ce6bbb0eb4
+- commits: this commit ("fork: strip chat-template special tokens from untrusted text (finding 21ce6bbb0eb4)")
+- files: M agent/message_sanitization.py; M agent/turn_request_assembly.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md; M local-tests/fork_surface.json
+- tests: local-tests/test_special_token_sanitization.py
+- config: security.sanitize_special_tokens
+- keywords: special tokens, chat template, role spoofing, sanitize
+- decision: fork (reduced port of fork-mining finding 21ce6bbb0eb4; behind an opt-in key, default off; applied on the wire copy only, so history bytes stay stable)
