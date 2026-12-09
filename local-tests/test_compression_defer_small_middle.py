@@ -63,7 +63,7 @@ def test_on_defers_small_middle_without_aux_call():
 
 
 def test_off_still_summarizes():
-    c, msgs, out, gen = _run(False)
+    c, _, _, gen = _run(False)
     gen.assert_called_once()
     assert c._last_reclaim_deferred is False
 

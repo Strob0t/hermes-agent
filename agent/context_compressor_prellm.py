@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any, Dict, List
+from typing import TYPE_CHECKING, Any, Dict, List
 
 from agent.model_metadata import estimate_messages_tokens_rough
 from hermes_cli.config import cfg_get, load_config
@@ -26,6 +26,14 @@ class PreLlmSkipMixin:
     """Decides, before the summary call, whether compress() should skip the summary model."""
 
     _last_reclaim_deferred = False
+    if TYPE_CHECKING:  # attributes the host class provides
+        context_length: int
+        max_tokens: int | None
+        threshold_tokens: int
+        quiet_mode: bool
+
+        @staticmethod
+        def _effective_input_window(context_length: int, max_tokens: int | None) -> int: ...
 
     def _set_fallback_probe_at(self, at: float) -> None:
         """Set the summary-model probe deadline, persisting on change only (0 = unarmed) so a rebuilt

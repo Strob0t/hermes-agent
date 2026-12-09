@@ -115,3 +115,16 @@ def stream(url: str, *, headers=None, params=None, timeout=10.0, verify=None):
 def get(url: str, *, headers=None, params=None, timeout=10.0, verify=None):
     with stream(url, headers=headers, params=params, timeout=timeout, verify=verify) as response:
         return response
+
+
+def read_timeout_stops_probe(exc: BaseException) -> bool:
+    """Opt-in ``agent.local_probe_stop_on_read_timeout``: a read timeout ends the local-server fingerprint waterfall."""
+    import httpx
+
+    if not isinstance(exc, httpx.ReadTimeout):
+        return False
+    try:
+        from hermes_cli.config import cfg_get, load_config
+        return bool(cfg_get(load_config(), "agent", "local_probe_stop_on_read_timeout", default=False))
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default
+        return False
