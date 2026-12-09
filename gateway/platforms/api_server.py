@@ -2036,8 +2036,8 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
                     current_host = parsed.hostname
                 if parsed.port:
                     current_port = str(parsed.port)
-            except Exception:  # health: allow BLE001 S110 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
-                pass
+            except ValueError:
+                current_host, current_port = authority, ""
             host = forced_host or current_host
             port = forced_port or current_port
             if ":" in host and not host.startswith("["):

@@ -100,7 +100,6 @@ _REFRESH_COOLDOWN_MAX_SECONDS = 600.0
 
 
 @dataclass
-
 class _RetryBudget:
     initial_retries: int = 0
     backoff: float = 1.0

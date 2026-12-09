@@ -74,7 +74,7 @@ def cli_case(hist, goal, sid):
     assert state.goal == goal
     return {'prompt': prompt, 'prompt_chars': len(prompt), 'state_goal_preserved': state.goal == goal,
             'history_unchanged': c.conversation_history == before,
-            'continuation_still_contains_full_goal': goal in goals.GoalManager(sid).next_continuation_prompt()}  # ty: ignore[unsupported-operator]  # goal is a str in this probe
+            'continuation_still_contains_full_goal': (_cont := goals.GoalManager(sid).next_continuation_prompt()) is not None and goal in _cont}
 
 output['cli_literal_witness'] = cli_case(history, original, tag+'-cli')
 output['cli_empty_control'] = cli_case([], 'Ship the release', tag+'-empty')

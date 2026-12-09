@@ -979,6 +979,19 @@ skills:
 
 When on, skill writes are staged under `~/.hermes/pending/skills/` and reviewed with `/skills pending`, `/skills diff <id>`, `/skills approve <id>`, `/skills reject <id>` — from the CLI or any messaging platform. Toggle at runtime with `/skills approval on|off`. Memory has the same gate (`memory.write_approval`, below). Neither gate covers direct edits by the generic file tools or the terminal. Full walkthrough: [Gating agent skill writes](./features/skills.md#gating-agent-skill-writes-skillswrite_approval).
 
+### BM25 skill retrieval
+
+`skills.retrieval` turns on an opt-in per-turn skill hint. Each turn, Hermes ranks the loadable skills against the user message with BM25 and adds the names and descriptions of the best matches to the API copy of that message. The stored message and the system-prompt skill index do not change.
+
+```yaml
+skills:
+  retrieval:
+    enabled: false   # default: false (off, no added tokens)
+    top_k: 3         # default: 3, range 1..5 (other values are clamped)
+```
+
+Hermes reads these settings one time at agent start. When a key is absent, the env vars `HERMES_SKILL_RETRIEVAL=on|off` and `HERMES_SKILL_RETRIEVAL_TOP_K=<int>` are used; the config key wins.
+
 ## Memory Configuration
 
 ```yaml
