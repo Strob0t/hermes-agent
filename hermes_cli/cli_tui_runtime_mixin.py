@@ -5,6 +5,8 @@ Mixin split out of ``cli.py``; bound onto ``HermesCLI`` via the MRO.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any
+
 import errno
 import logging
 import os
@@ -27,6 +29,9 @@ logger = logging.getLogger("cli")
 
 class CLITuiRuntimeMixin:
     """Classic-TUI run loop phases: input processing, after-turn bookkeeping, startup banner/prewarm/maintenance, prompt_toolkit application build, signal handlers and shutdown."""
+
+    if TYPE_CHECKING:  # attributes the host class provides
+        _apply_owner_message_to_goal: Any
 
     def _tui_process_loop(self):
         """REPL worker thread: drain ``_pending_input``, run idle housekeeping, dispatch each input."""

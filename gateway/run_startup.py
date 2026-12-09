@@ -93,6 +93,9 @@ def _own_policy_envs(platform) -> Optional[tuple]:
 class GatewayStartupMixin:
     """Startup sequence, resume/restore and handoff methods for GatewayRunner."""
 
+    if TYPE_CHECKING:  # attributes the host class provides
+        _resume_interrupted_goals: Any
+
     @staticmethod
     def _log_agent_budget() -> None:
         """Report the ENFORCED per-turn budget: ``agent.max_turns`` is bridged into

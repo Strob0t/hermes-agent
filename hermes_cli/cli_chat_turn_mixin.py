@@ -18,7 +18,7 @@ from functools import cached_property
 from pathlib import Path
 from rich import box as rich_box
 from rich.panel import Panel
-from typing import Optional
+from typing import TYPE_CHECKING, Optional, Any
 
 from agent.i18n import t
 
@@ -48,6 +48,9 @@ def _program_outcome(result):
 
 class CLIChatTurnMixin:
     """chat() and its per-turn phase helpers."""
+
+    if TYPE_CHECKING:  # attributes the host class provides
+        _inference_total_seconds: Any
 
     # Last completed turn's raw agent result. chat() returns only the rendered
     # response string, so one-shot callers that must map an outcome onto a

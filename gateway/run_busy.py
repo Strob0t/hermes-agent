@@ -8,7 +8,7 @@ for GatewayRunner (mixin bound via the MRO).
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 import asyncio
 import contextlib
 import contextvars
@@ -104,6 +104,10 @@ def _same_chat_key_slots(
 
 class GatewayBusySessionMixin:
     """Busy-session queueing, slot claims, slash dispatch tables, destructive-slash confirmation."""
+
+    if TYPE_CHECKING:  # attributes the host class provides
+        _BUSY_QUEUE_MAX_PENDING: Any
+        _session_state: Any
 
     def _queue_during_drain_enabled(self, busy_input_mode: Optional[str] = None) -> bool:
         # "queue"/"steer" mean messages survive a restart (queued for the new process); "interrupt" drops.

@@ -7,6 +7,8 @@ mirrors the CLI's _stream_delta state machine; tag primitives are shared with
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any
+
 import logging
 
 from agent.think_scrubber import THINK_CLOSE_TAGS, THINK_OPEN_TAGS
@@ -17,6 +19,9 @@ logger = logging.getLogger("gateway.stream_consumer")
 
 class StreamThinkFilterMixin:
     """Progressive <think>-tag suppression over streamed deltas."""
+
+    if TYPE_CHECKING:  # attributes the host class provides
+        _tool_call_scrubber: Any
 
     _OPEN_THINK_TAGS = THINK_OPEN_TAGS
     _CLOSE_THINK_TAGS = THINK_CLOSE_TAGS

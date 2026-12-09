@@ -36,6 +36,16 @@ logger = logging.getLogger("gateway.run")
 class GatewayGoalsMixin:
     """Goal/heartbeat continuation, post-turn hooks and loop-wakeup watcher methods for GatewayRunner."""
 
+    if TYPE_CHECKING:  # attributes the host class provides
+        _delivery_adapter_for: Any
+        _enqueue_fifo: Any
+        _primary_adapters: Any
+        _restored_source: Any
+        _run_in_executor_with_context: Any
+        _session_key_for_source: Any
+        _snapshot_running_agents: Any
+        session_store: Any
+
     # ── /goal — persistent cross-turn goals (Ralph-style loop) ──────────
     def _goal_max_turns_from_config(self) -> int:
         """Configured /goal turn budget; the same reader as the goal tools. GatewayRunner.config is a

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from agent.compression_marker import ELISION_MARKER_MAX_LEN, elide_middle
 
@@ -67,6 +67,12 @@ def fallback_injected_context(turns: list[dict[str, Any]], max_chars: int) -> st
 
 
 class SummaryEvidenceMixin:
+    if TYPE_CHECKING:  # attributes the host class provides
+        _CONTENT_HEAD: Any
+        _CONTENT_MAX: Any
+        _CONTENT_TAIL: Any
+        _render_tool_call_for_summary: Any
+
     def _serialize_records_for_summary(self, turns: list[dict[str, Any]]) -> list[str]:
         """Serialize redacted display text and separately labelled prior injected context."""
         from agent.agent_runtime_helpers import strip_think_blocks

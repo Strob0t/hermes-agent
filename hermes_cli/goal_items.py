@@ -25,6 +25,20 @@ _ITEM_PROGRESS_FIELD_CHARS = 500
 class GoalItemsMixin:
     """Item methods of ``GoalManager``; they use its ``_state``, ``_save`` and judge helpers."""
 
+    if TYPE_CHECKING:  # attributes the host class provides
+        _budget_pause: Any
+        _judge_failure_pause: Any
+        _judge_target: Any
+        _limit_pause: Any
+        _park_on_background: Any
+        _pause_decision: Any
+        _record_judge_failures: Any
+        _require_goal: Any
+        _save: Any
+        _state: Any
+        await_go: Any
+        next_continuation_prompt: Any
+
     # --- goals.multi goal items ---------------------------------------
     # Small, stable surface: the model-facing tools call exactly these.
 
