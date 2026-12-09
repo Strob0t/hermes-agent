@@ -50,6 +50,14 @@ def _say(text, role="user"):
     return {"role": role, "content": text}
 
 
+def _receipt():
+    now = "2026-11-28T12:25:08+00:00"
+    return {"profile_id": "default", "principal_id": "local", "request_id": "req-1", "session_id": LOGICAL,
+            "route": "local", "legacy_session_id": LOGICAL, "lineage": [LOGICAL, RESET],
+            "entry": {"session_id": RESET, "created_at": now, "updated_at": now, "origin": {"chat_id": "chat-1"}},
+            "policy": {"source": "desktop", "model": None, "cwd": None, "request_json": ""}}
+
+
 def _seed_reset_chat(home):
     with open_persistence(profile_scope(home=home)) as store:
         seed_session(store, LOGICAL, "desktop", end_reason="session_reset")
@@ -59,7 +67,10 @@ def _seed_reset_chat(home):
         seed_messages(store, RESET, _say("new question"), _say("new answer", "assistant"))
     with sqlite3.connect(home / "state.db") as db:
         db.execute("INSERT OR REPLACE INTO state_meta (key, value) VALUES (?, ?)",
-                   (f"gateway.local_policy.v1:{LOGICAL}", json.dumps({"entry": {"session_id": RESET}})))
+                   (f"gateway.local_policy.v1:{LOGICAL}", json.dumps(_receipt())))
+        legacy = {k: _receipt()[k] for k in ("session_id", "profile_id", "principal_id", "legacy_session_id")}
+        db.execute("INSERT OR REPLACE INTO state_meta (key, value) VALUES (?, ?)",
+                   (f"gateway.local_legacy.v1:{LOGICAL}", json.dumps(legacy)))
 
 
 def _client():
@@ -77,7 +88,7 @@ def _read(client, sid):
 def _timeline_sid(home, sid):
     from hermes_cli.web_routers.sessions import _timeline_session_id
     with open_persistence(profile_scope(home=home)) as store:
-        return _timeline_session_id(store, sid, "default")
+        return _timeline_session_id(store, sid, "default")[0]
 
 
 class RestCurrentSegmentTest(unittest.TestCase):
