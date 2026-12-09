@@ -825,3 +825,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - keywords: compression, defer, expected savings, middle window, summary call
 - decision: fork (port of fork-mining finding 67358932c1b4; behind an opt-in key, default off; lives in PreLlmSkipMixin next to _feasibility_skip)
 
+
+## Merged user turns keep the api_content sidecar
+- purpose: When adjacent plain-text user turns are merged (sequence repair, micro compaction), the merged row rebuilds its api_content sidecar from each row's wire text, so injected context is still replayed.
+- finding: d22996c61afa
+- commits: this commit ("fork: keep api_content when user turns are merged (finding d22996c61afa)")
+- files: M session_rules/turns.py; M agent/micro_compaction.py
+- tests: local-tests/test_merged_user_api_content.py
+- keywords: api_content, sidecar, merge, user turns, replay
+- decision: fork (port of fork-mining finding d22996c61afa; bug fix, no config key)

@@ -186,6 +186,23 @@ def carry_summary_into_replay_sidecars(msg: dict[str, Any], *, prefix: str = "",
             msg["codex_message_items"] = carried
 
 
+def merge_user_text_content(first: dict[str, Any], second: dict[str, Any]) -> bool:
+    """Merge the text of adjacent plain-text user rows into ``first``. The ``api_content`` sidecar is
+    rebuilt from each row's wire text, so injected context survives the merge. Returns whether the
+    stored row of ``first`` changed."""
+    first_text, second_text = first.get("content", ""), second.get("content", "")
+    first_sidecar = first.get("api_content") if isinstance(first.get("api_content"), str) else None
+    second_sidecar = second.get("api_content") if isinstance(second.get("api_content"), str) else None
+    content = "\n\n".join(filter(None, (first_text, second_text)))
+    first["content"] = content
+    drop_stale_api_content(first)
+    if first_sidecar or second_sidecar:
+        wire = "\n\n".join(filter(None, (first_sidecar or first_text, second_sidecar or second_text)))
+        if wire != content:
+            first["api_content"] = wire
+    return content != first_text or first_sidecar != first.get("api_content")
+
+
 def drop_stale_api_content(msg: dict[str, Any]) -> None:
     """Invalidate the replay sidecars of a message whose content was rewritten: the converters
     send them instead of ``content``, so a stale one resends what the rewrite changed (cost is one
@@ -1672,24 +1689,18 @@ def _merge_consecutive_users(messages: list[dict]) -> tuple[list[dict], int]:
             and _plain_text(prev.get("content", "")) and _plain_text(msg.get("content", ""))
             and bool(prev.get("observed")) == bool(msg.get("observed"))
         ):
-            prev_content, new_content = prev.get("content", ""), msg.get("content", "")
-            merged_content = (
-                (prev_content + "\n\n" + new_content) if prev_content and new_content else (prev_content or new_content)
-            )
-            had_api_sidecar = "api_content" in prev
+            prev_content = prev.get("content", "")
+            content_changed = merge_user_text_content(prev, msg)
             # Read before the marker is popped below. An unpersisted turn folded in ends the claim:
             # the dict no longer stands for durable rows only.
             if (prev.get(_DB_PERSISTED_MARKER) or prev.get(MERGED_DURABLE_ROWS)) and msg.get(_DB_PERSISTED_MARKER):
                 prev[MERGED_DURABLE_ROWS] = int(prev.get(MERGED_DURABLE_ROWS) or 1) + 1
             else:
                 prev.pop(MERGED_DURABLE_ROWS, None)
-            prev["content"] = merged_content
             # The clean-text persist override must replace only the absorbed turn, never the
             # unanswered text before it; kept across replay passes (an empty turn absorbs too).
             if prev_content:
                 prev[MERGED_TURN_PREFIX] = prev_content
-            # Merged content invalidates the api_content sidecar; drop it so replay cannot use stale bytes.
-            drop_stale_api_content(prev)
             # A display-marker row (e.g. a model-switch marker persisted as role=user on
             # purpose) merging with a plain user row must not bury the plain row's
             # addressable identity: keeping the marker's display_kind hides the merged pair
@@ -1717,7 +1728,7 @@ def _merge_consecutive_users(messages: list[dict]) -> tuple[list[dict], int]:
                 prev.pop(_DB_PERSISTED_MARKER, None)
             # Pop the persist marker only when the durable row actually changed: a merge that
             # reproduces the persisted bytes (e.g. an empty incoming turn) keeps its stamp.
-            if merged_content != prev_content or had_api_sidecar:
+            if content_changed:
                 prev.pop(_DB_PERSISTED_MARKER, None)
             _remember_absorbed_row(prev, msg, folded=True)
             repairs += 1

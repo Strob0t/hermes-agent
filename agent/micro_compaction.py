@@ -549,7 +549,7 @@ class MicroCompactionMixin:
         """Merge consecutive plain-text real user turns left by a supersede. Same ``\\n\\n`` join as
         ``repair_message_sequence`` pass 2, done here so the marker and cursor are never collateral
         damage of the downstream repair. Lists untouched."""
-        from session_rules.turns import drop_stale_api_content
+        from session_rules.turns import merge_user_text_content
 
         def _plain_user(m: Any) -> bool:
             return (
@@ -561,8 +561,7 @@ class MicroCompactionMixin:
         for msg in result:
             prev = merged[-1] if merged else None
             if prev is not None and _plain_user(msg) and _plain_user(prev):
-                prev["content"] = "\n\n".join(c for c in (prev["content"], msg["content"]) if c)
-                drop_stale_api_content(prev)  # merged content invalidates the api_content sidecar
+                merge_user_text_content(prev, msg)
                 # The originals stay in display history as compacted rows; showing the join too
                 # would paint every merged input twice on resume.
                 prev["display_metadata"] = {**(prev.get("display_metadata") or {}),
