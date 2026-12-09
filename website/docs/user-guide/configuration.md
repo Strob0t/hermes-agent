@@ -2481,6 +2481,13 @@ agent:
   recover_text_tool_calls: true
 ```
 
+`agent.thinking_loop_nudge` (default `false`) breaks a thinking loop. When a reply has no tool call and its reasoning repeats itself (near-duplicate paragraphs, a phrase such as "but wait" that starts 2 paragraphs, or 3 reasoning-only replies in a row that overlap), the reply stays as an interim row and 1 nudge row asks the model to try a different approach or act. At most 2 nudges per turn:
+
+```yaml
+agent:
+  thinking_loop_nudge: true
+```
+
 `agent.execution_receipts.enabled` (default `false`) turns on per-turn execution receipts. Each turn of the main loop then writes one JSON file below `<HERMES_HOME>/runtime/turn-execution-receipts/<sha256 of session id>/<sha256 of turn id>.json`. It lists each provider request that reached the provider callback, each top-level tool dispatch (tool call IDs are hashed), and the decision of each execution middleware frame (opaque registration IDs only, no plugin names). The receipt is finalized on every exit path of the turn: normal end, exception and interrupt (`final_status` is `completed`, `failed`, `interrupted` or `incomplete`). The file has mode `0600`, is written atomically and never replaces an existing receipt. With the default `false` no receipt is written:
 
 ```yaml

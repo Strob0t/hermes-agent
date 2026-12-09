@@ -198,6 +198,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "false_stop_detection": "off",
         # Move <tool_call>{"name","arguments"}</tool_call> text of a reply without native tool calls into tool_calls (known tool names only).
         "recover_text_tool_calls": False,
+        # One nudge row (max 2 per turn) when a reply repeats its own reasoning without a tool call or new text.
+        "thinking_loop_nudge": False,
         # Opt-in: one owner-only (0o600) receipt per turn under <HERMES_HOME>/runtime/
         # turn-execution-receipts/ with the provider requests, tool dispatches and execution
         # middleware decisions Hermes observed. Written atomically, never replaces an existing file.

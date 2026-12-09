@@ -16,6 +16,7 @@ from agent.false_stop import (
     FALSE_STOP_NUDGE, MAX_FALSE_STOP_NUDGES, build_false_stop_nudge, false_stop_detection_enabled,
 )
 from agent.message_metadata import append_message
+from agent.thinking_loop import THINKING_LOOP_NUDGE, build_thinking_loop_nudge, thinking_loop_nudge_enabled
 from agent.reasoning_promotion import answer_in_reasoning_capability, should_promote_reasoning_to_final
 from agent.repetition_guard import STOP_PATH_MIN_CHARS, is_runaway_repetition
 from agent.stream_delivery import publish_held_final_row, settle_handoff_hold
@@ -439,6 +440,10 @@ def finish_text_response(  # health: allow CC -- fork branches over the target; 
         _continuation_kind = "false_stop"
     elif codex_ack_continuations < 2 and _verification_gate_nudge(agent, user_message, messages):
         _continuation_kind = "verification"
+    elif thinking_loop_nudge_enabled() and build_thinking_loop_nudge(
+        agent._build_assistant_message(assistant_message, "incomplete"), messages,
+    ):
+        _continuation_kind = "thinking_loop"
     else:
         _continuation_kind = None
     if _continuation_kind:
@@ -464,6 +469,8 @@ def finish_text_response(  # health: allow CC -- fork branches over the target; 
             agent._verification_gate_retried = True
             codex_ack_continuations += 1
             logger.info("Verification gate: no-tool final answer to an evidence prompt — nudging once")
+        elif _continuation_kind == "thinking_loop":
+            logger.info("Thinking loop detected - nudging model to change its approach")
         elif _continuation_kind == "false_stop":
             agent._false_stop_nudges = getattr(agent, "_false_stop_nudges", 0) + 1
             logger.info(
@@ -485,6 +492,7 @@ def finish_text_response(  # health: allow CC -- fork branches over the target; 
                 _DEGENERATE_FINAL_NUDGE if _continuation_kind == "degenerate"
                 else _POST_TOOL_PLACEHOLDER_NUDGE if _continuation_kind == "placeholder"
                 else FALSE_STOP_NUDGE if _continuation_kind == "false_stop"
+                else THINKING_LOOP_NUDGE if _continuation_kind == "thinking_loop"
                 else _VERIFICATION_NUDGE if _continuation_kind == "verification"
                 else _CODEX_ACK_CONTINUATION_NUDGE
             ),

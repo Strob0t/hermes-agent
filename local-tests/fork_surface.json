@@ -14,6 +14,7 @@
   "agent.retry_base_delay",
   "agent.retry_max_delay",
   "agent.steer_defers_pending_tools",
+  "agent.thinking_loop_nudge",
   "agent.verification_gate",
   "compression.defer_when_middle_too_small",
   "compression.warning_enabled",

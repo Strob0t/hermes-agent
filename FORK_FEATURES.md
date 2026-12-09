@@ -882,3 +882,13 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_cooldown_classification.py
 - keywords: cooldown, model_cooldown, credential_quota, kanban, exit trailer, reset_after
 - decision: fork (reduced port of fork-mining finding 8b9192bf7f70; no config key: only failed rate-limit turns and Kanban exit metadata change)
+
+## Thinking-loop nudge
+- purpose: With the opt-in key, a reply with no tool call whose reasoning repeats itself (near-duplicate paragraphs, a recurring starter such as "but wait", or 3 overlapping reasoning-only replies) stays as an interim row and 1 nudge row asks the model to change its approach. At most 2 nudges per turn. Reduced port: the progressive summarization of the source (`context_compressor.py`, `conversation_compression.py`) is not ported. The source never called its helper (import bug); here it is called from `finish_text_response` in `agent/turn_final_response.py` (the finish step that `agent/conversation_loop.py` runs), next to the false-stop nudge.
+- finding: 8be10f2a5cc3
+- commits: this commit ("fork: thinking-loop nudge (finding 8be10f2a5cc3)")
+- files: A agent/thinking_loop.py; M agent/turn_final_response.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md; M local-tests/fork_surface.json
+- tests: local-tests/test_thinking_loop_nudge.py
+- config: agent.thinking_loop_nudge
+- keywords: thinking loop, repetitive reasoning, nudge, anti-looping
+- decision: fork (reduced port of fork-mining finding 8be10f2a5cc3; behind an opt-in key, default off)
