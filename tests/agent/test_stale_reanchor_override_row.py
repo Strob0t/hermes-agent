@@ -20,9 +20,9 @@ STEER = "A (recommended): keep the workbench path"
 def _agent(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     from run_agent import AIAgent
-    from hermes_state import SessionDB
+    from persistence_assembly import open_persistence, profile_scope
 
-    return AIAgent(session_db=SessionDB(db_path=tmp_path / "state.db"),
+    return AIAgent(persistence=open_persistence(profile_scope(home=tmp_path), eager=True),
                    model="test-model", provider="openai-compat", api_key="test",
                    base_url="http://127.0.0.1:1/v1", max_iterations=4,
                    quiet_mode=True, skip_context_files=True, skip_memory=True)
@@ -37,7 +37,7 @@ def _later_row(kind):
 
 
 def _user_rows(agent):
-    return [m.get("content") for m in agent._session_db.get_messages(agent.session_id) if m.get("role") == "user"]
+    return [m.get("content") for m in (r.as_wire_row() for r in agent._session_db.messages.read_transcript(agent.session_id)) if m.get("role") == "user"]
 
 
 @pytest.mark.parametrize("kind", ["pre_stop", "steer"])
