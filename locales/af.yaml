@@ -565,6 +565,7 @@ gateway:
     label_cost_included: "Koste: ingesluit"
     label_context: "Konteks: {used} / {total} ({pct}%)"
     label_compressions: "Saamperserings: {count}"
+    label_served_model: "Served model: `{model}` ({window} token window)"
     label_prompt_cache: "Prompt-kas: {state}"
     cache_live: "lewendig, {remaining} oor (tot {until})"
     cache_cold: "koud (die volgende boodskap verwerk die volle prompt weer)"

@@ -568,6 +568,7 @@ gateway:
     label_cost_included: "Költség: belefoglalva"
     label_context: "Kontextus: {used} / {total} ({pct}%)"
     label_compressions: "Tömörítések: {count}"
+    label_served_model: "Served model: `{model}` ({window} token window)"
     label_prompt_cache: "Prompt-gyorsítótár: {state}"
     cache_live: "aktív, még {remaining} ({until}-ig)"
     cache_cold: "hideg (a következő üzenet a teljes promptot újra feldolgozza)"

@@ -565,6 +565,7 @@ gateway:
     label_cost_included: "Costo: incluso"
     label_context: "Contesto: {used} / {total} ({pct}%)"
     label_compressions: "Compressioni: {count}"
+    label_served_model: "Served model: `{model}` ({window} token window)"
     label_prompt_cache: "Cache del prompt: {state}"
     cache_live: "attiva, restano {remaining} (fino alle {until})"
     cache_cold: "fredda (il prossimo messaggio rielabora tutto il prompt)"

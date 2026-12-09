@@ -565,6 +565,7 @@ gateway:
     label_cost_included: "التكلفة: مشمولة"
     label_context: "السياق: {used} / {total} ({pct}%)"
     label_compressions: "عمليات الضغط: {count}"
+    label_served_model: "Served model: `{model}` ({window} token window)"
     label_prompt_cache: "ذاكرة الموجّه المؤقتة: {state}"
     cache_live: "نشطة، متبقٍّ {remaining} (حتى {until})"
     cache_cold: "باردة (الرسالة التالية ستعيد معالجة الموجّه كاملًا)"

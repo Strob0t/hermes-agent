@@ -565,6 +565,7 @@ gateway:
     label_cost_included: "費用：已包含"
     label_context: "上下文：{used} / {total}（{pct}%）"
     label_compressions: "壓縮次數：{count}"
+    label_served_model: "Served model: `{model}` ({window} token window)"
     label_prompt_cache: "提示快取：{state}"
     cache_live: "有效，剩餘 {remaining}（至 {until}）"
     cache_cold: "已失效（下一則訊息將重新處理完整提示）"

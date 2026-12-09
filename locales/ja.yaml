@@ -565,6 +565,7 @@ gateway:
     label_cost_included: "コスト: 含まれています"
     label_context: "コンテキスト: {used} / {total} ({pct}%)"
     label_compressions: "圧縮回数: {count}"
+    label_served_model: "Served model: `{model}` ({window} token window)"
     label_prompt_cache: "プロンプトキャッシュ: {state}"
     cache_live: "有効、残り {remaining}（{until} まで）"
     cache_cold: "期限切れ（次のメッセージでプロンプト全体を再処理します）"

@@ -565,6 +565,7 @@ gateway:
     label_cost_included: "Вартість: включено"
     label_context: "Контекст: {used} / {total} ({pct}%)"
     label_compressions: "Стиснень: {count}"
+    label_served_model: "Served model: `{model}` ({window} token window)"
     label_prompt_cache: "Кеш промпту: {state}"
     cache_live: "активний, лишилося {remaining} (до {until})"
     cache_cold: "холодний (наступне повідомлення заново обробить увесь промпт)"

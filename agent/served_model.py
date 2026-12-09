@@ -100,6 +100,18 @@ def session_window_or(default: int, *keys: Any) -> int:
     return found[1]
 
 
+def served_model_usage_fields(agent: Any) -> Optional[tuple[str, int]]:
+    """(served model, context window) for the /usage line, or ``None`` when no response named a served
+    model or the window is unknown. Reads what ``apply_served_window`` already set; changes nothing."""
+    served = getattr(agent, "last_served_model", None)
+    window = getattr(getattr(agent, "context_compressor", None), "context_length", None)
+    if not isinstance(served, str) or not served.strip():
+        return None
+    if not isinstance(window, int) or isinstance(window, bool) or window <= 0:
+        return None
+    return served.strip(), window
+
+
 def apply_session_window(agent: Any) -> None:
     """Before a turn: set the compressor window to the window of the model that served the session last."""
     try:

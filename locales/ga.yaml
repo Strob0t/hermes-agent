@@ -565,6 +565,7 @@ gateway:
     label_cost_included: "Costas: san áireamh"
     label_context: "Comhthéacs: {used} / {total} ({pct}%)"
     label_compressions: "Dlúthuithe: {count}"
+    label_served_model: "Served model: `{model}` ({window} token window)"
     label_prompt_cache: "Taisce an phrompa: {state}"
     cache_live: "beo, {remaining} fágtha (go dtí {until})"
     cache_cold: "fuar (athphróiseálfaidh an chéad teachtaireacht eile an prompa iomlán)"

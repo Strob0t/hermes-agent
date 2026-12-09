@@ -844,3 +844,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - config: compression.warning_enabled, compression.warning_threshold, compression.warning_message
 - keywords: context fill, warning, compression threshold, status
 - decision: fork (port of fork-mining finding 1782f79fc848; behind an opt-in key, default off; emitted through _emit_warning)
+
+## /usage line with the served model and its window
+- purpose: /usage shows 1 line with the model that served the session (routing-proxy header) and the context window. No line without a served model. The fork re-budgets the window in agent/served_model.py; agent/adaptive_context.py is not ported.
+- finding: f56cd9023313
+- commits: this commit ("fork: /usage line with served model and window (finding f56cd9023313)")
+- files: M agent/served_model.py; M gateway/slash_commands_status.py; M locales/*.yaml
+- tests: local-tests/test_usage_served_model_line.py
+- keywords: usage, served model, context window, routing proxy
+- decision: fork (reduced port of fork-mining finding f56cd9023313; display only, no behaviour change, no config key; en and de text, other locales carry the English text because the placeholder parity test needs the key)

@@ -565,6 +565,7 @@ gateway:
     label_cost_included: "비용: 포함됨"
     label_context: "컨텍스트: {used} / {total} ({pct}%)"
     label_compressions: "압축: {count}"
+    label_served_model: "Served model: `{model}` ({window} token window)"
     label_prompt_cache: "프롬프트 캐시: {state}"
     cache_live: "활성, {remaining} 남음 ({until}까지)"
     cache_cold: "만료됨 (다음 메시지에서 전체 프롬프트를 다시 처리합니다)"
