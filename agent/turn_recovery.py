@@ -1308,6 +1308,11 @@ def max_retries_exhausted_result(
         # Present only for billing walls: (provider, billing_url, is_nous, message).
         "billing_block": _billing_block,
     })
+    _cooldown_context = getattr(classified, "error_context", None) or {}
+    if isinstance(_cooldown_context, dict) and _cooldown_context.get("cooldown_kind"):
+        result["cooldown_kind"] = _cooldown_context["cooldown_kind"]
+        if _cooldown_context.get("reset_at") is not None:
+            result["reset_after"] = _cooldown_context["reset_at"]
     # Retry-exhaustion after partial delivery (#119001): the text was already
     # shown, so keep it as the reply (marked failed) instead of an error-only
     # turn — the gateway flags ``partial`` and surfaces retain the bubble.

@@ -95,6 +95,11 @@ def check_respawn_guard(
     ended_at = _kb._to_epoch(latest_run["ended_at"]) if infrastructure else None
     if rl_cooldown > 0 and ended_at is not None and (now - ended_at) < rl_cooldown:
         return "infrastructure_cooldown"
+    if latest_run is not None and latest_run["outcome"] == "cooldown_parked":
+        reset_after = _kb._json_dict(latest_run["metadata"]).get("reset_after")
+        if isinstance(reset_after, (int, float)) and now < float(reset_after):
+            return "cooldown_parked"
+        return None
     if latest_run is not None and latest_run["outcome"] == "rate_limited":
         if rl_cooldown <= 0:
             # Cooldown disabled — respawn immediately, skipping blocker_auth so

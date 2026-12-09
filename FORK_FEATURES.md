@@ -873,3 +873,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - config: agent.recover_text_tool_calls
 - keywords: text tool call, tool_call tag, recover, native tool calls
 - decision: fork (reduced port of fork-mining finding 6b44f1a5996a; behind an opt-in key, default off; the bare-JSON variants and the tool_choice change of the source are not ported)
+
+## Structured cooldown classification and Kanban exit metadata
+- purpose: A 429 with the code `model_cooldown`, `credential_quota` or `rate_limit_error` is classified before provider hooks, with the cooldown scope and the reset window (`reset_seconds`, `reset_at`). A failed turn result carries `cooldown_kind` and `reset_after`. The one-shot exit trailer of a Kanban worker carries both; the dispatcher parks the run (`cooldown_parked`, no failure count) until `reset_after`. Fallback routing of the source (`agent/turn_recovery.py`) is not ported: it is a large change and inert while `fallback_providers` is empty.
+- finding: 8b9192bf7f70
+- commits: this commit ("fork: structured cooldown classification and kanban exit metadata (finding 8b9192bf7f70)")
+- files: M agent/error_classifier.py; M agent/turn_recovery.py; M hermes_cli/cli_single_query.py; M hermes_cli/quiet_single_query.py; M hermes_cli/kanban_db_dispatch.py; M hermes_cli/kanban_db_respawn_guard.py; M hermes_cli/kanban_db.py; M hermes_cli/kanban_ops.py
+- tests: local-tests/test_cooldown_classification.py
+- keywords: cooldown, model_cooldown, credential_quota, kanban, exit trailer, reset_after
+- decision: fork (reduced port of fork-mining finding 8b9192bf7f70; no config key: only failed rate-limit turns and Kanban exit metadata change)

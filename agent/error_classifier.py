@@ -1142,6 +1142,14 @@ def _by_error_code(c: _Ctx) -> Optional[Verdict]:
     return verdict
 
 
+def _structured_cooldown(c: _Ctx) -> Optional[Verdict]:
+    """A structured cooldown code is authoritative whatever provider or model name a relay shows."""
+    kind = _COOLDOWN_CODES.get(c.code)
+    if kind is None:
+        return None
+    return _rate_limit_verdict(_rate_limit_reset_seconds(c.msg, c.body, c.headers), cooldown_kind=kind)
+
+
 def _by_message(c: _Ctx) -> Optional[Verdict]:
     """Message patterns when no status code settled it; status-less usage
     limits get the same disambiguation as 402."""
@@ -1208,7 +1216,7 @@ def _by_status(c: _Ctx) -> Optional[Verdict]:
 # HTTP status → MoA shapes → structured error code → message patterns → SSL → disconnect +
 # large session → transport types → unknown (retryable with backoff).
 _STAGES: Sequence[Callable[[_Ctx], Optional[Verdict]]] = (
-    _plugin_verdict, _profile_verdict, _provider_special_cases, _by_status, _moa_special_cases,
+    _structured_cooldown, _plugin_verdict, _profile_verdict, _provider_special_cases, _by_status, _moa_special_cases,
     _by_error_code, _by_message, _by_transport,
 )
 
@@ -1424,6 +1432,9 @@ def _status_429(c: _Ctx) -> Verdict:
     # A structured billing code is decisive: LiteLLM stamps
     # ``terminal_quota_exhausted`` (a hard cap, not throttling) on 429s, and
     # this handler always returns, so _by_error_code never sees the code.
+    cooldown_kind = _cooldown_kind(c)
+    if cooldown_kind is not None:
+        return _rate_limit_verdict(_rate_limit_reset_seconds(c.msg, c.body, c.headers), cooldown_kind=cooldown_kind)
     if c.code in _BILLING_ERROR_CODES:
         return _V_BILLING
     # Z.AI/Zhipu reuse 429 for server-wide overload: back off on the same
@@ -1451,7 +1462,7 @@ def _status_429(c: _Ctx) -> Verdict:
     # Carry the reset window so the terminal copy can name it instead of "wait a minute" (#89401).
     reset = _rate_limit_reset_seconds(c.msg, c.body, c.headers)
     if reset:
-        return _v(_R.rate_limit, **_ROTATE_FALLBACK, error_context={"reset_at": time.time() + reset})
+        return _rate_limit_verdict(reset)
     return _V_RATE_LIMIT
 
 
@@ -1721,6 +1732,31 @@ def names_quota_exhaustion(text: str) -> bool:
     if "usage_limit_reached" in msg or any(p in msg for p in _ACCOUNT_WALL_PATTERNS):
         return True
     return any(p in msg for p in _USAGE_LIMIT_PATTERNS) and not any(p in msg for p in _RATE_LIMIT_PATTERNS)
+
+
+_COOLDOWN_CODES = {
+    "model_cooldown": "model_cooldown",
+    "credential_quota": "credential_quota",
+    "rate_limit_error": "rate_limit_error",
+}
+
+
+def _cooldown_kind(c: _Ctx) -> Optional[str]:
+    """Cooldown scope of a 429: the structured code, else a code name in the message."""
+    kind = _COOLDOWN_CODES.get(c.code)
+    if kind is not None:
+        return kind
+    return next((scope for code, scope in _COOLDOWN_CODES.items() if code in c.msg), None)
+
+
+def _rate_limit_verdict(reset: Optional[float], *, cooldown_kind: Optional[str] = None) -> Verdict:
+    """429 verdict that keeps the reset window (``reset_seconds`` and ``reset_at``) and the cooldown scope."""
+    context: Dict[str, Any] = {}
+    if cooldown_kind is not None:
+        context.update(cooldown=True, cooldown_kind=cooldown_kind)
+    if reset:
+        context.update(reset_seconds=reset, reset_at=time.time() + reset)
+    return _v(_R.rate_limit, **_ROTATE_FALLBACK, error_context=context) if context else _V_RATE_LIMIT
 
 
 def _has_usage_limit_transient_signal(error_msg: str, body: dict, response_headers) -> bool:
