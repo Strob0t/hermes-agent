@@ -29,7 +29,7 @@ _ENV = patch.dict(os.environ, {"HERMES_HOME": tempfile.mkdtemp(prefix="hermes-ho
 def setUpModule():
     global MCPServerTask
     _ENV.start()
-    from tools.mcp.client import MCPServerTask
+    from tools.mcp.connection import MCPServerTask
 
 
 def tearDownModule():
