@@ -1,4 +1,4 @@
-"""Tests of the merge guard for compressed-summary user rows (finding 13e67eb236fe).
+"""Tests of the merge guard for compressed-summary user rows (findings 13e67eb236fe, efff2fc6c8bd).
 
 Context compression writes its summary as a user row flagged ``_compressed_summary``. That row is
 a structural anchor, so the two user-merge passes must never weld it to an adjacent user row:
@@ -70,6 +70,18 @@ class SanitizerMergeTest(_TempHome):
         self.assertEqual([m["content"] for m in out[1:]], [PROMPT, SUMMARY])
         self.assertTrue(out[2].get("_compressed_summary"))
 
+    def test_two_summary_rows_stay_separate(self):
+        msgs = [{"role": "system", "content": "sys"}, _summary_row(), _summary_row()]
+        out = drop_thinking_only_and_merge_users(msgs)
+        self.assertEqual([m["content"] for m in out[1:]], [SUMMARY, SUMMARY])
+        self.assertTrue(all(m.get("_compressed_summary") for m in out[1:]))
+
+    def test_falsy_summary_flag_still_merges(self):
+        msgs = [{"role": "system", "content": "sys"}, {**_plain_row("a"), "_compressed_summary": False}, _plain_row("b")]
+        out = drop_thinking_only_and_merge_users(msgs)
+        self.assertEqual(len(out), 2)
+        self.assertEqual(out[1]["content"], "a\n\nb")
+
 
 class RepairMergeTest(_TempHome):
     def test_plain_user_rows_still_merge(self):
@@ -90,6 +102,18 @@ class RepairMergeTest(_TempHome):
         repair_message_sequence(_Agent(), msgs)
         self.assertEqual([m["content"] for m in msgs[1:]], [PROMPT, SUMMARY])
         self.assertTrue(msgs[2].get("_compressed_summary"))
+
+    def test_two_summary_rows_stay_separate(self):
+        msgs = [{"role": "system", "content": "sys"}, _summary_row(), _summary_row()]
+        repair_message_sequence(_Agent(), msgs)
+        self.assertEqual([m["content"] for m in msgs[1:]], [SUMMARY, SUMMARY])
+        self.assertTrue(all(m.get("_compressed_summary") for m in msgs[1:]))
+
+    def test_falsy_summary_flag_still_merges(self):
+        msgs = [{"role": "system", "content": "sys"}, {**_plain_row("a"), "_compressed_summary": False}, _plain_row("b")]
+        repair_message_sequence(_Agent(), msgs)
+        self.assertEqual(len(msgs), 2)
+        self.assertEqual(msgs[1]["content"], "a\n\nb")
 
 
 if __name__ == "__main__":

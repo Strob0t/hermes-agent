@@ -614,7 +614,8 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 ## Merge guard for compressed-summary rows
 - purpose: Two adjacent user rows are never merged when one is a _compressed_summary row, so the summary stays a separate row.
 - finding: 13e67eb236fe
-- commits: 563c4f9848
+- finding: efff2fc6c8bd
+- commits: 563c4f9848; this commit ("fork: never merge LCM summary rows, add branch tests (finding efff2fc6c8bd)")
 - files: M agent/agent_runtime_helpers.py; M session_rules/turns.py
 - tests: local-tests/test_merge_guard_compressed_summary.py
 - config: none
