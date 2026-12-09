@@ -1,3 +1,4 @@
+import importlib.util
 import os
 import subprocess
 import tempfile
@@ -10,8 +11,19 @@ def git(repo, *a):
     return subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", *a],
                           check=True, capture_output=True, text=True, encoding="utf-8", timeout=120).stdout.strip()
 
+_spec = importlib.util.spec_from_file_location("fork_audit_under_test", SCRIPT)
+fork_audit = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(fork_audit)
+
 
 class ForkAuditTest(unittest.TestCase):
+    def test_unresolved_toolsets_diagnostic_is_not_an_entry(self):
+        old = '"tools": [\n "a"\n],\n"toolsets_unresolved": {\n "x": [\n  "gone"\n ]\n}\n'
+        new = '"tools": [\n "a"\n],\n"toolsets_unresolved": {}\n'
+        lost = fork_audit.surface_entries(old) - fork_audit.surface_entries(new)
+        self.assertEqual(lost, set())
+        self.assertIn(("\"tools\":", "["), fork_audit.surface_entries(new))
+
     def test_missing_line(self):
         with tempfile.TemporaryDirectory() as d:
             repo = os.path.join(d, "r")

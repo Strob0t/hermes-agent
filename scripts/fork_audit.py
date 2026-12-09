@@ -83,10 +83,23 @@ def run_surface(wt, home):
                        env=env, capture_output=True, text=True, encoding="utf-8-sig", errors="replace", check=False, timeout=600)
     if r.returncode:
         raise RuntimeError(f"fork_surface.py failed: {r.stderr.strip()[-300:]}")
+    return surface_entries(r.stdout)
+
+
+def surface_entries(text):
+    """Entries of a fork_surface dump. ``toolsets_unresolved`` is a diagnostic: it prints as
+    an open dict while a toolset lists a missing tool and as ``{}`` once none does, so it is
+    never an entry that can be lost."""
     entries = set()
-    for ln in r.stdout.splitlines():
+    skipping = False
+    for ln in text.splitlines():
+        if skipping:
+            skipping = ln.rstrip(",") != "}"
+            continue
         p = ln.split(None, 1)
-        if len(p) == 2:
+        if p and p[0] == '"toolsets_unresolved":':
+            skipping = p[-1].strip() == "{"
+        elif len(p) == 2:
             entries.add((p[0], p[1].strip()))
     return entries
 
