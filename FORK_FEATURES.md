@@ -834,3 +834,13 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_merged_user_api_content.py
 - keywords: api_content, sidecar, merge, user turns, replay
 - decision: fork (port of fork-mining finding d22996c61afa; bug fix, no config key)
+
+## Context-fill warning before auto-compression
+- purpose: With the opt-in key, 1 warn status per compression cycle when the prompt tokens reach the warning threshold of the context window; a compaction re-arms it. No message enters the history.
+- finding: 1782f79fc848
+- commits: this commit ("fork: context-fill warning before auto-compression (finding 1782f79fc848)")
+- files: M agent/turn_context.py; M agent/agent_init.py; M run_agent.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md; M local-tests/fork_surface.json
+- tests: local-tests/test_context_fill_warning.py
+- config: compression.warning_enabled, compression.warning_threshold, compression.warning_message
+- keywords: context fill, warning, compression threshold, status
+- decision: fork (port of fork-mining finding 1782f79fc848; behind an opt-in key, default off; emitted through _emit_warning)

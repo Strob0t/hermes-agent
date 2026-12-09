@@ -615,6 +615,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # compressible middle, at half reclaim, cannot cover the tokens over the threshold. Manual /compress
         # and sessions within 10% of the real window bypass it.
         "defer_when_middle_too_small": False,
+        # Opt-in: one status warning per compression cycle when context use reaches warning_threshold
+        # (ratio of the context window), before auto-compression fires. Empty message = built-in text.
+        "warning_enabled": False,
+        "warning_threshold": 0.85,
+        "warning_message": "Context is getting high. Save important progress before continuing.",
         # checkpoint_required: fail closed before lossy compaction unless an active memory provider
         # confirms checkpoint API compatibility and completes the checkpoint.
         "checkpoint_required": False,

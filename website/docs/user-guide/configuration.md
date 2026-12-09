@@ -1173,6 +1173,9 @@ All compression settings live in `config.yaml` (no environment variables).
 compression:
   enabled: true                                     # Toggle compression on/off
   turn_end: false                                   # Opt-in: compress right after a reply that crossed the threshold, not at the next turn start
+  warning_enabled: false                            # Opt-in: one warning per compression cycle when context use reaches warning_threshold, before auto-compression
+  warning_threshold: 0.85                           # Ratio of the context window that triggers the warning (set it below threshold)
+  warning_message: "Context is getting high. Save important progress before continuing."  # Text of the warning
   defer_when_middle_too_small: false                # Opt-in: skip a pass (transcript unchanged, no summary call) when the middle cannot cover the tokens over the threshold
   progress_notices: false                           # Opt-in: deliver routine compression progress notices to chat platforms — see below
   threshold: 0.50                                   # Compress at this % of context limit

@@ -260,6 +260,13 @@ def _cfg_flag(cfg: dict[str, Any], key: str, default: bool) -> bool:
     return str(cfg.get(key, default)).lower() in {"true", "1", "yes"}
 
 
+def _parse_warning_threshold(value: Any) -> float:
+    try:
+        return float(value) if value is not None else 0.85
+    except (TypeError, ValueError):
+        return 0.85
+
+
 def _cfg_dict(cfg: dict[str, Any], key: str) -> dict[str, Any]:
     """``cfg[key]`` if it is a mapping, else ``{}`` (malformed sections are ignored)."""
     section = cfg.get(key, {})
@@ -1430,6 +1437,9 @@ def _parse_compression_config(agent, _agent_cfg) -> CompressionSettings:
         # Opt-in: micro-compaction rewrites sent history per turn (breaks the cache prefix).
         micro_compact=is_truthy_value(cfg.get("micro_compact"), default=False),
         turn_end=is_truthy_value(cfg.get("turn_end"), default=False),
+        warning_enabled=is_truthy_value(cfg.get("warning_enabled"), default=False),
+        warning_threshold=_parse_warning_threshold(cfg.get("warning_threshold")),
+        warning_message=str(cfg.get("warning_message") or "").strip(),
         # Pass cadence in completed turns; each pass costs one prompt-cache break (>= 1).
         micro_compact_every_n_turns=max(
             1, _parse_config_int(cfg.get("micro_compact_every_n_turns", 1), 1)
@@ -1903,6 +1913,10 @@ def _build_context_engine(agent, _agent_cfg, cs, _custom_providers, _effective_c
     agent.max_compression_attempts = cs.max_attempts
     agent.compression_idle_compact_after_seconds = cs.idle_compact_after_seconds
     agent.compression_turn_end = cs.turn_end
+    agent._context_warning_enabled = cs.warning_enabled
+    agent._context_warning_threshold = cs.warning_threshold
+    agent._context_warning_message = cs.warning_message
+    agent._context_fill_warning_cycle = None
 
 
 def _enforce_minimum_context(agent):

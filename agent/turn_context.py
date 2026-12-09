@@ -1266,6 +1266,31 @@ def _persist_turn_start(
     )
 
 
+def maybe_emit_context_fill_warning(agent: Any) -> bool:
+    """Opt-in (``compression.warning_enabled``): emit one ``warn`` status per compression cycle when
+    the prompt tokens reach ``compression.warning_threshold`` of the window. The fired state is keyed
+    to the engine's ``compression_count``, so a compaction re-arms it. Nothing enters the messages."""
+    if not getattr(agent, "_context_warning_enabled", False):
+        return False
+    engine = getattr(agent, "context_compressor", None)
+    try:
+        tokens = max(0, int(getattr(engine, "last_prompt_tokens", 0) or 0))
+        length = int(getattr(engine, "context_length", 0) or 0)
+        cycle = int(getattr(engine, "compression_count", 0) or 0)
+        threshold = float(getattr(agent, "_context_warning_threshold", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        return False
+    if length <= 0 or threshold <= 0 or tokens / length < threshold:
+        return False
+    if getattr(agent, "_context_fill_warning_cycle", None) == cycle:
+        return False
+    agent._context_fill_warning_cycle = cycle
+    message = str(getattr(agent, "_context_warning_message", "") or "").strip() or (
+        "Context is getting high. Save important progress before continuing.")
+    agent._emit_warning(f"Context {tokens / length * 100:.0f}% full. {message}")
+    return True
+
+
 def build_turn_context(
     agent, user_message: Any, system_message: Optional[str],
     conversation_history: Optional[list[dict[str, Any]]], task_id: Optional[str], stream_callback,
@@ -1439,6 +1464,7 @@ def build_turn_context(
         current_turn_user_idx=current_turn_user_idx, user_message=user_message,
         effective_task_id=effective_task_id,
     )
+    maybe_emit_context_fill_warning(agent)
     messages = compaction.messages
     active_system_prompt = compaction.active_system_prompt
     conversation_history = compaction.conversation_history
