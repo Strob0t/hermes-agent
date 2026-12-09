@@ -725,6 +725,15 @@ def _localhost_to_ipv4(url: str) -> str:
     return re.sub(r"^(https?://)localhost(?=[:/]|$)", r"\g<1>127.0.0.1", url, count=1)
 
 
+def _read_timeout_stops_probe() -> bool:
+    """Opt-in ``agent.local_probe_stop_on_read_timeout``: a read timeout ends the fingerprint waterfall."""
+    try:
+        from hermes_cli.config import cfg_get, load_config
+        return bool(cfg_get(load_config(), "agent", "local_probe_stop_on_read_timeout", default=False))
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default
+        return False
+
+
 def detect_local_server_type(base_url: str, api_key: object = "") -> Optional[str]:
     """Probe known endpoints: "ollama", "lm-studio", "vllm", "llamacpp", or None (TTL-cached)."""
     import httpx
@@ -773,6 +782,8 @@ def detect_local_server_type(base_url: str, api_key: object = "") -> Optional[st
                     # A connect timeout condemns the host: skip the remaining legs.
                     if _is_connect_timeout(exc):
                         _note_endpoint_blackholed(server_url)
+                        raise
+                    if isinstance(exc, httpx.ReadTimeout) and _read_timeout_stops_probe():
                         raise
     except Exception:
         pass

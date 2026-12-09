@@ -206,6 +206,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # Opt-in: short "Tone and style" and "Output efficiency" blocks right after the identity for
         # CLI/non-messaging sessions (never messaging platforms or cron). False = prompt unchanged.
         "concise_output_guidance": False,
+        # Opt-in: a read timeout while fingerprinting a local server (detect_local_server_type) ends the
+        # probe waterfall instead of trying the next path; the negative verdict stays in memory only.
+        "local_probe_stop_on_read_timeout": False,
         # "Finish the job" prompt block for all models: don't stop at a stub, never fabricate output
         # when the real path is blocked. ~80 cached tokens. False disables.
         "task_completion_guidance": True,

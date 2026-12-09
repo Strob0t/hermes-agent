@@ -4,6 +4,7 @@
   "agent.disabled_toolsets",
   "agent.execution_receipts.enabled",
   "agent.false_stop_detection",
+  "agent.local_probe_stop_on_read_timeout",
   "agent.oneshot_mcp_wait_seconds",
   "agent.post_tool_placeholder_nudge",
   "agent.rate_limit_retry_base_delay",

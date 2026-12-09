@@ -803,3 +803,13 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 | `goals.requeue_during_compress` | `false` | `true`, `false` | A goal continuation that meets a manual `/compress` on the TUI path is queued and runs when the compress ends. Off = it is dropped. |
 | `goals.park_on_background` | `false` | `true`, `false` | With `goals.multi`: a continue verdict while the session owns a running background process parks the goal on that process (verdict `wait`). Off = the loop continues. |
 
+
+## Local probe: read timeout ends the fingerprint waterfall
+- purpose: With the opt-in key, a read timeout in detect_local_server_type ends the probe waterfall, so a server that accepts but does not answer costs one probe per TTL.
+- finding: 4afb56571f81
+- commits: this commit ("fork: read timeout ends local server fingerprint waterfall (finding 4afb56571f81)")
+- files: M agent/model_metadata.py; M hermes_cli/config_defaults.py
+- tests: local-tests/test_local_probe_read_timeout.py
+- config: agent.local_probe_stop_on_read_timeout
+- keywords: detect_local_server_type, read timeout, fingerprint, probe waterfall
+- decision: fork (port of fork-mining finding 4afb56571f81; behind an opt-in key, default off)

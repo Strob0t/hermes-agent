@@ -2167,6 +2167,15 @@ agent:
   concise_output_guidance: false
 ```
 
+### Local probe read-timeout stop (`local_probe_stop_on_read_timeout`)
+
+Opt-in. When `true`, a read timeout while Hermes fingerprints a local model server (LM Studio, Ollama, llama.cpp, vLLM) ends the probe at once instead of trying the next path. The verdict is kept in memory only and the host is not marked as unreachable. The default `false` keeps the full probe.
+
+```yaml
+agent:
+  local_probe_stop_on_read_timeout: false
+```
+
 ### OpenAI Daybreak (`daybreak`)
 
 [Daybreak](https://help.openai.com/en/articles/20001258-openai-daybreak-trusted-access-for-cyber-overview) is OpenAI's Trusted Access for Cyber program: approved accounts get fewer refusals for authorized security work on supported models. On the ChatGPT/Codex subscription (`openai-codex`), Hermes can request it:
