@@ -1990,7 +1990,8 @@ def _summarize_refused_tool_result(tool_name: str, args: dict, content: str) -> 
     Strictly below _PRUNE_MIN_CHARS, like the clarify summary, so later prune passes keep it."""
     payload = _json_dict(content)
     status = payload.get("status")
-    error = payload.get("error") if isinstance(payload.get("error"), str) else ""
+    raw_error = payload.get("error")
+    error = raw_error if isinstance(raw_error, str) else ""
     if not error and content.lstrip().startswith("BLOCKED"):
         error = content.strip()
     if status == "pending_approval":

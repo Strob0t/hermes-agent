@@ -252,7 +252,7 @@ def canonical_tool_args(args: Mapping[str, Any]) -> str:
     return _canonical_json(args)
 
 
-def classify_tool_failure(tool_name: str, result: str | None) -> tuple[bool, str]:
+def classify_tool_failure(tool_name: str, result: Any) -> tuple[bool, str]:
     """Fallback classifier used only when callers don't pass ``failed``; mirrors
     ``agent.display._detect_tool_failure`` so the guardrail never disagrees with the CLI's ``[error]`` tag."""
     if result is None or file_mutation_result_landed(tool_name, result):
@@ -890,7 +890,7 @@ def _replay_result_hash(result: Any) -> str:
     return _sha256(_canonical_json(_without_identifiers(parsed)))
 
 
-def _result_hash(result: str | None, tool_name: str = "") -> str:
+def _result_hash(result: Any, tool_name: str = "") -> str:
     parsed = safe_json_loads(result or "")
     if parsed is None:
         return _sha256(result or "")

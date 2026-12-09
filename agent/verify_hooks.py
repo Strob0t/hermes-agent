@@ -38,7 +38,7 @@ def max_verify_nudges(config: Optional[dict[str, Any]] = None) -> int:
 def max_stop_continuations(config: Optional[dict[str, Any]] = None) -> int:
     """local patch: bound on consecutive ``pre_stop`` continue directives per turn (>= 0)."""
     try:
-        return max(0, int(_agent_cfg(config).get("max_stop_continuations")))
+        return max(0, int(_agent_cfg(config).get("max_stop_continuations", DEFAULT_MAX_STOP_CONTINUATIONS)))
     except (TypeError, ValueError):
         return DEFAULT_MAX_STOP_CONTINUATIONS
 

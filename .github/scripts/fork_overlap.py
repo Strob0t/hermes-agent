@@ -12,6 +12,7 @@ import argparse
 import re
 import subprocess
 import sys
+from typing import Any
 
 SECTION = re.compile(r"^##\s+(.*\S)\s*$")
 FILES = re.compile(r"^-\s*files:\s*(.*)$")
@@ -77,7 +78,7 @@ def registry_hits_in_diff(diff_text):
     """-> [(file, name)] for module-level collection assignments the diff adds or fills."""
     hits = []
     path = None
-    current = None  # [name, assignment line added, added dotted entries]
+    current: list[Any] | None = None  # [name, assignment line added, added dotted entries]
 
     def close():
         if current and (

@@ -7,10 +7,10 @@ Two independent dimensions: ``requests_per_minute`` and ``input_tokens_per_minut
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional
 
 
-def _coerce_positive(raw: object) -> Optional[float]:
+def _coerce_positive(raw: Any) -> Optional[float]:
     if isinstance(raw, bool):
         return None
     try:

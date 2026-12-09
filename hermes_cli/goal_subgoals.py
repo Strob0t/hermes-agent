@@ -25,7 +25,7 @@ class Subgoal:
     # The worker's own last step/evidence/next report (goal_progress). Not a verdict.
     last_progress: dict[str, str] = field(default_factory=dict)
     # A decision the owner must make (goal_decision); the loop goes on with the other items.
-    decision: dict[str, str] = field(default_factory=dict)
+    decision: dict[str, Any] = field(default_factory=dict)
 
     def is_checked(self) -> bool:
         return bool(self.check)

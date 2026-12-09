@@ -565,7 +565,7 @@ class _VisionRouter:
     def __init__(self, gateway_runner: Any = None):
         from gateway.run_inbound import GatewayInboundMixin
         # The mixin method reads no instance state, so a non-mixin runner (or None) is safe.
-        owner = gateway_runner if isinstance(gateway_runner, GatewayInboundMixin) else None
+        owner: Any = gateway_runner if isinstance(gateway_runner, GatewayInboundMixin) else None
         self._enrich = lambda text, paths: GatewayInboundMixin._enrich_message_with_vision(owner, text, paths)
         self._notes: dict[str, str] = {}
 
@@ -1102,11 +1102,11 @@ def _rate_limit_client_ip(request, trusted_proxies: frozenset) -> str:
 def _make_rate_limit_middleware(limiter: _RateLimiter, trusted_proxies: frozenset):
     """aiohttp middleware answering 429 once a client IP exceeds the limiter's window budget."""
 
-    @web.middleware
+    @web.middleware  # ty: ignore[missing-union-attribute]  # aiohttp is optional: web is None only when handlers never run
     async def rate_limit_middleware(request, handler):
         allowed, _current, limit = limiter.check(_rate_limit_client_ip(request, trusted_proxies))
         if not allowed:
-            return web.json_response(
+            return web.json_response(  # ty: ignore[missing-union-attribute]  # aiohttp is optional: web is None only when handlers never run
                 {"error": {"message": "Rate limit exceeded. Try again later.", "type": "rate_limit_error"}},
                 status=429,
                 headers={"Retry-After": "60", "X-RateLimit-Limit": str(limit), "X-RateLimit-Remaining": "0"})
@@ -2012,20 +2012,20 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         return profile_prefix_middleware
 
     @_require_auth
-    async def _handle_get_file(self, request: web.Request) -> web.Response:
+    async def _handle_get_file(self, request: web.Request) -> web.Response:  # ty: ignore[missing-union-attribute]  # aiohttp is optional: web is None only when handlers never run
         """GET /v1/files/{file_id}[.ext]: download an exported file. A given ``.ext`` must match
         the one recorded at registration, so a guessed id cannot probe for the real extension."""
         self._prune_file_exports()
         meta = self._file_exports.get(request.match_info["file_id"])
         ext_in_url = request.match_info.get("ext", "") or ""
         if not meta or (ext_in_url and ext_in_url.lower() != str(meta.get("ext", "") or "").lower()):
-            return web.json_response(_openai_error("File not found", code="file_not_found"), status=404)
+            return web.json_response(_openai_error("File not found", code="file_not_found"), status=404)  # ty: ignore[missing-union-attribute]  # aiohttp is optional: web is None only when handlers never run
         path = Path(str(meta.get("path", "")))
         if not path.is_file():
             self._file_exports.pop(request.match_info["file_id"], None)
-            return web.json_response(
+            return web.json_response(  # ty: ignore[missing-union-attribute]  # aiohttp is optional: web is None only when handlers never run
                 _openai_error("File no longer available", code="file_not_found"), status=404)
-        return web.FileResponse(path)
+        return web.FileResponse(path)  # ty: ignore[missing-union-attribute]  # aiohttp is optional: web is None only when handlers never run
 
     def _prune_file_exports(self) -> None:
         now = time.time()
@@ -2038,7 +2038,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
             for key, _ in oldest[:excess]:
                 self._file_exports.pop(key, None)
 
-    def _register_file_export(self, request: web.Request, local_path: str) -> Optional[str]:
+    def _register_file_export(self, request: web.Request, local_path: str) -> Optional[str]:  # ty: ignore[missing-union-attribute]  # aiohttp is optional: web is None only when handlers never run
         """Register a local file for download; return its ``/v1/files/<id>[.ext]`` URL or None.
         ``API_SERVER_FILE_RESPONSE_FORCE_HOST`` / ``_FORCE_PORT`` override host / port in the URL."""
         try:
@@ -2765,7 +2765,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         if request_reasoning_config is None:
             request_reasoning_config = GatewayRunner._load_reasoning_config(model)
         from gateway.platforms.api_server_store import adapter_persistence
-        agent_kwargs = {
+        agent_kwargs: dict[str, Any] = {
             "model": model, **runtime_kwargs, **_checkpoint_agent_kwargs(user_config),
             "max_iterations": max_iterations, "quiet_mode": True, "verbose_logging": False,
             "ephemeral_system_prompt": ephemeral_system_prompt or None,
@@ -4202,6 +4202,9 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
                 from agent.notification_presentation import notification_turn
                 from gateway.warning_notifications import diagnostic_turn_muted
                 muted = diagnostic_turn_muted({"notification_category": notification_category}, "api_server")
+                toolsets_kw: dict[str, Any] = (
+                    {} if enabled_toolsets_override is None
+                    else {"enabled_toolsets_override": enabled_toolsets_override})
                 try:
                     agent = self._create_agent(
                         ephemeral_system_prompt=ephemeral_system_prompt, session_id=session_id,
@@ -4212,8 +4215,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
                         gateway_session_key=gateway_session_key, requested_model=requested_model,
                         requested_provider=requested_provider, model_options=model_options, route=route,
                         session_model=session_model, confirmed_runtime_lock=confirmed_runtime_lock,
-                        **({} if enabled_toolsets_override is None
-                           else {"enabled_toolsets_override": enabled_toolsets_override}))
+                        **toolsets_kw)
                     if agent_ref is not None:
                         agent_ref[0] = agent
                     if turn_agent_ref is not None:

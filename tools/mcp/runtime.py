@@ -149,6 +149,7 @@ class _McpProgressState:
         with self._lock:
             # Started on the first poll after submission, so loop backpressure does not use the window.
             self._start_locked(now)
+            assert self._last_progress_at is not None and self._absolute_deadline is not None
             return min(self._last_progress_at + self._idle_timeout, self._absolute_deadline)
 
 

@@ -882,7 +882,7 @@ def _(rid, params: dict) -> dict:
         return err
     # goals.owner_gate: a prompt.submit is the owner typing. Applied before the turn is claimed,
     # so a "go" releases the loop and anything else pauses it for this very turn.
-    _apply_owner_message_to_goal(session, text)
+    _apply_owner_message_to_goal(session, text)  # ty: ignore[unresolved-reference]  # rebound onto server.py globals
     from bots.relay import DeliveryAuthor
 
     # Only the relay handler can build a DeliveryAuthor. A dict here is a client claiming a sender.

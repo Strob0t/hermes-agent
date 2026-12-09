@@ -10,6 +10,7 @@ post-turn follow-ups (queued prompt, goal continuation, notifications).
 from __future__ import annotations
 
 import dataclasses
+from typing import Any
 
 from tui_gateway import user_device_sidecar
 
@@ -494,7 +495,7 @@ def _run_post_turn_followups(
     if goal_followup:
         with _session_turn_admission(session) as admitted:
             if admitted and session.get("running") and session.get("_manual_compress_active") and _goal_requeue_enabled():
-                _enqueue_prompt(session, goal_followup, session.get("transport"))  # compress release drains it
+                _enqueue_prompt(session, goal_followup, session.get("transport"))  # compress release drains it  # ty: ignore[unresolved-reference]  # rebound onto server.py globals
                 return
             if not admitted or session.get("running"):
                 return  # user already sent something — their turn wins

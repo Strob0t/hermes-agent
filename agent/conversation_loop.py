@@ -13,6 +13,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field, fields
+from collections.abc import Callable
 from typing import Any, Dict, List, Optional
 
 from agent.agent_runtime_helpers_placeholders import hidden_interrupt_placeholder_row
@@ -1922,7 +1923,7 @@ def _run_conversation_receipted(
     system_message: str | None,
     conversation_history: list[dict[str, Any]] | None,
     task_id: str | None,
-    stream_callback: Optional[callable],
+    stream_callback: Optional[Callable[..., Any]],
     persist_user_message: Optional[Any],
     persist_user_timestamp: Optional[float],
     persist_user_display_kind: Optional[str],

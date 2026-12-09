@@ -185,10 +185,11 @@ def _build_path_item(route: dict) -> dict:
 
 def generate() -> dict:
     """Generate the complete OpenAPI spec."""
-    spec = dict(OPENAPI_TEMPLATE)
-    spec["paths"] = {}
+    spec: dict = dict(OPENAPI_TEMPLATE)
+    paths: dict[str, dict] = {}
+    spec["paths"] = paths
     for route in _extract_routes() or FALLBACK_ROUTES:
-        spec["paths"].setdefault(route["path"], {}).update(_build_path_item(route))
+        paths.setdefault(route["path"], {}).update(_build_path_item(route))
     return spec
 
 
