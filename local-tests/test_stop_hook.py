@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the local stop-hook patch (patch_stop_hook.py), run in the image build.
 
 The patch adds a generic ``pre_stop`` plugin hook at the text-answer stop gate, with no file-edit

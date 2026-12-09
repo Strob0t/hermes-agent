@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Model-facing goal tools goal_set, goal_status and goal_progress (opt-in goals.agent_tools).
 
 The patch adds the toolset ``goals`` (tools/goal_tools.py) with three tools that write the same
@@ -68,14 +69,14 @@ class TestOptIn(HomeCase):
     def test_the_tools_are_registered_in_the_goals_toolset(self):
         import tools.goal_tools
         from tools.registry import registry
-        from toolsets import resolve_toolset
+        from tools.toolsets import resolve_toolset
 
         self.assertEqual(registry.get_tool_names_for_toolset("goals"), sorted(GOAL_TOOL_NAMES))
         self.assertEqual(sorted(resolve_toolset("goals")), sorted(GOAL_TOOL_NAMES))
 
     def test_no_default_toolset_carries_them(self):
         from hermes_cli.tools_config import _get_platform_tools
-        from toolsets import resolve_toolset
+        from tools.toolsets import resolve_toolset
 
         for name in ("hermes-cli", "hermes-api-server", "hermes-telegram", "coding"):
             self.assertFalse(set(GOAL_TOOL_NAMES) & set(resolve_toolset(name)), name)

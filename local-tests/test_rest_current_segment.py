@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """REST transcript reads follow a local chat's receipt segment after an auto-reset.
 
 An auto-reset child (``model_config._reset_from``) is skipped by ``resolve_resume_target``, so

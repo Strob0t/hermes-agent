@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """goals.limits: the loop pauses on idle continuations and on a stalled judge reason.
 
 ``idle_pause_after`` counts turns that made no tool call, ``stall_pause_after`` counts how often the

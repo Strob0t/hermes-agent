@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the native-vision claim persistence fix (tools/vision_tools.py), run in the image build.
 
 ``_build_native_vision_tool_result`` tells the model "you can see it natively now". A session rebuilt

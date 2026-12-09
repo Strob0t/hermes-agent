@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the local port of finding 361330d67462 (stream-unsupported word match), run in the image build.
 
 The patch replaces the substring test ``"stream" in err and "not supported" in err`` with

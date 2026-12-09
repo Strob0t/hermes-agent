@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the malformed tool-argument streak port (fork fix/malformed-tool-args-streak).
 
 ``validate_tool_calls`` treated valid JSON that is not an object (a list, number or string) as

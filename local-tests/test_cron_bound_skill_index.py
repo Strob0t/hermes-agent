@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the cron bound-skill index port (fork finding #18, erhnysr fix/cron-scope-skill-bound-index).
 
 The patch scopes the skill index in the system prompt of a cron agent to the skills that its job loads.

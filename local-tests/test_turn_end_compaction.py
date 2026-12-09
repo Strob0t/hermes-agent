@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the local turn-end compaction patch, run in the image build.
 
 The patch adds an opt-in pass (``compression.turn_end``, default false) to ``finalize_turn``.

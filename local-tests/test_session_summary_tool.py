@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the opt-in session_summary tool (tools/session_summary_tool.py), run in the image build.
 
 The patch adds a ``session_summary`` tool with ``write``, ``append`` (``## HH:MM`` entry) and ``read``
@@ -38,7 +39,7 @@ class SessionSummaryToolTest(unittest.TestCase):
         return json.loads(registry.dispatch("session_summary", args, session_id=session_id))
 
     def test_default_toolsets_do_not_contain_session_summary(self):
-        from toolsets import resolve_toolset
+        from tools.toolsets import resolve_toolset
         from hermes_cli.tools_config import _get_platform_tools
         for name in ("hermes-cli", "hermes-api-server", "hermes-telegram", "session_search", "coding"):
             self.assertNotIn("session_summary", resolve_toolset(name), name)

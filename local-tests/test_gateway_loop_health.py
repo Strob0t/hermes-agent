@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the gateway event-loop probe health port (source fork f3f783b6986e), run in the image build.
 
 The patch adds ``gateway/loop_health.py``, which keeps the last liveness ``ProbeSnapshot``

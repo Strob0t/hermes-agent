@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the compression memory-evidence port (agent/context_compressor_evidence.py).
 
 A memory provider (here openviking) injects its recall into the user turn: the fork appends a

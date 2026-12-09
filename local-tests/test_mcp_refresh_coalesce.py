@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the MCP tools/list_changed flood guard (tools/mcp_tool_health.py), run in the image build.
 
 The patch keeps at most ONE dynamic tool refresh task per server: ``_schedule_tools_refresh`` only

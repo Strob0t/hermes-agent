@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Real durable admission for route tests; only execution is held at scheduling."""
 import asyncio
 from contextlib import suppress

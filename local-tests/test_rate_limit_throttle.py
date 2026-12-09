@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the opt-in client-side RPM/TPM throttle (agent/rate_limit_throttle.py), run in the image build.
 
 The patch adds a per-(provider, model) request pacer (``providers.<id>.requests_per_minute``) and an

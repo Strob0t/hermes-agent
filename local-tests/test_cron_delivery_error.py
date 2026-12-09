@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the per-execution cron delivery-failure reason (port of probepark cron-delivery-error-reason).
 
 The patch adds a nullable ``delivery_error`` TEXT column to ``cron/executions.db`` (an additive

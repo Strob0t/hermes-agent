@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the local wake-gate patch, run in the image build.
 
 The patch gives plugins two facts that the goal-loop go rule needs:

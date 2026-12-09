@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the configurable retry backoff patch (port of fork commit 866ff8a190f6), run in the image build.
 
 The patch reads ``agent.retry_base_delay``, ``agent.retry_max_delay``,

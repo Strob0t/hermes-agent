@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """A judge-confirmed goal item stays done on resume and on a new session goal (goals.multi)."""
 
 from __future__ import annotations

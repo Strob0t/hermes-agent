@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the local context-window patch (patch_context_window.py), run in the image build.
 
 The compression trigger is a line over the window size, and the window of the compressor follows the model that

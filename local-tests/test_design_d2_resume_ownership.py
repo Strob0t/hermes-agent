@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """D2 (R6, R7): restart-resume ownership follows the claim of the session slot, not the flag."""
 
 from __future__ import annotations

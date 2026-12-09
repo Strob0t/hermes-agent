@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the no-op hygiene cooldown port (finding #20), run in the image build.
 
 Session hygiene recorded a failure cooldown only when the compressor aborted. A compression that ran

@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the opt-in per-turn execution receipts (port of fork finding #101).
 
 The port adds ``agent/execution_receipt.py``. With ``agent.execution_receipts.enabled`` (default

@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """A goal that continues after a webhook turn runs its continuation in the same webhook session.
 
 Real webhook adapter, real authority and real admission ledger; only the goal manager is a stub and

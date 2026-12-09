@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Goal restart ownership and the cut turn, on real SQLite admissions (no admissions stub).
 
 A ``terminal`` row does not own the session; ``queued``/``started`` rows do. A turn boot recovery fenced

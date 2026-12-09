@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the local kanban attachment-integrity patch (finding 5e64810f44a7).
 
 The patch records a sha256 for each stored kanban attachment and checks the blob on disk before the row

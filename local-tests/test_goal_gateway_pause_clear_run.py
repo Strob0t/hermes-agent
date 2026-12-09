@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Real GatewayRunner run: /goal pause and /goal clear keep real /queue items.
 
 The goal manager, the /goal command handler, the busy /queue handler, the post-turn continuation

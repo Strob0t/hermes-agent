@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the cron rejected-dispatch claim release (port of djagya fix/cron-dispatch-reject-claim).
 
 The patch adds ``cron.jobs.release_fire_claim``, which clears a job's ``fire_claim`` only when

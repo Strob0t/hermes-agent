@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Several goal items per session, each judged against its own check (opt-in goals.multi)."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """D5 (R8) and D6: the goal_set tool takes its turn budget from config and does not re-arm the gate."""
 
 from __future__ import annotations

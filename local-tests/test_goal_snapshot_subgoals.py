@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """f10: the session-control goal snapshot sends every subgoal as a structured row."""
 
 from __future__ import annotations

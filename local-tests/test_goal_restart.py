@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """goals.resume_on_start: a goal turn a restart cut off gets exactly 1 continuation.
 
 A turn writes a ``goal:running:<session_id>`` marker into ``state_meta`` while an active goal drives

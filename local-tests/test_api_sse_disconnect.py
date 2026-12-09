@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the SSE-disconnect port (upstream fork fix for #145750), run in the image build.
 
 With a session authority, a streaming chat completion is only an observer of a durable admission.

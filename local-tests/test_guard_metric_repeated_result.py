@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the repeated-result guard metric (shared_metrics_harness._GUARD_DETECTORS).
 
 The patch maps the guardrail codes ``repeated_result_halt`` and ``repeated_result_warning`` to the

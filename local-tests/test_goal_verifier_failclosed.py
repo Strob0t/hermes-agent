@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """A verifier that cannot run never falls back to the llm judge (goals.judge.verifier_fallback)."""
 
 from __future__ import annotations

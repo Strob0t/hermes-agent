@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Relay of the judge's continue reason: off by default, on with goals.relay_judge_feedback."""
 import os
 import tempfile

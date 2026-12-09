@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """D1 (R5): a goal turn that the gateway drain interrupted keeps its restart marker.
 
 The real ``GatewayRunner._handle_message`` runs around ``note_goal_turn_start`` / ``note_goal_turn_end``.

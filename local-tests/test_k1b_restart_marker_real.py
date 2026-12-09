@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """K1B: the goal restart marker survives a drain-interrupted turn on the REAL return path.
 
 The real ``_handle_message`` and the real ``_handle_message_with_agent`` run. Stubbed: the pre-agent

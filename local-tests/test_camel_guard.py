@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the CaMeL trust-boundary port (fork finding #102, 7298ea8f7e5a), run in the image build.
 
 The patch adds ``agent/camel_guard.py``. With ``security.camel_guard.enabled: true`` the tool

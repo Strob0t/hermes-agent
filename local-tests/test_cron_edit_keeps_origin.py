@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the cron edit-keeps-origin port (tools/cronjob_tools.py), run in the image build.
 
 The patch adds ``_resolve_update_deliver``: when the edited job already owns an origin (a captured

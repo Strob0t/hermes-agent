@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests for hermes_cli/goal_verifier.py — opt-in read-only verifier judge (goals.judge.mode)."""
 
 from __future__ import annotations

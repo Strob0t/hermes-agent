@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the local runs-multimodal patch (patch_runs_multimodal.py), run in the image build.
 
 POST /v1/runs takes the content of the last input item; a list content is normalized like the chat route,

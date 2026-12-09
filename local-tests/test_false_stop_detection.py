@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the opt-in post-tool-round false-stop detection (port of fork finding #115).
 
 After a tool round, a model sometimes stops (``finish_reason=stop``, no tool call) on text that

@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the opt-in steer-defers-tools patch (agent/tool_executor.py), run in the image build.
 
 With ``agent.steer_defers_pending_tools`` on, a pending /steer stops new tool calls from starting.

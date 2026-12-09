@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """r13: a gateway platform turn hands its agent to the verifier judge as the child's parent.
 
 ``_run_post_turn_hooks`` runs after the turn released its running-agent slot

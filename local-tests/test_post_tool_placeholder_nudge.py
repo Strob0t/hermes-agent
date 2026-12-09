@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the opt-in post-tool placeholder nudge (port of fork finding #114).
 
 Some models answer a tool result with only a progress marker ("working on it", "on it",

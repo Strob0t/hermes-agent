@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """goals.owner_gate off: a hold stored while the gate was on does not block the goal."""
 
 from __future__ import annotations

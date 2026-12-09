@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Every goal loop caller sends the ``continuation_prompt`` as the next turn's user message.
 
 ``evaluate_after_turn`` names the still-open goal items in its ``continuation_prompt`` (r2/r3/r6).

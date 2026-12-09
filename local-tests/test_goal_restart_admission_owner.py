@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """A session that holds an admission (e.g. a lost turn fenced ``unknown``) gets no goal-restart resume.
 
 Without this, the resume admits a second row behind the ``unknown`` one and the FIFO drain pauses the

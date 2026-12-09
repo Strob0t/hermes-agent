@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Model-facing goal_claim tool (opt-in goals.agent_tools).
 
 The patch adds ``goal_claim(goal_id, claim)`` to tools/goal_tools.py. The tests show:

@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the opt-in API-server vision routing port (fork finding #112).
 
 With ``gateway.api_server.image_vision_routing: true``, ``APIServerAdapter._run_agent`` resolves the

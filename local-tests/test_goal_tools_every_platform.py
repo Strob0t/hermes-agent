@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """``goals.agent_tools`` offers the goal tools to the model of every goal loop caller's platform.
 
 Toolset ``goals`` is in no platform default (``test_goal_tools`` pins that), so before this the key
@@ -33,7 +34,7 @@ def _config(**goal_keys) -> dict:
 def _resolved_tools(config: dict, platform: str) -> set[str]:
     """The TOOL names a platform's model is offered, through the real resolution path."""
     from hermes_cli.tools_config import _get_platform_tools
-    from toolsets import resolve_toolset
+    from tools.toolsets import resolve_toolset
 
     names: set[str] = set()
     for toolset in _get_platform_tools(config, platform):

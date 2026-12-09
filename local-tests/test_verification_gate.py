@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the opt-in verification gate (port of finding 5b113ca777a4, agent/turn_final_response.py).
 
 A user prompt with an evidence marker (English or Chinese keyword, a file path or a URL) should not end

@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """goals.owner_gate is wired into all 4 goal loop entry points.
 
 Per entry point: a real owner message reaches ``GoalManager.on_owner_message`` with the gate on,

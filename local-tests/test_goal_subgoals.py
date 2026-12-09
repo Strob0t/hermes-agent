@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Structured subgoals: one list carries extra criteria (no check) and goal items (with a check)."""
 
 from __future__ import annotations

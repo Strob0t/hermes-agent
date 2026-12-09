@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Every goal loop entry point hands ``evaluate_after_turn`` an int ``tool_calls``.
 
 ``goals.limits.idle_pause_after`` can only count a turn whose tool calls are known, so each of the

@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the MCP progress-timeout port (tools/mcp_tool_loop.py, tools/mcp_tool_handlers.py).
 
 The patch makes the MCP tool timeout an idle timeout: each ``notifications/progress`` from the

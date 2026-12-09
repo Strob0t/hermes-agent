@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """goals.owner_gate: a new goal waits for an owner "go", and each other owner message pauses it.
 
 Manager level. Off (the default) the goal kicks off on /goal as before and the loop continues

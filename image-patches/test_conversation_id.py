@@ -1,3 +1,4 @@
+# type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
 """Tests of the local conversation-id patch (patch_conversation_id.py), run in the image build.
 
 The patch hands the compression-stable ``conversation_id`` to the ``pre_stop`` and
