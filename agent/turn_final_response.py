@@ -157,6 +157,16 @@ def _false_stop_nudge(agent: Any, text: str, messages: Any) -> bool:
     )
 
 
+def _thinking_loop_nudge(agent: Any, assistant_message: Any, messages: Any) -> bool:
+    """Opt-in (agent.thinking_loop_nudge): the reply repeats its own reasoning. Own budget: 2 nudge rows per turn."""
+    if not thinking_loop_nudge_enabled():
+        return False
+    found = bool(build_thinking_loop_nudge(agent._build_assistant_message(assistant_message, "incomplete"), messages))
+    if found:
+        logger.info("Thinking loop detected - nudging model to change its approach")
+    return found
+
+
 # Request-tail hint (never stored) when the model answers with the compaction handoff itself.
 _HANDOFF_ECHO_RETRY_HINT = (
     "[System: Your previous reply repeated the context-compaction handoff instead of answering. "
@@ -440,9 +450,7 @@ def finish_text_response(  # health: allow CC -- fork branches over the target; 
         _continuation_kind = "false_stop"
     elif codex_ack_continuations < 2 and _verification_gate_nudge(agent, user_message, messages):
         _continuation_kind = "verification"
-    elif thinking_loop_nudge_enabled() and build_thinking_loop_nudge(
-        agent._build_assistant_message(assistant_message, "incomplete"), messages,
-    ):
+    elif _thinking_loop_nudge(agent, assistant_message, messages):
         _continuation_kind = "thinking_loop"
     else:
         _continuation_kind = None
@@ -469,15 +477,13 @@ def finish_text_response(  # health: allow CC -- fork branches over the target; 
             agent._verification_gate_retried = True
             codex_ack_continuations += 1
             logger.info("Verification gate: no-tool final answer to an evidence prompt — nudging once")
-        elif _continuation_kind == "thinking_loop":
-            logger.info("Thinking loop detected - nudging model to change its approach")
         elif _continuation_kind == "false_stop":
             agent._false_stop_nudges = getattr(agent, "_false_stop_nudges", 0) + 1
             logger.info(
                 "False stop after a tool round (%r) — nudging model to make the call (%d/%d)",
                 _stall_text.strip()[:80], agent._false_stop_nudges, MAX_FALSE_STOP_NUDGES,
             )
-        else:
+        elif _continuation_kind != "thinking_loop":
             codex_ack_continuations += 1
         interim_msg = agent._build_assistant_message(assistant_message, "incomplete")
         if _promoted:

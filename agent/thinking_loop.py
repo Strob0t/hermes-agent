@@ -7,6 +7,7 @@ message text, so the history bytes are stable.
 """
 from __future__ import annotations
 
+import itertools
 import logging
 import re
 from typing import Any, Optional
@@ -75,7 +76,7 @@ def _repeats_inside(reasoning: str) -> bool:
         return False
     grams = [g for g in (_word_ngrams(p) for p in paragraphs) if g]
     run = 0
-    for prev, cur in zip(grams, grams[1:]):
+    for prev, cur in itertools.pairwise(grams):
         run = run + 1 if _jaccard(prev, cur) >= _INTRA_OVERLAP else 0
         if run >= _CONSECUTIVE_REQUIRED:
             return True
@@ -90,13 +91,14 @@ def _visible_text(msg: dict) -> str:
 
 def _repeats_across(assistants: list[dict]) -> bool:
     """Recent reasoning-only assistant rows (no tool call, no visible text) that overlap their predecessor."""
-    candidates = [
-        m for m in reversed(assistants) if not m.get("tool_calls") and not _visible_text(m) and _reasoning_of(m)
+    texts = [
+        r for m in reversed(assistants)
+        if not m.get("tool_calls") and not _visible_text(m) and (r := _reasoning_of(m))
     ][:_INTER_WINDOW]
     run = 0
-    for cur, prev in zip(candidates, candidates[1:]):
-        a = set(_WORD_RE.findall(_reasoning_of(cur).lower()))
-        b = set(_WORD_RE.findall(_reasoning_of(prev).lower()))
+    for cur, prev in itertools.pairwise(texts):
+        a = set(_WORD_RE.findall(cur.lower()))
+        b = set(_WORD_RE.findall(prev.lower()))
         run = run + 1 if _jaccard(a, b) >= _INTER_OVERLAP else 0
         if run >= _CONSECUTIVE_REQUIRED - 1:
             return True
