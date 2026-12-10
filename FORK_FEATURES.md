@@ -1057,3 +1057,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_settlement_recovery_read_retry.py
 - keywords: settlement, recovery, read, retry, OperationalError, admission, reply
 - decision: fork (port of fork-mining finding 1282cca4ed93; no config key: it only retries a read that failed before)
+
+## TUI Stop retires the rows of discarded queued prompts
+- purpose: `_interrupt_session_turn` (TUI Stop and the WS orphan reaper) collects the queued prompt envelopes it discards. After the interrupt and the approval deny, and outside `history_lock`, `_retire_discarded_queued_rows` deactivates the accept-time DB row of each envelope. It follows a compaction clone like the drain does. Before, the rows stayed active, and each in-place compaction cloned them after the newest turn, so a cancelled prompt reached the model.
+- finding: 7e531e482230
+- commits: this commit ("fork: TUI Stop retires the rows of discarded queued prompts (finding 7e531e482230)")
+- files: M tui_gateway/session_lifecycle.py; M tui_gateway/session_auto_continue.py; A local-tests/test_stop_retires_queued_rows.py
+- tests: local-tests/test_stop_retires_queued_rows.py
+- keywords: tui, stop, interrupt, queued prompt, row, deactivate, compaction
+- decision: fork (port of fork-mining finding 7e531e482230; no config key: a discarded prompt must not stay active)
