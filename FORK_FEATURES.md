@@ -1012,3 +1012,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_skill_index_sanitize.py
 - keywords: skills, index, prompt, sanitize, injection, available_skills
 - decision: fork (port of fork-mining finding 07b398e07ac3; no config key: only unsafe text is changed)
+
+## Stopped background job notice survives close and restart
+- purpose: When a session-level close (`agent._close_reason`, set by `_teardown_session`) kills a `notify_on_complete` job, the completion notice is kept and says the job was STOPPED before it finished. A durable receipt keeps the notice across a backend restart: when the session notification poller starts, `replay_stopped_notices` queues each Hermes-stopped job whose notice is not yet in the transcript (read through the persistence reader). A promised job whose PID died while Hermes was down gets a `lost` receipt at checkpoint recovery. A delegated child's close still consumes the notice.
+- finding: 671d9122cd41
+- commits: this commit ("fork: keep and replay the notice of a job killed on agent close (finding 671d9122cd41)")
+- files: M agent/client_lifecycle.py; M agent/completion_notices/rendering.py; M terminal_backends/process_registry_checkpoint.py; M terminal_backends/process_registry_results.py; A terminal_backends/process_registry_stopped.py; M tui_gateway/session_lifecycle.py; M tui_gateway/session_notifications.py; A local-tests/test_stopped_notice_replay.py
+- tests: local-tests/test_stopped_notice_replay.py
+- keywords: background process, notify_on_complete, agent close, restart, receipt, replay, stopped
+- decision: fork (port of fork-mining finding 671d9122cd41, core only; no config key: only jobs Hermes itself stopped are reported, and the notice was lost before)

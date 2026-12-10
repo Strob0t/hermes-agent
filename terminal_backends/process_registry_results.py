@@ -92,6 +92,27 @@ def _owns_result(owner: str, parent: str | None) -> bool:
         return persistence.lineage.tip(parent) == owner
 
 
+def load_receipt(path):
+    """``(ProcessSession, exited_at)`` from one receipt file (mtime = the exit), or None when unreadable.
+    A read-only snapshot: no handles, watchers or queue events."""
+    from terminal_backends.process_registry import ProcessSession  # health: allow PLC0415 -- cycle: process_registry imports this module
+
+    try:
+        record = json.loads(path.read_text(encoding="utf-8-sig"))
+        if record["id"] != path.stem or not re.fullmatch(r"proc_[\w]+", record["id"]):
+            return None
+        session = ProcessSession(
+            **{key: record[key] for key in _RESULT_FIELDS},
+            # Receipts written before processes carried a sandbox are a local activity's.
+            sandbox_key=record.get("sandbox_key", ""), exited=True, output_buffer=record["output"],
+        )
+        session._completion_event.set()
+        return session, path.stat().st_mtime
+    except (OSError, ValueError, KeyError, TypeError):
+        logger.debug("Skipping unreadable process result %s", path.name, exc_info=True)
+        return None
+
+
 def load_completed_results(prefix: str = "") -> dict:
     """Restore read-only snapshots; no process handles, watchers, or queue events."""
     from terminal_backends.process_registry import ProcessSession

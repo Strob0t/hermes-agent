@@ -669,6 +669,8 @@ def _teardown_session(session: dict | None, *, end_reason: str = "tui_close") ->
     # scope rule as _finalize_session (every caller here is an unscoped reaper/atexit/pool thread).
     with contextlib.suppress(Exception), _session_profile_runtime_scope(session):
         if hasattr(agent := session.get("agent"), "close"):
+            # A session-level end: a killed job the agent promised to report on keeps its notice.
+            agent._close_reason = end_reason
             agent.close()
 
 
