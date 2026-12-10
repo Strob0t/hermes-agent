@@ -283,6 +283,18 @@ def _commit_agent_switch(sid: str, session: dict, agent, result, current_model: 
             session.pop("one_turn_model_restore", None)
 
 
+def _commit_agentless_switch(session: dict, result, *, one_turn: bool, pin_session_override: bool) -> None:
+    """Durable session switch with no live agent: pin the row and the transcript marker. An internal adopt
+    (``pin_session_override=False``) must not invent a session pin; a draft with no ``session_key`` keeps
+    only the in-memory override."""
+    if one_turn or not pin_session_override or not isinstance(session, dict):
+        return
+    if not str(session.get("session_key") or "").strip():
+        return
+    _persist_agentless_session_route(session, result)  # ty: ignore[unresolved-reference]
+    _append_model_switch_marker(session, model=result.new_model, provider=result.target_provider)  # ty: ignore[unresolved-reference]
+
+
 def _apply_model_switch(
     sid: str, session: dict, raw_input: str, *, confirm_expensive_model: bool = False,
     pin_session_override: bool = True, parsed_flags: Any | None = None,
@@ -340,6 +352,9 @@ def _apply_model_switch(
         if agent:
             # Provenance must exist before this transaction persists the switched runtime.
             _commit_agent_switch(sid, session, agent, result, current_model, restore_snapshot)
+        else:
+            _commit_agentless_switch(
+                session, result, one_turn=one_turn, pin_session_override=pin_session_override)
     except Exception:
         if records_composer_override:
             if had_composer_profile:

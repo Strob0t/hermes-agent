@@ -257,6 +257,42 @@ def _persist_live_session_runtime(session: dict | None) -> None:
     except Exception:
         logger.debug("failed to persist live session runtime", exc_info=True)
 
+
+def _persist_agentless_session_route(session: dict | None, result) -> None:
+    """Write a resolved switch into the session row when no agent is live. A composer pick carries
+    ``--provider`` and skips the pre-build, so ``_persist_live_session_runtime`` (it reads the agent) never
+    runs. ``update_model`` stores the route top-level and under ``gateway_runtime``, the shapes resume
+    reads. The api key stays off the row."""
+    from persistence.conversation.sessions import ReplaceSessionConfig
+    session_key = str((session or {}).get("session_key") or "").strip()
+    model = str(getattr(result, "new_model", "") or "").strip()
+    if not session_key or not model:
+        return
+    provider = str(getattr(result, "target_provider", "") or "").strip() or None
+    try:
+        if _ensure_session_db_row(session) is False:  # ty: ignore[unresolved-reference]
+            logger.warning("failed to persist agentless model switch for %s: session db unavailable", session_key)  # ty: ignore[unresolved-reference]
+            return
+        with _session_db(session) as db, _persistence_for(db) as persistence:  # ty: ignore[unresolved-reference]
+            if persistence is None:
+                logger.warning("failed to persist agentless model switch for %s: session db unavailable", session_key)  # ty: ignore[unresolved-reference]
+                return
+            target = _submit_row_target_key(session)  # ty: ignore[unresolved-reference]
+            persistence.sessions.update_model(
+                target, model, provider,
+                base_url=getattr(result, "base_url", None) or None,
+                api_mode=getattr(result, "api_mode", None) or None)
+            if "composer_override_profile" in session:  # ty: ignore[unsupported-operator]
+                row = persistence.sessions.get(target)
+                config = dict(row.model_config or {}) if row is not None else {}
+                if isinstance(profile := session.get("composer_override_profile"), dict):  # ty: ignore[missing-union-attribute]
+                    config["composer_override_profile"] = profile
+                else:
+                    config.pop("composer_override_profile", None)
+                persistence.sessions.replace_session_config(target, ReplaceSessionConfig(config))
+    except Exception:
+        logger.warning("failed to persist agentless session route for %s", session_key, exc_info=True)  # ty: ignore[unresolved-reference]
+
 def _load_approval_mode() -> str:
     """Effective ``approvals.mode`` via the gate's own ``_get_approval_mode`` (a raw re-read missed the
     managed overlay and ``${VAR}`` expansion)."""

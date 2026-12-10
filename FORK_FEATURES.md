@@ -1066,3 +1066,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_stop_retires_queued_rows.py
 - keywords: tui, stop, interrupt, queued prompt, row, deactivate, compaction
 - decision: fork (port of fork-mining finding 7e531e482230; no config key: a discarded prompt must not stay active)
+
+## TUI model switch persists without a live agent
+- purpose: A composer pick (`model --provider X`) skips the agent pre-build, so the durable commit was skipped. `_apply_model_switch` now calls `_commit_agentless_switch` when there is no agent. It writes the route into the session row through `_persist_agentless_session_route` (top level and `gateway_runtime`, no api key) and appends the model switch marker row. `--once`, an internal adopt (`pin_session_override=False`), and a draft without a session key persist nothing.
+- finding: 61c893a1c02d
+- commits: this commit ("fork: TUI persists a model switch when no live agent exists (finding 61c893a1c02d)")
+- files: M tui_gateway/model_switch.py; M tui_gateway/agent_factory.py; A local-tests/test_agentless_model_switch_persist.py
+- tests: local-tests/test_agentless_model_switch_persist.py
+- keywords: tui, model switch, composer, provider, agentless, resume, marker
+- decision: fork (port of fork-mining finding 61c893a1c02d; no config key: an explicit user pick must survive resume)
