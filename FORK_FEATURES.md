@@ -892,3 +892,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - config: agent.thinking_loop_nudge
 - keywords: thinking loop, repetitive reasoning, nudge, anti-looping
 - decision: fork (reduced port of fork-mining finding 8be10f2a5cc3; behind an opt-in key, default off)
+
+## Cron retention sweep guard
+- purpose: A non-finite or huge `cron.completed_retention_days` (for example `.nan`, `.inf`, `1e300`) no longer raises in the completed one-shot sweep. The sweep logs a warning, keeps the records, and `get_due_jobs` still dispatches due jobs.
+- finding: a99c762112d8
+- commits: this commit ("fork: guard the cron retention sweep against invalid cutoff values (finding a99c762112d8)")
+- files: M cron/jobs.py
+- tests: local-tests/test_cron_retention_invalid_cutoff.py
+- keywords: cron, retention, completed_retention_days, cutoff, OverflowError
+- decision: fork (bug fix of fork-mining finding a99c762112d8; no config key)
