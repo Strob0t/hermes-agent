@@ -994,3 +994,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_mcp_interrupt_drain.py
 - keywords: mcp, interrupt, cancel, run_on_mcp_loop, session
 - decision: fork (port of fork-mining finding 5b463ffa9fdc; no config key: the wait is bounded at 5 s and only runs after an interrupt)
+
+## MCP stdio child ownership by launch nonce
+- purpose: Each stdio MCP launch puts a random nonce in the child env (`HERMES_MCP_SPAWN_ID`). `_filter_mcp_children` adopts a new child PID only if its env holds this nonce, so a concurrent cron, terminal or other MCP child is never owned (and never killed at teardown). If `psutil` is missing or the child env cannot be read, the child is not owned (fails closed). Callers without a nonce keep the old behaviour.
+- finding: 13a2ee740bf0
+- commits: this commit ("fork: per-launch nonce proves MCP stdio child ownership (finding 13a2ee740bf0)")
+- files: M tools/mcp/runtime.py; M tools/mcp/connection.py; M tests/hermes_cli/test_process_identity_supervisor.py; A local-tests/test_mcp_stdio_child_ownership.py
+- tests: local-tests/test_mcp_stdio_child_ownership.py
+- keywords: mcp, stdio, child pid, nonce, spawn id, psutil
+- decision: fork (port of fork-mining finding 13a2ee740bf0; no config key: the nonce only narrows which children are tracked for cleanup)

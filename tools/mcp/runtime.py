@@ -531,17 +531,25 @@ def _snapshot_child_pids() -> set[int]:
         return set()
 
 
-def _filter_mcp_children(pids: set[int]) -> set[int]:
+_STDIO_SPAWN_TOKEN_ENV = "HERMES_MCP_SPAWN_ID"
+
+
+def _filter_mcp_children(pids: set[int], *, spawn_token: Optional[str] = None) -> set[int]:
+    """With ``spawn_token``, keep only children whose env carries this launch's nonce; a child
+    whose env cannot be read is not owned (fails closed)."""
     if not pids:
         return pids
     try:
         import psutil
     except ImportError:
-        return pids
+        return set() if spawn_token is not None else pids
     kept: set[int] = set()
     for pid in pids:
         try:
-            argv = psutil.Process(pid).cmdline()
+            process = psutil.Process(pid)
+            if spawn_token is not None and process.environ().get(_STDIO_SPAWN_TOKEN_ENV) != spawn_token:
+                continue
+            argv = process.cmdline()
         except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
             continue
         if is_owner_death_supervisor(argv):
