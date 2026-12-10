@@ -57,7 +57,7 @@ def alert_stale_oneshots(sched: Any, adapters: Any, loop: Any) -> None:
     try:
         from cron.jobs import load_jobs
         stale = stale_oneshots(load_jobs(), sched._hermes_now())
-    except Exception:
+    except (OSError, ValueError, TypeError):
         logger.debug("stale one-shot scan failed", exc_info=True)
         return
     for job in stale:
@@ -74,6 +74,6 @@ def alert_stale_oneshots(sched: Any, adapters: Any, loop: Any) -> None:
                 f"({job.get('next_run_at')}) by more than the grace window. It will not fire. "
                 "Re-create it if it is still needed.",
                 adapters=adapters, loop=loop)
-        except Exception as exc:
-            logger.debug("stale one-shot alert failed for %s: %s", job_id, exc)
+        except Exception:  # health: allow BLE001 -- best-effort alert; a failed send must not break the tick
+            logger.debug("stale one-shot alert failed for %s", job_id, exc_info=True)
 
