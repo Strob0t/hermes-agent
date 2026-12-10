@@ -21,6 +21,11 @@ from persistence.core.errors import AuthorityRefusal
 # The interpreter only imports psutil before it introduces itself; a child silent this long
 # is wedged (loader/stdio stall), not slow.
 HELLO_SECONDS = 60
+# The handshake deadline grows with the spawn cost this profile recently paid (the child's
+# boot cost tracks host disk and CPU load): floor HELLO_SECONDS, ceiling below.
+HELLO_DEADLINE_MARGIN = 2.0
+HELLO_DEADLINE_CEILING = 600.0
+HELLO_COST_WINDOW = 8
 # After Stop the child interrupts its agent and emits its result; the owner terminates a
 # child that has not acknowledged within this window instead of waiting on the pipe forever.
 STOP_ACK_SECONDS = 30
@@ -546,6 +551,23 @@ def _compression_ancestors(store, session_id):
     return ancestors[::-1]
 
 
+def _hello_deadline_seconds(authority) -> float:
+    """Handshake deadline: slowest recent successful handshake times the margin,
+    clamped to ``HELLO_SECONDS`` .. ``HELLO_DEADLINE_CEILING``."""
+    observed = getattr(authority, '_managed_hello_costs', None)
+    if not observed:
+        return float(HELLO_SECONDS)
+    return min(HELLO_DEADLINE_CEILING, max(float(HELLO_SECONDS), max(observed) * HELLO_DEADLINE_MARGIN))
+
+
+def _record_hello_cost(authority, elapsed: float) -> None:
+    costs = getattr(authority, '_managed_hello_costs', None)
+    if costs is None:
+        costs = authority._managed_hello_costs = []
+    costs.append(elapsed)
+    del costs[:-HELLO_COST_WINDOW]
+
+
 def _mark_spawning(authority, ref, row):
     """Mark the generation pre-worker: until the worker registers, a gateway stop has nothing to
     signal, so it latches for this generation instead (#134889 GW-22). Set before ``@`` expansion,
@@ -714,6 +736,7 @@ async def execute_managed(authority, ref, row, policy):
         return ''
     worker, process = spawned
     workers = authority._managed_workers
+    hello_started = time.monotonic()
     # A Stop acknowledged during the env/spawn awaits found no worker and was latched for this
     # generation; consume it in the same step that makes the worker reachable to interrupt_managed.
     authority.adopt_agent(ref.session_id, row['generation'], worker)
@@ -722,7 +745,8 @@ async def execute_managed(authority, ref, row, policy):
     try:
         # The interpreter behind the handle introduces itself first; the owner verifies that
         # identity (alive, same birth, descends from the handle) before reserving for it.
-        hello = await worker.next_frame(HELLO_SECONDS, ack=0)
+        hello = await worker.next_frame(_hello_deadline_seconds(authority), ack=0)
+        _record_hello_cost(authority, time.monotonic() - hello_started)
         if worker.stop.is_set():
             # Stopped before the child could receive controls: hello raced the latch; never bootstrap.
             raise AuthorityRefusal('managed_worker_stopped')

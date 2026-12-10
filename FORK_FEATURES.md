@@ -957,3 +957,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_kanban_interrupted_worker.py
 - keywords: kanban, dispatcher, SIGTERM, SIGINT, restart, interrupted, circuit breaker
 - decision: fork (reduced port of fork-mining finding 535c7edcc886; no config key: a signal kill by SIGTERM/SIGINT is a restart, never a task failure)
+
+## Kanban managed worker adaptive hello deadline
+- purpose: The owner waits for a managed worker's hello for `max(60 s, 2 x slowest of the last 8 successful handshakes of this authority)`, capped at 600 s, instead of a fixed `HELLO_SECONDS = 60`. A busy host that boots a worker in 90 s no longer has it declared wedged. With no observation the wait is the old 60 s. Reduced port: the source's infrastructure booking of a hello timeout, `kanban_owner_recovery` changes, and the `pm/worker.py` quiet exit are not ported; `_DeadWorker` stays in `kanban_db_dispatch.py`.
+- finding: 2856660725b6
+- commits: this commit ("fork: adaptive managed worker hello deadline (finding 2856660725b6)")
+- files: M gateway/session_managed_worker.py; A local-tests/test_kanban_hello_deadline.py
+- tests: local-tests/test_kanban_hello_deadline.py
+- keywords: kanban, managed worker, hello, handshake, deadline
+- decision: fork (reduced port of fork-mining finding 2856660725b6; no config key: the floor equals the old fixed value, and only a slower observed handshake extends the wait)
