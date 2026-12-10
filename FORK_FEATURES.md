@@ -920,3 +920,13 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_cron_pause_after_delivery.py
 - keywords: cron, watcher, pause_after_delivery, pause after alert
 - decision: fork (port of fork-mining finding 7170338d8bab onto the current scheduler seams: pause is decided in finish_completed_run and applied by mark_job_run; per-job field, default off; the cronjob tool schema is not in the prompt-surface snapshot, which the render left unchanged)
+
+## Cron event log and stale one-shot alert
+- purpose: With the opt-in key, each scheduler tick appends `tick_start` and `tick_end` (jobs run, duration) as JSON lines to `logs/cron-events.jsonl` (one rotation to `.jsonl.1` at 10 MB), and a one-shot that missed its grace window without catch-up gets one logged `stale_oneshot_detected` event and one alert per process lifetime. Reduced port: the source's `_jobs_write_lock` and `gc_completed_jobs` are not ported; per-job events and delivery events are not logged.
+- finding: d5a1e804db05
+- commits: this commit ("fork: cron event log and stale one-shot alert (finding d5a1e804db05)")
+- files: A cron/event_log.py; M cron/scheduler_tick.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/features/cron.md; M local-tests/fork_surface.json
+- tests: local-tests/test_cron_event_log.py
+- config: cron.event_log
+- keywords: cron, event log, jsonl, stale one-shot, observability
+- decision: fork (reduced port of fork-mining finding d5a1e804db05; behind an opt-in key, default off)

@@ -47,8 +47,17 @@ def tick(verbose=True, adapters=None, loop=None, sync=True, *, can_dispatch=None
     with retirement.work() as admitted:
         if not admitted:
             return 0
-        return _tick_admitted(verbose, adapters, loop, sync, can_dispatch=can_dispatch,
-                              headless=headless)
+        from cron import event_log
+        logging_events = event_log.enabled()
+        started = time.monotonic()
+        if logging_events:
+            event_log.log_event("tick_start")
+        executed = _tick_admitted(verbose, adapters, loop, sync, can_dispatch=can_dispatch,
+                                  headless=headless)
+        if logging_events:
+            event_log.log_event("tick_end", jobs_run=executed,
+                                duration_s=round(time.monotonic() - started, 3))
+        return executed
 
 
 def _acquire_tick_lock_or_degrade(_sched):
@@ -131,6 +140,9 @@ def _tick_admitted(
             return 0
 
         _pre_dispatch_housekeeping(_sched, headless)
+        from cron import event_log
+        if event_log.enabled():
+            event_log.alert_stale_oneshots(_sched, adapters, loop)
         # Periodic worktree GC (6h, threaded) — the only sweep gateway-only boxes get.
         try:
             _sched._maybe_run_worktree_maintenance()

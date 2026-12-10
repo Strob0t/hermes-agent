@@ -21,6 +21,7 @@
   "compression.warning_message",
   "compression.warning_threshold",
   "compression.turn_end",
+  "cron.event_log",
   "cron.failure_pause_threshold",
   "display.inference_timer",
   "display.widget_intent_max_chars",

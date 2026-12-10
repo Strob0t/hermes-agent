@@ -545,6 +545,7 @@ streak alongside a failing job's last run. One-shot jobs never nudge.
 cron:
   failure_nudge_threshold: 3   # default; 0 disables the nudge
   failure_pause_threshold: 0   # default off; N pauses a recurring job after N failed runs in a row
+  event_log: false             # true appends tick events to logs/cron-events.jsonl and alerts on a stale one-shot
 ```
 
 With `failure_pause_threshold` set, the job is paused when its streak reaches
