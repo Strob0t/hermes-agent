@@ -2213,6 +2213,8 @@ def resume_job(job_id: str) -> Optional[dict[str, Any]]:
         "paused_at": None,
         "paused_reason": None,
         "next_run_at": next_run_at,
+        **({"failure_streak": 0, "failure_pause_tripped_at": None}
+           if job.get("failure_pause_tripped_at") else {}),
         **({SKIP_MISSED_ON_RESUME: None, SKIP_MISSED_RESUMED_AT: _hermes_now().isoformat()}
            if skip_missed else {}),
     })
@@ -2482,6 +2484,29 @@ def _advance_after_run(job: dict[str, Any], now: str, *, ladder_rung: bool = Fal
         _complete_job_record(job)  # one-shot: terminal completion
 
 
+def _failure_pause_threshold() -> int:
+    """``cron.failure_pause_threshold``; non-positive (the default) never auto-pauses."""
+    return _cron_config_number("failure_pause_threshold", 0, int)
+
+
+def _pause_on_failure_streak(job: dict[str, Any], now: str) -> None:
+    """Pause a recurring job in place once its ``failure_streak`` reaches the opt-in threshold."""
+    threshold = _failure_pause_threshold()
+    if threshold <= 0 or job.get("state") == "paused" or is_terminal_job(job):
+        return
+    if (job.get("schedule") or {}).get("kind") not in {"cron", "interval"}:
+        return
+    streak = int(job.get("failure_streak") or 0)
+    if streak < threshold:
+        return
+    job["enabled"] = False
+    job["state"] = "paused"
+    job["paused_at"] = now
+    job["paused_reason"] = f"Auto-paused after {streak} consecutive failed runs."
+    job["failure_pause_tripped_at"] = now
+    job["next_run_at"] = None
+
+
 def mark_job_run(
     job_id: str,
     success: bool,
@@ -2554,6 +2579,8 @@ def mark_job_run(
             quota_hold.plan_hold(job, quota_hold_seconds, recover_consumed_fire=recover_consumed_fire)
         else:
             quota_hold.clear_state(job)
+        if not success and not extra and status != "cancelled":
+            _pause_on_failure_streak(job, now)
         # A run rewrites all jobs, including legacy failure stamps on idle siblings.
         for stored_job in jobs:
             jobs_error_text.scrub_retained_stamps(stored_job)

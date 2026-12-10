@@ -544,7 +544,12 @@ streak alongside a failing job's last run. One-shot jobs never nudge.
 ```yaml
 cron:
   failure_nudge_threshold: 3   # default; 0 disables the nudge
+  failure_pause_threshold: 0   # default off; N pauses a recurring job after N failed runs in a row
 ```
+
+With `failure_pause_threshold` set, the job is paused when its streak reaches
+that count and the failure message says so. `hermes cron resume <job>` resets
+the streak and starts the job again.
 
 ### Automatic re-runs when the model was unreachable
 

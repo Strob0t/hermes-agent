@@ -901,3 +901,13 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_cron_retention_invalid_cutoff.py
 - keywords: cron, retention, completed_retention_days, cutoff, OverflowError
 - decision: fork (bug fix of fork-mining finding a99c762112d8; no config key)
+
+## Cron auto-pause on failure streak
+- purpose: With the opt-in key, a recurring job is paused (enabled false, state paused, next_run_at cleared, `paused_reason` set) when its existing `failure_streak` reaches the threshold, and the failure notice says the job is now paused. `resume_job` resets the streak. Reduced port: the new outcome status values and the separate counter of the source are not ported; the upstream `failure_streak` is used.
+- finding: 8feef2394084
+- commits: this commit ("fork: auto-pause a recurring cron job on a failure streak (finding 8feef2394084)")
+- files: M cron/jobs.py; M cron/scheduler.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/features/cron.md; M local-tests/fork_surface.json
+- tests: local-tests/test_cron_failure_pause.py
+- config: cron.failure_pause_threshold
+- keywords: cron, circuit breaker, failure_streak, auto-pause
+- decision: fork (reduced port of fork-mining finding 8feef2394084; behind an opt-in key, default off)

@@ -1885,6 +1885,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     },
 
     "cron": {
+        # Auto-pause a recurring job once its consecutive failed runs reach this count and say so
+        # in the failure notice. 0 = off (the failure nudge only advises).
+        "failure_pause_threshold": 0,
         "catch_up_missed": True,  # False skips recurring misses beyond the local grace window.
         # Let cron-spawned agents use the cronjob toolset (the "cron-librarian" pattern). Off by
         # default: policy-denied in cron context to prevent unattended scheduling loops. Jobs

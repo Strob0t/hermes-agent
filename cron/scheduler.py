@@ -138,25 +138,28 @@ def _fallback_chain_phrase(job: Optional[dict] = None) -> str:
 def _failure_streak_nudge(job: dict) -> str:
     """Review nudge when a recurring job keeps failing, else "". The failure message is delivered
     BEFORE mark_job_run records this run, hence stored ``failure_streak`` + 1. Threshold:
-    ``cron.failure_nudge_threshold`` (default 3, 0 disables)."""
+    ``cron.failure_nudge_threshold`` (default 3, 0 disables). When ``cron.failure_pause_threshold``
+    (default 0 = off) is reached, the notice says the job is paused now."""
     schedule_kind = (job.get("schedule") or {}).get("kind")
     if schedule_kind not in {"cron", "interval"}:
         return ""
     try:
         cfg = load_config() or {}
-        threshold = int(
-            ((cfg.get("cron") or {}) if isinstance(cfg, dict) else {}).get(
-                "failure_nudge_threshold", 3
-            )
-        )
+        cron_cfg = (cfg.get("cron") or {}) if isinstance(cfg, dict) else {}
+        threshold = int(cron_cfg.get("failure_nudge_threshold", 3))
+        pause_threshold = int(cron_cfg.get("failure_pause_threshold", 0))
     except Exception:
         threshold = 3
-    if threshold <= 0:
-        return ""
+        pause_threshold = 0
     streak = int(job.get("failure_streak") or 0) + 1  # +1 = this run
-    if streak < threshold:
-        return ""
     job_ref = job.get("name") or job.get("id") or "this job"
+    if pause_threshold > 0 and streak >= pause_threshold:
+        return (
+            f"\nThis job has failed {streak} runs in a row and is now paused. "
+            f"Fix its prompt/config, then resume it with `hermes cron resume {job_ref}`."
+        )
+    if threshold <= 0 or streak < threshold:
+        return ""
     return (
         f"\nThis job has failed {streak} runs in a row — worth a review. "
         f"Fix its prompt/config, or pause it with `hermes cron pause {job_ref}` "
