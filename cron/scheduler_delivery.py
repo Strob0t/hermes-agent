@@ -20,6 +20,7 @@ from typing import Any, List, Optional
 from gateway.inbound_reply_context import record_cron_delivery, recording_cron_delivery
 from gateway.outbound.targets import unknown_platform_error
 from cron import inbox as _inbox
+from cron.delivery_footer import management_footer
 
 
 # Log-record parity with the origin module.
@@ -1865,22 +1866,12 @@ def _deliver_result(
     unverified_targets: list = []
     if wrap_response:
         task_name = job.get("name", job["id"])
-        if job.get("pause_after_delivery"):
-            management_footer = (
-                "This watcher pauses automatically after this alert. "
-                f"To resume or manage it, send me a new message (job_id: {job.get('id', '')})."
-            )
-        else:
-            management_footer = (
-                "To stop or manage this job, send me a new message "
-                f"(e.g. \"stop reminder {task_name}\")."
-            )
         delivery_content = (
             f"Cronjob Response: {task_name}\n"
             f"(job_id: {job.get('id', '')})\n"
             f"-------------\n\n"
             f"{content}\n\n"
-            f"{management_footer}"
+            f"{management_footer(job)}"
         )
     else:
         delivery_content = content

@@ -2524,7 +2524,7 @@ def mark_job_run(
     quota_hold_seconds: Optional[float] = None,
     recover_consumed_fire: bool = False,
     silent: bool = False,
-    pause_reason: Optional[str] = None,
+    pause_after_delivery: Any = False,
 ) -> bool:
     """Mark a job as run: update last_run_at/last_status, bump completed, recompute next_run_at,
     and retire the record as a terminal completion when the repeat limit is reached. A manual run
@@ -2548,8 +2548,8 @@ def mark_job_run(
     consumed fire when the provider reopens; manual runs retain the natural schedule
     (cron/quota_hold.py, #89376).
 
-    ``pause_reason``: pause a still-recurring job in the same write as this successful run
-    (``pause_after_delivery``); the caller passes it only after a non-silent external send.
+    ``pause_after_delivery``: pause a still-recurring job in the same write as this successful
+    run; the caller sets it only after a non-silent external send.
     """
     def apply(jobs, _i, job):
         if execution_id is not None and execution_id in job.get("canonical_completions", []):
@@ -2587,11 +2587,11 @@ def mark_job_run(
             quota_hold.clear_state(job)
         if not success and not extra and status != "cancelled":
             _pause_on_failure_streak(job, now)
-        if pause_reason and success and not extra and not is_terminal_job(job):
+        if pause_after_delivery and success and not extra and not is_terminal_job(job):
             job["enabled"] = False
             job["state"] = "paused"
             job["paused_at"] = now
-            job["paused_reason"] = str(pause_reason)
+            job["paused_reason"] = "Automatically paused after the first non-silent delivery."
         # A run rewrites all jobs, including legacy failure stamps on idle siblings.
         for stored_job in jobs:
             jobs_error_text.scrub_retained_stamps(stored_job)
