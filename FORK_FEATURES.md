@@ -948,3 +948,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_kanban_complete_idempotent.py
 - keywords: kanban, kanban_complete, idempotent, zombie worker
 - decision: fork (port of fork-mining finding d3046885b07a; no config key: it only turns a repeated error into a success for the owning run)
+
+## Kanban worker killed by SIGTERM or SIGINT is not a crash
+- purpose: A worker that the dispatcher reaps as killed by SIGTERM or SIGINT (a unit restart, a deploy, Ctrl-C) is classified `interrupted`. Its task goes back to its source phase with run outcome and event `interrupted`, and `consecutive_failures` is not raised, so one restart window cannot trip the breaker. `DispatchResult.interrupted` and the `kanban_ops` dispatch payload list these tasks. Other signals (SIGKILL from the OOM killer, SIGSEGV) stay crashes. Reduced port: the `hermes kanban dispatch` CLI text is not changed.
+- finding: 535c7edcc886
+- commits: this commit ("fork: kanban worker killed by SIGTERM or SIGINT is not a crash (finding 535c7edcc886)")
+- files: M hermes_cli/kanban_db_dispatch.py; M hermes_cli/kanban_db_dispatch_result.py; M hermes_cli/kanban_db.py; M hermes_cli/kanban_ops.py; A local-tests/test_kanban_interrupted_worker.py
+- tests: local-tests/test_kanban_interrupted_worker.py
+- keywords: kanban, dispatcher, SIGTERM, SIGINT, restart, interrupted, circuit breaker
+- decision: fork (reduced port of fork-mining finding 535c7edcc886; no config key: a signal kill by SIGTERM/SIGINT is a restart, never a task failure)

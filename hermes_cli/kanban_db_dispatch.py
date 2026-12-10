@@ -1,3 +1,4 @@
+# health: allow FILE_LINES -- fork additions over the line cap; the topic-module split is a follow-up
 """Dispatcher: crash/stale/orphan detection, failure accounting and the respawn circuit breaker, memory-aware concurrency caps, the one-shot ``dispatch_once`` pass, worker spawning (``_default_spawn``), worker-log rotation and the long-lived ``run_daemon`` loop.
 
 Split out of ``hermes_cli.kanban_db``; origin-resident helpers are reached
@@ -68,6 +69,11 @@ _RECENT_WORKER_EXIT_TTL_SECONDS = 600
 _RECENT_WORKER_EXITS_MAX = 4096
 _recent_worker_exits: dict[int, tuple[int, float]] = {}
 
+# SIGTERM / SIGINT: a worker stopped by one of these was torn down by a unit
+# restart or Ctrl-C, not by a task failure. Such a kill is requeued without
+# a failure count. SIGKILL (OOM killer), SIGSEGV and the rest stay crashes.
+_GRACEFUL_TERMINATION_SIGNALS = frozenset({signal.SIGTERM, signal.SIGINT})
+
 # Windows has no ``waitpid(-1)``: a child's exit code is only recoverable
 # through a live handle, so ``_default_spawn`` parks each worker's ``Popen``
 # here (Windows only) and ``reap_worker_zombies`` polls it. Entry: ``pid -> Popen``.
@@ -100,8 +106,9 @@ def _classify_worker_exit(pid: int) -> tuple[str, Optional[int]]:
     """``(kind, code)`` for a reaped worker PID: ``clean_exit`` (rc 0 while
     still ``running`` = protocol violation), ``rate_limited``
     (``KANBAN_RATE_LIMIT_EXIT_CODE``, never counts as a failure),
-    ``nonzero_exit``, ``signaled`` (``code`` is the signal), ``unknown`` (pid
-    not in the reap registry; ``code`` None)."""
+    ``nonzero_exit``, ``interrupted`` (killed by SIGTERM/SIGINT, ``code`` is the
+    signal; never counts as a failure), ``signaled`` (any other signal, ``code``
+    is the signal), ``unknown`` (pid not in the reap registry; ``code`` None)."""
     entry = _recent_worker_exits.get(int(pid))
     if entry is None:
         return ("unknown", None)
@@ -115,6 +122,8 @@ def _classify_worker_exit(pid: int) -> tuple[str, Optional[int]]:
     if signal_number == 0:
         return _exit_code_kind((raw >> 8) & 0xFF)
     if signal_number != 0x7F:
+        if signal_number in _GRACEFUL_TERMINATION_SIGNALS:
+            return ("interrupted", signal_number)
         return ("signaled", signal_number)
     return ("unknown", None)
 
@@ -860,7 +869,7 @@ def _protocol_violation_streak(conn: sqlite3.Connection, task_id: str) -> int:
     ).fetchall()
     for row in rows:
         outcome = row["outcome"] or ""
-        if outcome in {"rate_limited", "cooldown_parked"}:
+        if outcome in {"rate_limited", "cooldown_parked", "interrupted"}:
             continue
         head = (row["error"] or "").partition(WORKER_OUTPUT_SEP)[0]  # never the worker's own words
         if outcome == "crashed" and (
@@ -950,6 +959,7 @@ class _DeadWorker:
     rate_limited: bool = False
     terminal_provider: bool = False
     cooldown_parked: bool = False
+    interrupted: bool = False
     """``KANBAN_TERMINAL_PROVIDER_EXIT_CODE``: the provider rejected the worker's
     credential/model — trips the breaker on this first occurrence."""
 
@@ -959,6 +969,8 @@ class _DeadWorker:
         # doesn't show a phantom crash for a quota wall.
         if self.cooldown_parked:
             return "cooldown_parked"
+        if self.interrupted:
+            return "interrupted"
         return "rate_limited" if self.rate_limited else "crashed"
 
 
@@ -1040,6 +1052,14 @@ def _classify_dead_worker_exit(
             {"pid": pid, "claimer": claimer, "exit_code": code},
             rate_limited=True,
         )
+    if kind == "interrupted":
+        return _DeadWorker(
+            kind, code,
+            f"pid {pid} killed by signal {code} (restart/interrupt) - requeued without counting a failure",
+            "interrupted",
+            {"pid": pid, "claimer": claimer, "exit_kind": kind, "exit_code": code},
+            interrupted=True,
+        )
     if kind == "terminal_provider":
         # The worker classified its own provider failure as unhealable (credential
         # revoked, model gone): every further spawn would hit the same wall, so
@@ -1072,6 +1092,7 @@ class _CrashSweep:
     crashed: list[str] = field(default_factory=list)
     rate_limited: list[str] = field(default_factory=list)
     cooldown_parked: list[str] = field(default_factory=list)
+    interrupted: list[str] = field(default_factory=list)
     # ``(task_id, pid, claimer, dead_worker)``: accounted after the txn via
     # ``_record_task_failure`` (needs its own write_txn).
     crash_details: list[tuple[str, int, str, _DeadWorker]] = field(default_factory=list)
@@ -1140,7 +1161,7 @@ def _reclaim_dead_workers(conn: sqlite3.Connection, board: Optional[str] = None)
                 "outcome": dead.run_outcome,
                 "retry_status": retry_status,
             })
-            if dead.rate_limited or dead.cooldown_parked or dead.protocol_violation:
+            if dead.rate_limited or dead.cooldown_parked or dead.interrupted or dead.protocol_violation:
                 # Stamp last_failure_error WITHOUT touching ``consecutive_failures``
                 # for the board UI and the retry worker (``check_respawn_guard``
                 # judges a rate-limited run by its outcome, not this text); a
@@ -1154,6 +1175,8 @@ def _reclaim_dead_workers(conn: sqlite3.Connection, board: Optional[str] = None)
                 sweep.rate_limited.append(row["id"])
             elif dead.cooldown_parked:
                 sweep.cooldown_parked.append(row["id"])
+            elif dead.interrupted:
+                sweep.interrupted.append(row["id"])
             else:
                 sweep.crashed.append(row["id"])
                 sweep.crash_details.append((row["id"], pid, row["claim_lock"], dead))
@@ -1259,6 +1282,7 @@ def detect_crashed_workers(conn: sqlite3.Connection, board: Optional[str] = None
     detect_crashed_workers._last_auto_blocked = auto_blocked  # type: ignore[attr-defined]
     detect_crashed_workers._last_rate_limited = sweep.rate_limited  # type: ignore[attr-defined]
     detect_crashed_workers._last_cooldown_parked = sweep.cooldown_parked  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
+    detect_crashed_workers._last_interrupted = sweep.interrupted  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
     # Fired only now, after the reclaim txn AND breaker accounting have
     # committed, so subscribers always observe fully durable board state.
     if sweep.exited_hook_payloads and _kb._kanban_observer_consumed("on_kanban_worker_exited"):
@@ -1981,6 +2005,7 @@ def _run_reclaim_phase(
     result.auto_blocked.extend(getattr(detect_crashed_workers, "_last_auto_blocked", []))
     result.rate_limited.extend(getattr(detect_crashed_workers, "_last_rate_limited", []))
     result.cooldown_parked.extend(getattr(detect_crashed_workers, "_last_cooldown_parked", []))
+    result.interrupted.extend(getattr(detect_crashed_workers, "_last_interrupted", []))
     result.timed_out = enforce_max_runtime(conn)
     result.promoted = _kb.recompute_ready(conn, failure_limit=failure_limit)
 

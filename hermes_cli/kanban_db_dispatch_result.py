@@ -67,6 +67,9 @@ class DispatchResult:
     """Task ids whose workers bailed on a provider rate-limit / quota wall
     (EX_TEMPFAIL sentinel exit) and were released to ``ready`` WITHOUT counting
     a failure — a long quota window must never trip the circuit breaker."""
+    interrupted: list[str] = field(default_factory=list)
+    """Task ids whose workers were killed by SIGTERM/SIGINT (a restart, not a task
+    failure) and were released to ``ready`` WITHOUT counting a failure."""
     skipped_locked: bool = False
     """True when another process held the board's dispatch lock: this tick did
     no DB writes; the lock holder is making progress on the same board."""
@@ -97,6 +100,8 @@ def describe_suppression(results: Iterable[Optional[DispatchResult]]) -> str:
             counts["rate_limited"] = counts.get("rate_limited", 0) + len(res.rate_limited)
         if res.cooldown_parked:
             counts["cooldown_parked"] = counts.get("cooldown_parked", 0) + len(res.cooldown_parked)
+        if res.interrupted:
+            counts["interrupted"] = counts.get("interrupted", 0) + len(res.interrupted)
         if res.skipped_locked:
             counts["skipped_locked"] = counts.get("skipped_locked", 0) + 1
         if res.memory_pressure:
