@@ -1103,3 +1103,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - config: memory.tiered.enabled
 - keywords: memory, tiered, hot, warm, cold, sqlite, index, snapshot, dream
 - decision: fork (reduced port of fork-mining finding d3214073705c: tier index and CLI only, no vector search, cross-profile access or RFC doc; key `memory.tiered.enabled`, default off; CLI `hermes memory index|rebuild|dream` has no list in fork_surface.json)
+
+## MCP per-generation RPC admission and suspect recycle
+- purpose: A reconnect, shutdown, recycle or dropped transport closes RPC admission (`_admission_open`) before the retiring session is unpublished, also with 0 active calls. An RPC that arrives in that window is refused with a retryable error and is not sent. `_track_inflight_rpc` binds each RPC to the session generation it was admitted to: if the generation moved on, a late cancel becomes the retryable teardown error and a payload the SDK returned after it suppressed the cancel is discarded. A tool call that times out marks the connection suspect (`mark_suspect`); the next call recycles the transport once (`ensure_healthy`) and waits up to 5 s for the new session. `_discover_tools` bounds the `tools/list` drain with the `mcp.tool_call` timeout so a hung drain cannot hold the RPC lock for good.
+- finding: d2f7c23afbc0
+- commits: this commit ("fork: MCP per-generation RPC admission and suspect recycle (finding d2f7c23afbc0)")
+- files: M tools/mcp/connection.py; M tools/mcp/handlers.py; A local-tests/test_mcp_generation_fencing.py
+- tests: local-tests/test_mcp_generation_fencing.py
+- keywords: mcp, generation, admission, fencing, in-flight rpc, suspect, ensure_healthy, reconnect
+- decision: fork (port of fork-mining finding d2f7c23afbc0; no config key: the tools/list bound reuses `timeouts.mcp.tool_call`)

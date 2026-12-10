@@ -160,6 +160,9 @@ class MCPServerTask:
         self._inflight_tasks: set = set()
         self._teardown_reasons: dict = {}
         self._reconnecting: bool = False
+        # False from the moment a lifecycle exit begins until the next session is published: an RPC that
+        # arrives while the retiring session is still published is refused, not enqueued on it.
+        self._admission_open: bool = True
         self._suspect_reason: Optional[str] = None
         self._teardown_race: bool = False
         self._permanent_grace_used: bool = False
@@ -226,6 +229,7 @@ class MCPServerTask:
     def _mark_stdio_recycled(self, reason: str) -> None:
         self._recycled_reason = reason
         self._advance_generation()
+        self._admission_open = False
         self.session = None
 
     async def _refresh_tools_task(self):
@@ -428,6 +432,15 @@ class MCPServerTask:
             logger.warning("MCP server '%s': connection marked suspect (%s)", self.name, reason)
         self._suspect_reason = reason or None
 
+    def ensure_healthy(self) -> bool:
+        """Recycle a connection flagged by ``mark_suspect`` before its next use (the flag is consumed, so
+        one flag recycles once). False only when there is no reconnect machinery to signal."""
+        if self._suspect_reason is None:
+            return True
+        reason, self._suspect_reason = self._suspect_reason, None
+        logger.info("MCP server '%s': recycling suspect connection before reuse (%s)", self.name, reason)
+        return _lifecycle._signal_reconnect(self)
+
     def _fail_inflight_calls(self, reason: str) -> None:
         victims = [t for t in self._inflight_tasks if not t.done()]
         if not victims:
@@ -551,6 +564,7 @@ class MCPServerTask:
                     self._mark_session_proven()
         finally:
             await self._cancel_waiters(*waiters)
+        self._admission_open = False
         if self._shutdown_event.is_set():
             self._advance_generation()
             self._fail_inflight_calls("shutdown")
@@ -1116,7 +1130,9 @@ class MCPServerTask:
         install_lenient_output_validation(session, self.name)
         self.initialize_result = await self._negotiate_session(session, connect_timeout)
         self._reconnecting = False
+        self._suspect_reason = None
         self.session = session
+        self._admission_open = True
         if mark_lifecycle:
             self._mark_lifecycle_started()
         await self._discover_tools()
@@ -1173,6 +1189,8 @@ class MCPServerTask:
         ):
             raise eg
         logger.debug("MCP server '%s': transport TaskGroup exited after live session (%r) — reconnecting", self.name, eg)
+        self._admission_open = False
+        self._fail_inflight_calls("reconnect")
         self.session = None
         self._ready.clear()
         return "reconnect"
@@ -1396,10 +1414,14 @@ class MCPServerTask:
             logger.info("MCP server '%s': does not advertise 'tools' capability — skipping tools/list", self.name)
             self._tools = []
         else:
+            # Bounded: a transport that hangs after initialize must not hold _rpc_lock for good. A timeout
+            # raises into the reconnect ladder. 0 means unbounded.
+            timeout = _models._resolve_tool_timeout(self._config)
             async with self._rpc_lock:
                 self._list_cache_meta = {}
-                self._tools = await _paginate_full_list(
+                drain = _paginate_full_list(
                     self.session.list_tools, "tools", self.name, cache_meta_out=self._list_cache_meta)
+                self._tools = await (asyncio.wait_for(drain, timeout) if timeout and timeout > 0 else drain)
         self._register_discovered_tools_if_needed()
 
     def _register_discovered_tools_if_needed(self) -> None:

@@ -408,6 +408,7 @@ def _dispatch(server_name: str, server: Any, op: str, call, tool_timeout: float,
     ``progress_state.deadline`` refreshes the idle timeout; ``absolute_timeout`` caps the total."""
     if callable(getattr(server, "mark_tool_call", None)):
         server.mark_tool_call()
+    _recycle_before_reuse(server, server_name, tool_timeout)
 
     def call_once():
         return _run_admitted(server_name, server, call, tool_timeout, progress_state, absolute_timeout)
@@ -418,6 +419,8 @@ def _dispatch(server_name: str, server: Any, op: str, call, tool_timeout: float,
     except InterruptedError:
         return tool_error("MCP call interrupted: user sent a new message")
     except Exception as exc:
+        if isinstance(exc, TimeoutError) and callable(getattr(server, "mark_suspect", None)):
+            server.mark_suspect(f"{op} timed out")
         for recover in recoverers:
             recovered = recover(server_name, exc, call_once, op)
             if recovered is not None:
@@ -428,42 +431,70 @@ def _dispatch(server_name: str, server: Any, op: str, call, tool_timeout: float,
 
 @asynccontextmanager
 async def _track_inflight_rpc(server: Any, server_name: str, op: str, *, retry_safe: bool = True):
-    """Register the running RPC so teardown can fail it fast. A deliberate teardown
-    (``_reconnecting`` set first) turns the cancel into a retryable RuntimeError; external
-    cancels propagate unchanged. Doubles without ``_inflight_tasks`` skip tracking.
+    """Register the running RPC so teardown can fail it fast, and fence it to the session generation it was
+    admitted to. A deliberate teardown (``_reconnecting`` set first) turns the cancel into a retryable
+    RuntimeError; external cancels propagate unchanged. Doubles without ``_inflight_tasks`` skip tracking.
 
-    Every user-visible request family wraps its RPC in this context (#48069 salvage). If a deliberate
-    reconnect/shutdown teardown cancels the task (``_fail_inflight_calls`` sets ``_reconnecting`` first),
-    the cancel is converted into a clean retryable RuntimeError instead of a raw CancelledError; external
-    cancels (caller timeout, user interrupt) propagate unchanged. ``retry_safe=False`` (a write-capable
-    ``tools/call``) words the error as outcome-uncertain instead of inviting a replay.
+    Every user-visible request family wraps its RPC in this context (#48069 salvage). An RPC that arrives
+    after a lifecycle exit closed admission (``_admission_open``) while the retiring session is still
+    published is refused before it is sent. An RPC whose generation (``_generation``) moved on while it ran
+    never delivers its outcome, on both exit paths: a delayed cancel is classified by that generation's
+    teardown, not by the shared ``_reconnecting`` bit the next session already reset, and a payload the SDK
+    returned after it suppressed the cancel is discarded. ``retry_safe=False`` (a write-capable
+    ``tools/call``) words an error after dispatch as outcome-uncertain instead of inviting a replay.
     """
+    if getattr(server, "_admission_open", True) is False:
+        raise RuntimeError(
+            f"MCP {op} on '{server_name}' was refused: the session is reconnecting and the request was not "
+            f"sent; retry the request on the rebuilt session")
     inflight, task = getattr(server, "_inflight_tasks", None), asyncio.current_task()
     reasons = getattr(server, "_teardown_reasons", None)
+    admitted_gen = getattr(server, "_generation", None)
     tracked = task is not None and inflight is not None
     if tracked:
         inflight.add(task)
-    try:
-        yield
-    except asyncio.CancelledError:
-        reason = reasons.pop(task, None) if (task is not None and isinstance(reasons, dict)) else None
-        if reason is None and getattr(server, "_reconnecting", False):
-            reason = "reconnect"
+
+    def retired() -> bool:
+        return admitted_gen is not None and getattr(server, "_generation", admitted_gen) != admitted_gen
+
+    def teardown_error(reason: str) -> RuntimeError:
         if reason == "shutdown":
             advice = ("the server is shutting down" if retry_safe else
                       "the server is shutting down and the request may already have been dispatched; "
                       "verify its effect before re-invoking")
-            raise RuntimeError(f"MCP {op} on '{server_name}' was aborted by a shutdown teardown; {advice}") from None
+            return RuntimeError(f"MCP {op} on '{server_name}' was aborted by a shutdown teardown; {advice}")
+        advice = ("retry the request on the rebuilt session" if retry_safe else
+                  "the request may already have been dispatched, so verify its effect before re-invoking")
+        return RuntimeError(f"MCP {op} on '{server_name}' was aborted by a {reason} teardown; {advice}")
+
+    try:
+        yield
+        if retired():
+            raise teardown_error("reconnect")
+    except asyncio.CancelledError:
+        reason = reasons.pop(task, None) if (task is not None and isinstance(reasons, dict)) else None
+        if reason is None and (getattr(server, "_reconnecting", False) or retired()):
+            reason = "reconnect"
         if reason is not None:
-            advice = ("retry the request on the rebuilt session" if retry_safe else
-                      "the request may already have been dispatched, so verify its effect before re-invoking")
-            raise RuntimeError(f"MCP {op} on '{server_name}' was aborted by a {reason} teardown; {advice}") from None
+            raise teardown_error(reason) from None
         raise
     finally:
         if tracked:
             inflight.discard(task)
         if task is not None and isinstance(reasons, dict):
             reasons.pop(task, None)
+
+
+def _recycle_before_reuse(server: Any, server_name: str, tool_timeout: float) -> None:
+    """Before a user RPC reuses a connection a bounded call flagged suspect, rebuild its transport and give
+    the server task a short window to publish the fresh session. No-op for a healthy connection and for
+    doubles without a string ``_suspect_reason``."""
+    if not isinstance(getattr(server, "_suspect_reason", None), str):
+        return
+    old_session = getattr(server, "session", None)
+    if server.ensure_healthy():
+        _loop._wait_for_server_session_ready(
+            server, old_session=old_session, timeout=min(5.0, float(tool_timeout or 5.0)))
 
 
 async def _call_tool_racing_stdio_death(server, server_name: str, tool_name: str, args: dict, progress_callback=None):
