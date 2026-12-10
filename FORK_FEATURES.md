@@ -930,3 +930,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - config: cron.event_log
 - keywords: cron, event log, jsonl, stale one-shot, observability
 - decision: fork (reduced port of fork-mining finding d5a1e804db05; behind an opt-in key, default off)
+
+## Cron script occurrence environment
+- purpose: A cron script (a `no_agent` script, a pre-run script) gets `HERMES_CRON_JOB_ID` and `HERMES_CRON_OCCURRENCE_AT` in its environment. The occurrence is the `next_run_at` the job was dispatched with (the tick advances the stored value before the run). Unlike the source, the pre-run script of an agent job gets them too, and the monitor script of `cron/monitor.py` does not.
+- finding: 61eaa4173270
+- commits: this commit ("fork: expose job id and occurrence time to cron scripts (finding 61eaa4173270)")
+- files: M cron/scheduler_script.py; M website/docs/user-guide/features/cron.md
+- tests: local-tests/test_cron_occurrence_env.py
+- keywords: cron, script, environment, HERMES_CRON_JOB_ID, HERMES_CRON_OCCURRENCE_AT, idempotency
+- decision: fork (port of fork-mining finding 61eaa4173270; no config key: it only adds two variables to the script environment)

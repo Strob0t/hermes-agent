@@ -1076,6 +1076,13 @@ watcher and the scheduler pauses the job after its first successful, non-silent
 external delivery. Silent checks, failed runs, failed deliveries and `local`
 jobs stay scheduled. On edit, `--keep-running-after-delivery` turns it off.
 
+### Job id and occurrence time in scripts
+
+Every cron script (a `no_agent` job's script and a pre-run script) gets two
+environment variables: `HERMES_CRON_JOB_ID` (the job id) and
+`HERMES_CRON_OCCURRENCE_AT` (the scheduled time of the occurrence the run
+serves, an ISO timestamp; empty for a run without one).
+
 ## Script timeout
 
 Pre-run scripts (attached via the `script` parameter) have a default timeout of 3600 seconds (1 hour). This bounds the **script only** — skill-based / LLM-driven jobs run on a separate inactivity budget and are not capped by this value. If your scripts need a different limit, you can change it:
