@@ -976,3 +976,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - config: kanban.worker_token
 - keywords: kanban, worker token, run ownership, task_runs, HERMES_KANBAN_WORKER_TOKEN
 - decision: fork (reduced port of fork-mining finding 7e7d73349597; behind an opt-in key, default off)
+
+## MCP strict base64 decode
+- purpose: MCP image and audio payloads are decoded with `validate=True`, so malformed base64 is dropped and never cached as MEDIA. ASCII whitespace that line-folds a payload (space, tab, CR, LF, VT, FF) is removed first, so folded payloads keep their bytes.
+- finding: 515cfe8c7e97
+- commits: this commit ("fork: strict MCP base64 decode, keep folded payloads (finding 515cfe8c7e97)")
+- files: M tools/mcp/schema.py; A local-tests/test_mcp_base64_strict_decode.py
+- tests: local-tests/test_mcp_base64_strict_decode.py
+- keywords: mcp, base64, image, audio, media cache
+- decision: fork (port of fork-mining finding 515cfe8c7e97; no config key: only data that was not valid base64 is now refused)

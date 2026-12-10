@@ -532,6 +532,9 @@ def _mcp_image_extension_for_mime_type(mime_type: str) -> str:
     return mimetypes.guess_extension(normalized) or ".png"
 
 
+_ASCII_B64_WHITESPACE = b" \t\r\n\v\f"
+
+
 def _decode_block_b64(data, what: str, label: str, *, cap_what: Optional[str] = None,
                       cap_suffix: str = "", decode_fail: str = "") -> tuple[Optional[bytes], str]:
     """Base64-decode one block payload: ``(bytes, "")`` or ``(None, inline_marker)``. With
@@ -540,7 +543,13 @@ def _decode_block_b64(data, what: str, label: str, *, cap_what: Optional[str] = 
     if cap_what and len(data) > _MCP_RESOURCE_MAX_B64_CHARS:
         return None, f"[MCP {cap_what} too large to cache: ~{len(data) * 3 // 4} bytes{cap_suffix}]"
     try:
-        raw_bytes = base64.b64decode(data)
+        if isinstance(data, str):
+            encoded = data.translate({char: None for char in _ASCII_B64_WHITESPACE})
+        elif isinstance(data, (bytes, bytearray)):
+            encoded = bytes(data).translate(None, _ASCII_B64_WHITESPACE)
+        else:
+            encoded = data
+        raw_bytes = base64.b64decode(encoded, validate=True)
     except (TypeError, ValueError) as exc:
         logger.warning("MCP %s decode failed (%s): %s", what, label, exc)
         return None, decode_fail
