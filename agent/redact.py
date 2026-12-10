@@ -18,6 +18,7 @@ from urllib.parse import unquote_plus
 from agent.file_safety import _BLOCKED_PROJECT_ENV_BASENAMES as _ENV_FILE_BASENAMES
 from agent.redact_approval_display import sanitize_command_for_display  # re-exported: callers import it from agent.redact
 from agent.redact_command_segments import _command_segments
+from agent.redact_flag import redaction_flag_enabled
 from agent.redact_connstr import _CONNSTR_GATE, _CONNSTR_SECRET_KEY_RE, _KV_CONNSTR_GATE_RE, _redact_kv_connection_strings
 from agent.redact_control_split import mask_control_split_tokens, mask_prefix_matches
 from agent.redact_db_url import _DSN_PW_PLACEHOLDER_RE, _is_userinfo_placeholder, redact_db_url_query_passwords
@@ -66,6 +67,7 @@ _SENSITIVE_QUERY_PARAMS = frozenset({
     "usertoken",  # Penpot MCP: the key can only travel as ``?userToken=`` (#133713)
 })
 
+
 # Snapshot at import time so runtime env mutations (e.g. an LLM-generated
 # `export HERMES_REDACT_SECRETS=false`) cannot disable redaction mid-session.
 # ON by default; `security.redact_secrets: false` bridges to this env var.
@@ -74,7 +76,7 @@ _SENSITIVE_QUERY_PARAMS = frozenset({
 # to this env var in hermes_cli/main.py, gateway/run.py, and cli.py) or `HERMES_REDACT_SECRETS=false` in
 # ~/.hermes/.env. An opt-out warning is logged at gateway and CLI startup so operators see the downgrade —
 # see `_log_redaction_status()` in gateway/run.py and cli.py.
-_REDACT_ENABLED = os.getenv("HERMES_REDACT_SECRETS", "true").lower() in {"1", "true", "yes", "on"}
+_REDACT_ENABLED = redaction_flag_enabled(os.getenv("HERMES_REDACT_SECRETS"))  # health: allow HX005 -- deliberate import-time snapshot (see above)
 
 # Routed multiplex profiles: the import-time snapshot above is the LAUNCH profile's policy. A profile
 # served under a HERMES_HOME override follows its own ``security.redact_secrets`` (its ``.env`` value
@@ -128,7 +130,7 @@ def _redact_enabled() -> bool:
         raw = _CONFIG_POLICY_BY_HOME.get(home_key)
     if raw is None:
         return True
-    return str(raw).strip().lower() in {"1", "true", "yes", "on"}
+    return redaction_flag_enabled(raw)
 
 # Known API key prefixes -- match the prefix + contiguous token chars.
 # Every pattern MUST start with a literal prefix: _PREFIX_SUBSTRINGS (the cheap

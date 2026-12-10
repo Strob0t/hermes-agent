@@ -1030,3 +1030,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_secure_input_broker.py
 - keywords: secure input, secret, secret_ref, terminal, stdin, env, redaction, broker
 - decision: fork (reduced port of fork-mining finding e4ec511633c4: backend only, local backend only; key `security.secure_input.enabled`, default off: with it off there is no tool, no schema field and no prompt text)
+
+## Blank redaction flag keeps redaction on
+- purpose: `agent.redact.redaction_flag_enabled` reads `HERMES_REDACT_SECRETS`. An unset or blank value (a bare `HERMES_REDACT_SECRETS=` line in a `.env` or compose file) keeps redaction on. Only an explicit non-truthy value turns it off. The import snapshot, the routed-profile policy, and the gateway and TUI startup status lines use the same rule.
+- finding: bd9cd5882864
+- commits: this commit ("fork: blank HERMES_REDACT_SECRETS keeps redaction on (finding bd9cd5882864)")
+- files: M agent/redact.py; A agent/redact_flag.py; M gateway/run_startup.py; M hermes_cli/cli_tui_runtime_mixin.py; A local-tests/test_redact_blank_env.py
+- tests: local-tests/test_redact_blank_env.py
+- keywords: redact, HERMES_REDACT_SECRETS, blank, env, secure default
+- decision: fork (port of fork-mining finding bd9cd5882864; no config key: it only closes a gap in the secure default)
