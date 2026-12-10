@@ -1,6 +1,7 @@
 """Fence an unsettled claim in a live owner without inventing a terminal result."""
 import asyncio
 import logging
+import sqlite3
 
 from gateway.session_persistence import authority_persistence
 from gateway.session_producer_lifecycle import drop_producer_turn
@@ -209,6 +210,22 @@ def commit_and_publish(authority, live, ref, row, response, outcome, captured, s
 _SETTLE_RETRY_DELAYS_S = (0.5, 2.0)
 # The pace of the settlement retry while the disk stays full: how soon a freed disk lets the FIFO move on.
 _FULL_DISK_RETRY_S = 2.0
+# Reads that re-fetch a settled admission after a failed write: a transient storage error is retried
+# this many times (the last one raises), and never once the authority is stopping.
+_RECOVERY_READ_TRIES = 30
+_RECOVERY_READ_RETRY_DELAY_S = 1.0
+
+
+async def read_with_retry(authority, read):
+    tries = 0
+    while True:
+        tries += 1
+        try:
+            return await asyncio.to_thread(read)
+        except (OSError, sqlite3.Error, *STORE_FAILURES):
+            if tries >= _RECOVERY_READ_TRIES or getattr(authority, '_stopping', False):
+                raise
+            await asyncio.sleep(_RECOVERY_READ_RETRY_DELAY_S)
 
 
 def _attempt(authority, live, ref, row, response, outcome, captured, settlement):
@@ -357,7 +374,8 @@ async def settle_and_deliver(authority, live, ref, row, response, outcome):
                     return False
                 # Discard can race the off-loop recovery stamp; its terminal decision wins.
                 from gateway.session_authority import admission_row
-                current = admission_row(authority_persistence(authority).admissions.get(admission_id=admission_id))
+                current = await read_with_retry(authority, lambda: admission_row(
+                    authority_persistence(authority).admissions.get(admission_id=admission_id)))
                 status = current['status']
                 if status == 'unknown':
                     from gateway.session_ingress import retain_unsettled_delivery
@@ -370,7 +388,8 @@ async def settle_and_deliver(authority, live, ref, row, response, outcome):
                 from gateway.session_results import admission_result
                 # Read before the lock (no storage I/O under it: persistence.core.io_guard). A discard
                 # commits outside that lock too, so holding it across the read ordered nothing.
-                captured = admission_result(authority_persistence(authority), admission_id)
+                captured = await read_with_retry(
+                    authority, lambda: admission_result(authority_persistence(authority), admission_id))
                 with live.event_stream.lock:
                     authority.pending_results.pop(admission_id, None)
                     settled = current

@@ -1048,3 +1048,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_startup_drain_marker.py
 - keywords: gateway, drain, marker, startup, restore, draining
 - decision: fork (port of fork-mining finding 5f37a6147f1b; no config key: a drain marker is an explicit operator request)
+
+## Settlement recovery retries storage reads
+- purpose: After a failed settlement write, `settle_and_deliver` re-reads the admission row and its stored result. A transient storage error (`sqlite3.Error`, `OSError`, or a store failure) on those reads is now retried through `read_with_retry`, off the event loop. The loop stops after 30 tries or when the authority is stopping, and then raises as before. The committed reply is delivered and not lost.
+- finding: 1282cca4ed93
+- commits: this commit ("fork: retry storage reads in settlement recovery (finding 1282cca4ed93)")
+- files: M gateway/session_settlement_recovery.py; A local-tests/test_settlement_recovery_read_retry.py
+- tests: local-tests/test_settlement_recovery_read_retry.py
+- keywords: settlement, recovery, read, retry, OperationalError, admission, reply
+- decision: fork (port of fork-mining finding 1282cca4ed93; no config key: it only retries a read that failed before)
