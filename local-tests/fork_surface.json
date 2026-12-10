@@ -72,7 +72,9 @@
   "tool_output.json_compaction.min_savings_ratio",
   "tool_output.json_compaction.mode"
  ],
- "plugins": [],
+ "plugins": [
+  "memory-audit"
+ ],
  "rpc_methods": [],
  "slash_commands": [],
  "tools": [

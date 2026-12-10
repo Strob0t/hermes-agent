@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from utils import atomic_write_text
 from approval.threat_patterns import first_threat_message as _first_threat_message
+from tools.memory_governance import governed_entries
 
 logger = logging.getLogger("tools.memory_tool")
 
@@ -254,7 +255,7 @@ class MemoryStore:
                 logger.warning("%s exceeds its char limit on load: %d/%d chars. Entries stay loaded; "
                                "further additions are blocked until it is back under the limit.",
                                path.name, count, limit)
-            self._system_prompt_snapshot[target] = self._render_block(target, [_sanitize(e, path.name) for e in entries])
+            self._system_prompt_snapshot[target] = self._render_block(target, [_sanitize(e, path.name) for e in governed_entries(self, target, entries)])
 
     @staticmethod
     @contextmanager

@@ -114,6 +114,9 @@ _install_plugin_debug_handler()
 VALID_HOOKS: set[str] = {
     # on_tool_start: non-blocking fail-open observer right after pre_tool_call/guardrails approve execution.
     "pre_tool_call", "on_tool_start", "post_tool_call", "transform_terminal_output", "transform_tool_result",
+    # Memory governance: transform_memory_context (session-start snapshot only), pre_memory_write (may
+    # block/skip/transform), post_memory_write (observer, after the durable write and lock release).
+    "transform_memory_context", "pre_memory_write", "post_memory_write",
     # transform_llm_output: return a replacement string (first non-None wins) or None.
     "transform_llm_output", "pre_llm_call", "post_llm_call",
     # Streaming observers (agent.plugin_stream_hooks), off the token path; payloads are immutable
@@ -227,7 +230,8 @@ VALID_HOOKS: set[str] = {
 
 # Hooks whose directive the shell-hook response parser has no channel for. VALID_HOOKS doubles as
 # the shell-hook allow-list, so these are refused loudly instead of having output silently ignored.
-SHELL_UNSUPPORTED_HOOKS: set[str] = {"transform_api_error_classification"}
+SHELL_UNSUPPORTED_HOOKS: set[str] = {
+    "transform_memory_context", "pre_memory_write", "transform_api_error_classification"}
 
 _env_enabled = env_var_enabled  # imported by plugins/memory
 
@@ -1146,8 +1150,9 @@ def _delivery_manager() -> PluginManager:
     return manager
 
 
-def invoke_hook(hook_name: str, **kwargs: Any) -> list[Any]:
+def invoke_hook(hook_name: str, *, _propagate_callback_errors: bool = False, **kwargs: Any) -> list[Any]:
     """Invoke a lifecycle hook (lazy-discovers first); return non-``None`` callback results.
+    ``_propagate_callback_errors`` raises ``RuntimeError`` when a callback failed (fail-closed callers).
 
     Hot-path / observer hooks in ``_HOOK_TIMEOUT_BOUNDED_HOOKS`` and the policy hook ``pre_tool_call`` are
     bounded by ``plugins.hook_callback_timeout`` (default 30s). On timeout the worker is abandoned (not
@@ -1157,7 +1162,7 @@ def invoke_hook(hook_name: str, **kwargs: Any) -> list[Any]:
     ``discover_plugins()`` (gateway platform events, TUI slash workers, query mode, cron) still fire
     callbacks registered by user plugins (tracking #64178).
     """
-    return _delivery_manager().invoke_hook(hook_name, **kwargs)
+    return _delivery_manager().invoke_hook(hook_name, _propagate_callback_errors=_propagate_callback_errors, **kwargs)
 
 
 async def ainvoke_hook(hook_name: str, **kwargs: Any) -> list[Any]:

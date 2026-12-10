@@ -1084,3 +1084,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_goal_task_snapshot_stall.py
 - keywords: goal, snapshot, stall, gateway, state_meta, timeout
 - decision: fork (reduced port of fork-mining finding b6180d386f4b: snapshot and stall check only; key `gateway.goal_stall_timeout_minutes`, default 0 = off)
+
+## Memory governance hooks and the memory-audit plugin
+- purpose: Three hooks on the built-in memory tool: `transform_memory_context` (only while the session snapshot is built, so the prompt cache stays valid), `pre_memory_write` (may allow, block, skip or transform a write), and `post_memory_write` (observer, after the durable write). Once a governor is registered, abstention or a failing callback fails closed. With no governor registered, a write is unchanged. The bundled plugin `plugins/memory-audit/` is disabled by default. It registers only `post_memory_write` and appends one JSON line per write (action, target, sha256 of the content, timestamp, never the content) to `$HERMES_HOME/logs/memory-audit.jsonl`. It never blocks a write.
+- finding: 7973f0c629bb
+- commits: this commit ("fork: memory governance hooks and memory-audit plugin (finding 7973f0c629bb)")
+- files: A tools/memory_governance.py; M tools/memory_tool.py; M tools/memory_tool_store.py; M hermes_cli/plugins.py; M hermes_cli/plugins_dispatch.py; A plugins/memory-audit/__init__.py; A plugins/memory-audit/plugin.yaml; A local-tests/test_memory_governance_hooks.py
+- tests: local-tests/test_memory_governance_hooks.py
+- keywords: memory, governance, hook, pre_memory_write, post_memory_write, transform_memory_context, audit, plugin
+- decision: fork (port of fork-mining finding 7973f0c629bb; no config key: the plugin is opt-in through `plugins.enabled`; hooks `transform_memory_context`, `pre_memory_write`, `post_memory_write`; plugin `memory-audit` is in fork_surface.json; the surface file has no hook list)

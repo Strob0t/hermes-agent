@@ -302,8 +302,11 @@ class PluginDispatchMixin:
         """
         return resolve_plugin_command_result(callback(**cls._hook_callback_kwargs(callback, payload)))
 
-    def invoke_hook(self, hook_name: str, **kwargs: Any) -> list[Any]:
+    def invoke_hook(self, hook_name: str, *, _propagate_callback_errors: bool = False,
+                    **kwargs: Any) -> list[Any]:
         """Call all callbacks for *hook_name*; return their non-``None`` results.
+        With ``_propagate_callback_errors`` a callback that raised or timed out makes the call raise
+        ``RuntimeError`` after all callbacks ran (memory governance hooks fail closed on it).
 
         Payloads evolve additively: ``**kwargs`` callbacks get everything, narrow signatures only
         what they declare. Each callback is isolated. Bounded hooks and ``pre_tool_call`` run under
@@ -320,7 +323,11 @@ class PluginDispatchMixin:
         # unrelated adapter payloads into one monolithic compatibility contract.
         if hook_name != "gateway_platform_event":
             kwargs.setdefault("telemetry_schema_version", OBSERVER_SCHEMA_VERSION)
-        return self._run_hook_callbacks(hook_name, self._hooks.get(hook_name, []), kwargs)
+        failed: Optional[list] = [] if _propagate_callback_errors else None
+        results = self._run_hook_callbacks(hook_name, self._hooks.get(hook_name, []), kwargs, failed)
+        if failed:
+            raise RuntimeError(f"{len(failed)} '{hook_name}' callback(s) failed")
+        return results
 
     def _tracked_hook_owner(self, hook_name: str, cb: Callable) -> Optional[str]:
         """Return the owning plugin id recorded by :meth:`track_hook`, or ``None`` if untracked."""

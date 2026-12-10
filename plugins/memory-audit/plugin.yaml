@@ -1,0 +1,6 @@
+name: memory-audit
+version: 1.0.0
+description: "Append one JSON line per built-in memory write (action, target, sha256 of the content, timestamp; never the content) to $HERMES_HOME/logs/memory-audit.jsonl. Observer only; never blocks a write."
+author: "fork"
+provides_hooks:
+  - post_memory_write

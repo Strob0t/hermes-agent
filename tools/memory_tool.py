@@ -13,6 +13,7 @@ from hermes_constants import get_hermes_home
 from typing import Dict, Any, List, Optional, Tuple
 
 from utils import is_truthy_value
+from tools.memory_governance import run_governed
 from tools.registry import no_cache_check_fn
 
 # fcntl is Unix-only; Windows uses msvcrt. MemoryStore reads both lazily from
@@ -116,6 +117,16 @@ _STORE_ACTIONS = {
               lambda label, content, old_text: (f"patch in {label}",
                                                 f"entry matching: {old_text}\nspan '{old_text}' becomes: {content} "
                                                 "(rest of the entry is kept)"))}
+
+
+def _governed_op(store, action, target, content, old_text, entry=None) -> dict[str, Any]:
+    return run_governed(store, action, target, content, old_text, None,
+                        lambda c, o, _ops: _STORE_ACTIONS[action][0](store, target, c, o, entry))
+
+
+def _governed_batch(store, target, operations) -> dict[str, Any]:
+    return run_governed(store, "batch", target, None, None, operations,
+                        lambda _c, _o, ops: store.apply_batch(target, ops))
 
 
 def _batch_op_line(op: dict[str, Any]) -> str:
@@ -267,7 +278,7 @@ def _memory_tool(action, target, content, old_text, new_text, operations, store)
         gate_result = _apply_write_gate(store, "batch", target, None, None, operations)
         if gate_result is not None:
             return "rejected", gate_result
-        return _applied(store.apply_batch(target, operations))
+        return _applied(_governed_batch(store, target, operations))
     # Reject calls with neither operations[] nor the legacy top-level action.
     # Without this guard the dispatch falls through to the generic
     # "Unknown action 'None'" error, which gives the model no signal about
@@ -286,7 +297,7 @@ def _memory_tool(action, target, content, old_text, new_text, operations, store)
                or _apply_write_gate(store, action, target, content, old_text))
     if invalid is not None:
         return "rejected", invalid
-    return _applied(_STORE_ACTIONS[action][0](store, target, content, old_text))
+    return _applied(_governed_op(store, action, target, content, old_text))
 
 
 def get_builtin_memory_config(config: Optional[dict[str, Any]] = None) -> dict[str, Any]:
@@ -366,11 +377,11 @@ def apply_memory_pending(payload: dict[str, Any], store: MemoryStore) -> dict[st
         return {"success": False, "error": "This destructive pending write predates entry pinning and cannot be "
                                            "verified; nothing was applied. Reject it and recreate the change."}
     if action == "batch":
-        return store.apply_batch(str(target or ""), payload.get("operations") or [])
+        return _governed_batch(store, str(target or ""), payload.get("operations") or [])
     if action not in _STORE_ACTIONS:
         return {"success": False, "error": f"Unknown staged action '{action}'."}
-    return _STORE_ACTIONS[action][0](store, target, payload.get("content") or "", payload.get("old_text") or "",
-                                     payload.get("matched_entry"))
+    return _governed_op(store, action, target, payload.get("content") or "", payload.get("old_text") or "",
+                        payload.get("matched_entry"))
 
 
 MEMORY_SCHEMA: dict[str, Any] = {
