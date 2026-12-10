@@ -96,6 +96,10 @@ def finish_completed_run(d, fire_owner: Optional[str], execution_id: str, *, rec
     mark_kwargs["silent"] = bool(d.success and not d.should_deliver)
     if d.blocked_config:
         mark_kwargs["status"] = "blocked_config"
+    if (job.get("pause_after_delivery") and d.success and d.should_deliver and not d.delivery_error
+            and not d.unresolved_origin
+            and scheduler._normalize_deliver_value(scheduler._delivery_lane_value(job)) != "local"):
+        mark_kwargs["pause_reason"] = "Automatically paused after the first non-silent delivery."
     # A run that removed its own record has nothing left to mark; the delivery above is its result.
     marked = scheduler.self_removal_delivery_allowed(job["id"]) or scheduler.mark_job_run(
         job["id"], d.success, d.error, **mark_kwargs)

@@ -1068,6 +1068,13 @@ call that execution middleware answered without running the tool, since that may
 A call whose arguments were not valid JSON is not a refusal either. The failed run's line in
 `cron/usage_audit.jsonl` still records the tokens the model used.
 
+### Pause after the first alert
+
+Set `pause_after_delivery=True` (CLI: `--pause-after-delivery`) on a polling
+watcher and the scheduler pauses the job after its first successful, non-silent
+external delivery. Silent checks, failed runs, failed deliveries and `local`
+jobs stay scheduled. On edit, `--keep-running-after-delivery` turns it off.
+
 ## Script timeout
 
 Pre-run scripts (attached via the `script` parameter) have a default timeout of 3600 seconds (1 hour). This bounds the **script only** — skill-based / LLM-driven jobs run on a separate inactivity budget and are not capped by this value. If your scripts need a different limit, you can change it:

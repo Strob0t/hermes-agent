@@ -911,3 +911,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - config: cron.failure_pause_threshold
 - keywords: cron, circuit breaker, failure_streak, auto-pause
 - decision: fork (reduced port of fork-mining finding 8feef2394084; behind an opt-in key, default off)
+
+## Cron pause after delivery
+- purpose: The job field `pause_after_delivery` (default false; cronjob tool argument and `hermes cron create|edit --pause-after-delivery`, `--keep-running-after-delivery`) pauses a recurring job in the same fenced write as the run result, after its first successful, non-silent, non-local delivery. The delivery footer tells the reader that the watcher pauses. The field is per job, so there is no config key.
+- finding: 7170338d8bab
+- commits: this commit ("fork: pause a cron job after its first delivery (finding 7170338d8bab)")
+- files: M cron/jobs.py; M cron/scheduler_bookkeeping.py; M cron/scheduler_delivery.py; M tools/cronjob_tools.py; M hermes_cli/cron.py; M hermes_cli/subcommands/cron.py; M website/docs/user-guide/features/cron.md
+- tests: local-tests/test_cron_pause_after_delivery.py
+- keywords: cron, watcher, pause_after_delivery, pause after alert
+- decision: fork (port of fork-mining finding 7170338d8bab onto the current scheduler seams: pause is decided in finish_completed_run and applied by mark_job_run; per-job field, default off; the cronjob tool schema is not in the prompt-surface snapshot, which the render left unchanged)

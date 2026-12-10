@@ -68,6 +68,9 @@ def build_cron_parser(subparsers, *, cmd_cron: Callable) -> None:
     cron_create.add_argument("--repeat", type=int, help="Optional repeat count")
     _add_catch_up(cron_create)
     _add_wrap_response(cron_create)
+    cron_create.add_argument(
+        "--pause-after-delivery", dest="pause_after_delivery", action="store_true", default=None,
+        help="Pause after the first successful non-silent external delivery (watcher pattern).")
     cron_create.add_argument("--skill", dest="skills", action="append",
         help="Attach a skill. Repeat to add multiple skills.")
     cron_create.add_argument("--script",
@@ -144,6 +147,13 @@ def build_cron_parser(subparsers, *, cmd_cron: Callable) -> None:
     cron_edit.add_argument("--repeat", type=int, help="New repeat count")
     _add_catch_up(cron_edit)
     _add_wrap_response(cron_edit, allow_inherit=True)
+    pause_group = cron_edit.add_mutually_exclusive_group()
+    pause_group.add_argument(
+        "--pause-after-delivery", dest="pause_after_delivery", action="store_const", const=True,
+        default=None, help="Pause after the first successful non-silent external delivery.")
+    pause_group.add_argument(
+        "--keep-running-after-delivery", dest="pause_after_delivery", action="store_const",
+        const=False, help="Disable automatic pause after delivery.")
     cron_edit.add_argument("--skill", dest="skills", action="append",
         help="Replace the job's skills with this set. Repeat to attach multiple skills.")
     cron_edit.add_argument("--add-skill", dest="add_skills", action="append",

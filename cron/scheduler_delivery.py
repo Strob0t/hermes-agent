@@ -1865,13 +1865,22 @@ def _deliver_result(
     unverified_targets: list = []
     if wrap_response:
         task_name = job.get("name", job["id"])
+        if job.get("pause_after_delivery"):
+            management_footer = (
+                "This watcher pauses automatically after this alert. "
+                f"To resume or manage it, send me a new message (job_id: {job.get('id', '')})."
+            )
+        else:
+            management_footer = (
+                "To stop or manage this job, send me a new message "
+                f"(e.g. \"stop reminder {task_name}\")."
+            )
         delivery_content = (
             f"Cronjob Response: {task_name}\n"
             f"(job_id: {job.get('id', '')})\n"
             f"-------------\n\n"
             f"{content}\n\n"
-            "To stop or manage this job, send me a new message "
-            f"(e.g. \"stop reminder {task_name}\")."
+            f"{management_footer}"
         )
     else:
         delivery_content = content
