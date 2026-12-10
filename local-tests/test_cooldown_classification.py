@@ -72,8 +72,8 @@ class TurnAndTrailer(unittest.TestCase):
     def test_failed_turn_carries_cooldown_metadata(self):
         self.agent.client.chat.completions.create.side_effect = CooldownError()
         with patch.object(self.agent, "_persist_session"), patch.object(self.agent, "_save_trajectory"), \
-                patch.object(self.agent, "_cleanup_task_resources"), patch("time.sleep"), \
-                patch("agent.turn_recovery.interruptible_backoff_sleep", return_value=None):
+                patch.object(self.agent, "_cleanup_task_resources"), \
+                patch("agent.turn_api_error.interruptible_backoff_sleep", return_value=None):
             result = self.agent.run_conversation("hi")
         self.assertEqual(result.get("failure_reason"), "rate_limit")
         self.assertEqual(result.get("cooldown_kind"), "model_cooldown")
