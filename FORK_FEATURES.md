@@ -939,3 +939,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_cron_occurrence_env.py
 - keywords: cron, script, environment, HERMES_CRON_JOB_ID, HERMES_CRON_OCCURRENCE_AT, idempotency
 - decision: fork (port of fork-mining finding 61eaa4173270; no config key: it only adds two variables to the script environment)
+
+## Kanban complete is idempotent for a finished task
+- purpose: `kanban_complete` returns success (`already_complete: true`, no summary needed) when the task is already done or archived and the calling worker's run (`HERMES_KANBAN_RUN_ID`) is the latest run of the card. The early-out runs after `_worker_guard`. A stale run still gets the normal error. Reduced port: the source probed any caller; this one answers only the owning run.
+- finding: d3046885b07a
+- commits: this commit ("fork: kanban_complete is idempotent for a finished task (finding d3046885b07a)")
+- files: M tools/kanban_tools.py; A local-tests/test_kanban_complete_idempotent.py
+- tests: local-tests/test_kanban_complete_idempotent.py
+- keywords: kanban, kanban_complete, idempotent, zombie worker
+- decision: fork (port of fork-mining finding d3046885b07a; no config key: it only turns a repeated error into a success for the owning run)

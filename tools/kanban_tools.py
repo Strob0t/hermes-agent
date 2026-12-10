@@ -924,10 +924,30 @@ def _handle_list(args: dict, **kw) -> str:
             "promoted": promoted})
 
 
+def _already_complete_for_owner(tid: str, board: Optional[str]) -> Optional[str]:
+    """Success payload when ``tid`` is already done/archived and this worker's run is
+    the card's latest run; None otherwise. A stale run (another run owns the card)
+    falls through to the normal path and gets its error."""
+    run_id = _worker_run_id(tid)
+    if run_id is None:
+        return None
+    with _board(board) as (kb, conn):
+        task = kb.get_task(conn, tid)
+        if task is None or task.status not in ("done", "archived"):
+            return None
+        run = kb.latest_run(conn, tid)
+        if run is None or run.id != run_id:
+            return None
+    return _ok(task_id=tid, run_id=run_id, already_complete=True)
+
+
 @_kanban_handler("kanban_complete")
 def _handle_complete(args: dict, **kw) -> str:
     """Mark the current task done with a structured handoff."""
     tid = _worker_guard("kanban_complete", args)
+    already = _already_complete_for_owner(tid, args.get("board"))
+    if already is not None:
+        return already
     summary = _redact_opt(args.get("summary"))
     result = _redact_opt(args.get("result"))
     metadata = args.get("metadata")
