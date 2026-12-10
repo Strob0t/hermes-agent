@@ -1,4 +1,6 @@
+import { formatStrftime } from '@/lib/strftime'
 import { fmtClock, fmtDayTime } from '@/lib/time'
+import { $timestampFormat } from '@/store/timestamp-format'
 
 const fmtTimelineClock = new Intl.DateTimeFormat(undefined, {
   fractionalSecondDigits: 3,
@@ -17,11 +19,17 @@ const timelineDate = (seconds: number | undefined): Date | null => {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
-/** Millisecond-precise local clock for transcript activity boundaries. */
+/** Local clock for transcript activity boundaries: `display.desktop_timestamp_format`, else ms-precise. */
 export function formatTimelineTimestamp(seconds: number | undefined): string {
   const date = timelineDate(seconds)
 
-  return date ? fmtTimelineClock.format(date) : ''
+  if (!date) {
+    return ''
+  }
+
+  const format = $timestampFormat.get()
+
+  return format ? formatStrftime(date, format) : fmtTimelineClock.format(date)
 }
 
 export function formatTimelineRange(start: number | undefined, end: number | undefined): string {

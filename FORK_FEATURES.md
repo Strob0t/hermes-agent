@@ -1112,3 +1112,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_mcp_generation_fencing.py
 - keywords: mcp, generation, admission, fencing, in-flight rpc, suspect, ensure_healthy, reconnect
 - decision: fork (port of fork-mining finding d2f7c23afbc0; no config key: the tools/list bound reuses `timeouts.mcp.tool_call`)
+
+## Configurable desktop transcript timestamp format
+- purpose: `display.desktop_timestamp_format` sets the format of the desktop transcript timeline stamps. The default `""` keeps the locale clock with milliseconds. Else the value is a strftime pattern in local time (`formatStrftime` in `apps/desktop/src/lib/strftime.ts`: `%Y %y %m %d %e %H %I %M %S %p %L %f %z %:z %Z %a %A %b %B %j %s %F %T %R %%`; an unknown token stays text) or a case-insensitive preset: `iso`/`iso8601`, `iso-ms`, `iso-utc`, `rfc3339`, `time`, `time-ms`. Examples: `"%H:%M:%S"`, `"%F %T.%L %:z"`, `"iso-utc"`. The hover title is not changed. Display-only, so the prompt cache stays valid.
+- commits: this commit ("desktop: configurable transcript timestamp format")
+- files: A apps/desktop/src/lib/strftime.ts; A apps/desktop/src/lib/strftime.test.ts; A apps/desktop/src/store/timestamp-format.ts; M apps/desktop/src/components/assistant-ui/thread/timestamp.ts; M apps/desktop/src/components/assistant-ui/thread/timestamp.test.ts; M apps/desktop/src/app/session/hooks/use-hermes-config.ts; M hermes_cli/config_defaults.py; M local-tests/fork_surface.json
+- tests: apps/desktop/src/lib/strftime.test.ts apps/desktop/src/components/assistant-ui/thread/timestamp.test.ts
+- config: display.desktop_timestamp_format
+- keywords: desktop, timestamp, strftime, transcript, timeline, format
+- decision: fork (no upstream equivalent known; key `display.desktop_timestamp_format`, default "" = unchanged output)

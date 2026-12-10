@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { setTimestampFormatFromConfig } from '@/store/timestamp-format'
+
 import { formatMessageTimestamp, formatTimelineRange, formatTimelineTimestamp } from './timestamp'
 
 const labels = {
@@ -48,6 +50,29 @@ describe('precise timeline timestamps', () => {
     }).format(local)
 
     expect(formatted).toBe(expected)
+  })
+
+  it('keeps the default output when the configured format is empty', () => {
+    const local = new Date(2026, 4, 1, 13, 2, 3, 456)
+    const before = formatTimelineTimestamp(local.getTime() / 1000)
+
+    setTimestampFormatFromConfig('')
+    expect(formatTimelineTimestamp(local.getTime() / 1000)).toBe(before)
+    setTimestampFormatFromConfig(42)
+    expect(formatTimelineTimestamp(local.getTime() / 1000)).toBe(before)
+  })
+
+  it('uses the configured strftime format', () => {
+    const local = new Date(2026, 4, 1, 13, 2, 3, 456)
+
+    setTimestampFormatFromConfig('%H:%M:%S')
+
+    try {
+      expect(formatTimelineTimestamp(local.getTime() / 1000)).toBe('13:02:03')
+      expect(formatTimelineRange(local.getTime() / 1000, local.getTime() / 1000 + 1)).toBe('13:02:03 → 13:02:04')
+    } finally {
+      setTimestampFormatFromConfig('')
+    }
   })
 
   it('returns an empty string for invalid timeline values', () => {

@@ -21,6 +21,7 @@ import {
   setDefaultReasoningEffort,
   setIntroPersonality
 } from '@/store/session'
+import { setTimestampFormatFromConfig } from '@/store/timestamp-format'
 import { setShowToolActivityFromConfig } from '@/store/tool-activity'
 import { refreshVoiceLiveStatus } from '@/store/voice-live'
 import {
@@ -158,6 +159,9 @@ export function useHermesConfig({ activeSessionIdRef }: HermesConfigOptions) {
         }
 
         setDisplayTimestampsFromConfig(config.display?.timestamps)
+        setTimestampFormatFromConfig(
+          (config.display as { desktop_timestamp_format?: unknown } | undefined)?.desktop_timestamp_format
+        )
         setShowReasoningFromConfig(localShowReasoning(config.display))
         setShowToolActivityFromConfig(config.display?.tool_progress)
         setWidgetIntentMaxCharsFromConfig(
