@@ -2220,6 +2220,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     },
     "gateway": {  # Gateway settings (messaging platforms: Telegram, Discord, Slack, ...).
         "unmanaged_idle_exit_seconds": 600,  # client-auto-started gateway only; 0 disables
+        # Minutes without a judged /goal turn after which the gateway pauses the goal loop and says so once.
+        # 0 = off (no stall check).
+        "goal_stall_timeout_minutes": 0,
         # Seconds a SIGTERM-interrupted agent unwinds before teardown (short: service stop budgets).
         "signal_interrupt_grace_timeout": 1,
         "service_install_choice": None,  # null | install | decline; never authorizes ordinary launch installation.

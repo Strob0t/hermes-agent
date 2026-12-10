@@ -1075,3 +1075,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_agentless_model_switch_persist.py
 - keywords: tui, model switch, composer, provider, agentless, resume, marker
 - decision: fork (port of fork-mining finding 61c893a1c02d; no config key: an explicit user pick must survive resume)
+
+## Durable /goal task snapshot and gateway stall check
+- purpose: Each goal save also writes a small durable snapshot (`goal-task:<session>` in state_meta: objective, status, last verified progress time, last reason), through `hermes_cli.goals.update_goal_task_snapshot`. It survives a restart. With `gateway.goal_stall_timeout_minutes` above 0, the gateway continuation hook checks the snapshot before it judges a turn. If the goal had no verified progress for that many minutes, the hook pauses the goal, marks the snapshot `stalled`, and sends one notice. With the default 0 the check does nothing.
+- finding: b6180d386f4b
+- commits: this commit ("fork: durable goal task snapshot and gateway stall check (finding b6180d386f4b)")
+- files: M hermes_cli/goals.py; M gateway/run_goals.py; M hermes_cli/config_defaults.py; M local-tests/fork_surface.json; A local-tests/test_goal_task_snapshot_stall.py
+- tests: local-tests/test_goal_task_snapshot_stall.py
+- keywords: goal, snapshot, stall, gateway, state_meta, timeout
+- decision: fork (reduced port of fork-mining finding b6180d386f4b: snapshot and stall check only; key `gateway.goal_stall_timeout_minutes`, default 0 = off)

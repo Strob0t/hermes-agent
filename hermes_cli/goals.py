@@ -523,6 +523,70 @@ def _warn_dropped_write(manager: str, kind: str, session_id: str) -> None:
     )
 
 
+def _task_meta_key(session_id: str) -> str:
+    return f"goal-task:{session_id}"
+
+
+@dataclass
+class GoalTaskSnapshot:
+    """Durable operator-facing record of a goal's progress; survives a restart (state_meta)."""
+
+    session_id: str
+    objective: str = ""
+    status: str = "active"  # active | paused | stalled | complete | cleared
+    updated_at: float = 0.0
+    last_verified_progress_at: float = 0.0
+    last_reason: Optional[str] = None
+
+    def to_json(self) -> str:
+        return json.dumps(asdict(self), ensure_ascii=False)
+
+    @classmethod
+    def from_json(cls, raw: str) -> GoalTaskSnapshot:
+        data = json.loads(raw)
+        return cls(
+            session_id=str(data.get("session_id") or ""), objective=str(data.get("objective") or ""),
+            status=str(data.get("status") or "active"), updated_at=float(data.get("updated_at") or 0.0),
+            last_verified_progress_at=float(data.get("last_verified_progress_at") or 0.0),
+            last_reason=data.get("last_reason"))
+
+
+def load_goal_task_snapshot(session_id: str) -> Optional[GoalTaskSnapshot]:
+    """The stored snapshot, or None when absent, unreadable or the store is unavailable."""
+    if not session_id:
+        return None
+    db = _get_session_db()
+    if db is None:
+        return None
+    try:
+        raw = db.state_meta.get(_task_meta_key(session_id))
+        return GoalTaskSnapshot.from_json(raw) if raw else None
+    except Exception as exc:  # health: allow BLE001 -- best-effort store read, never breaks the goal loop; logged
+        logger.debug("GoalTaskSnapshot: load failed for %s: %s", session_id, exc, exc_info=True)
+        return None
+
+
+def update_goal_task_snapshot(session_id: str, **updates: Any) -> Optional[GoalTaskSnapshot]:
+    """Merge ``updates`` into the stored snapshot (created on first use). Best-effort: a store failure
+    never breaks the goal loop."""
+    if not session_id:
+        return None
+    db = _get_session_db()
+    if db is None:
+        return None
+    snapshot = load_goal_task_snapshot(session_id) or GoalTaskSnapshot(session_id=session_id)
+    for key, value in updates.items():
+        if hasattr(snapshot, key):
+            setattr(snapshot, key, value)
+    snapshot.updated_at = time.time()
+    try:
+        db.state_meta.set(_task_meta_key(session_id), snapshot.to_json())
+    except Exception as exc:  # health: allow BLE001 -- best-effort store write, never breaks the goal loop; logged
+        logger.debug("GoalTaskSnapshot: save failed for %s: %s", session_id, exc, exc_info=True)
+        return None
+    return snapshot
+
+
 def load_goal(session_id: str) -> Optional[GoalState]:
     """Load the goal for a session, or None if none exists."""
     if not session_id:
@@ -1087,6 +1151,8 @@ class GoalManager(GoalItemsMixin):
         state = self._state
         assert state is not None
         save_goal(self.session_id, state)
+        update_goal_task_snapshot(
+            self.session_id, objective=state.goal, status="complete" if state.status == "done" else state.status)
         return state
 
     def _require_goal(self) -> GoalState:
@@ -1181,7 +1247,9 @@ class GoalManager(GoalItemsMixin):
             awaiting_go=gated,
             no_park=no_park, dont_ask_user_input=dont_ask_user_input,
         )
-        return self._save()
+        saved = self._save()
+        update_goal_task_snapshot(self.session_id, last_verified_progress_at=time.time(), last_reason=None)
+        return saved
 
     def await_go(self) -> Optional[GoalState]:
         """goals.owner_gate: park an existing goal back on the go gate (a changed goal list needs a
@@ -1275,7 +1343,9 @@ class GoalManager(GoalItemsMixin):
         self._state.last_reject = ""
         if reset_budget:
             self._state.turns_used = 0
-        return self._save()
+        saved = self._save()
+        update_goal_task_snapshot(self.session_id, last_verified_progress_at=time.time(), last_reason=None)
+        return saved
 
     def clear(self) -> None:
         if self._state is None:
@@ -1771,6 +1841,7 @@ class GoalManager(GoalItemsMixin):
 
         state.last_judge_reason = _relayable_reason(reason, parse_failed=parse_failed, transport_failed=transport_failed)
         self._save()
+        update_goal_task_snapshot(self.session_id, last_verified_progress_at=time.time(), last_reason=reason)
         return _decision(
             "active", True, self.next_continuation_prompt(), "continue", reason,
             f"↻ Continuing toward goal ({state.turns_used}/{state.max_turns}): {reason}",
@@ -2004,6 +2075,7 @@ __all__ = [
     "GoalItem",
     "GoalManager",
     "GoalState",
+    "GoalTaskSnapshot",
     "Subgoal",
     "agent_tools_enabled",
     "clear_goal",
@@ -2011,6 +2083,7 @@ __all__ = [
     "is_goal_continuation",
     "judge_goal",
     "load_goal",
+    "load_goal_task_snapshot",
     "migrate_goal_to_session",
     "multi_enabled",
     "owner_gate_enabled",
@@ -2018,4 +2091,5 @@ __all__ = [
     "run_gate",
     "run_kanban_goal_loop",
     "save_goal",
+    "update_goal_task_snapshot",
 ]

@@ -33,6 +33,37 @@ _QUEUED_TICK_GRACE_SECONDS = 30.0
 logger = logging.getLogger("gateway.run")
 
 
+def _goal_stall_timeout_minutes() -> int:
+    """``gateway.goal_stall_timeout_minutes``; 0 (default) or unreadable means the check is off."""
+    try:
+        from hermes_cli.config import load_config
+        return max(int(((load_config() or {}).get("gateway") or {}).get("goal_stall_timeout_minutes") or 0), 0)
+    except Exception:  # health: allow BLE001 -- config read boundary: any failure means the check is off
+        logger.debug("goal stall timeout unreadable; stall check off", exc_info=True)
+        return 0
+
+
+async def goal_loop_stalled(runner: Any, mgr: Any, session_entry: Any, source: Any) -> bool:
+    """True when the goal went ``gateway.goal_stall_timeout_minutes`` without a judged turn: the loop is
+    paused, the durable snapshot says ``stalled``, and the owner gets one notice."""
+    timeout = await asyncio.to_thread(_goal_stall_timeout_minutes)
+    if timeout <= 0:
+        return False
+    from hermes_cli.goals import load_goal_task_snapshot, update_goal_task_snapshot
+    sid = getattr(session_entry, "session_id", None) or ""
+    snapshot = await asyncio.to_thread(load_goal_task_snapshot, sid)
+    last = snapshot.last_verified_progress_at if snapshot is not None else 0.0
+    if last <= 0 or time.time() - last < timeout * 60:
+        return False
+    reason = f"no verified progress for {(time.time() - last) / 60.0:.1f} minutes"
+    await asyncio.to_thread(mgr.pause, f"stalled: {reason}")
+    await asyncio.to_thread(update_goal_task_snapshot, sid, status="stalled", last_reason=reason)
+    if source is not None:
+        await runner._send_goal_status_notice(
+            source, f"\u23f8 Goal stalled: {reason}. Check the provider or tools, then /goal resume.")
+    return True
+
+
 class GatewayGoalsMixin:
     """Goal/heartbeat continuation, post-turn hooks and loop-wakeup watcher methods for GatewayRunner."""
 
@@ -390,6 +421,8 @@ class GatewayGoalsMixin:
 
         mgr = await self._post_turn_manager(session_entry, "goal continuation", "goals", _load)
         if mgr is None or not mgr.is_active():
+            return
+        if await goal_loop_stalled(self, mgr, session_entry, source):
             return
 
         _bg_procs, _active_deleg = None, 0

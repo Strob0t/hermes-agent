@@ -31,6 +31,7 @@
   "gateway.api_server.stream_data_url_exports",
   "gateway.api_server.trusted_proxies",
   "gateway.api_server.v2_aliases",
+  "gateway.goal_stall_timeout_minutes",
   "goals.agent_tools",
   "goals.judge.max_errors",
   "goals.judge.mode",
