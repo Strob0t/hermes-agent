@@ -985,3 +985,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_mcp_base64_strict_decode.py
 - keywords: mcp, base64, image, audio, media cache
 - decision: fork (port of fork-mining finding 515cfe8c7e97; no config key: only data that was not valid base64 is now refused)
+
+## MCP interrupt drains the cancelled call
+- purpose: When the user interrupts a running MCP call, `_run_on_mcp_loop` cancels the call and waits up to 5 s for the cancelled coroutine to finish its cleanup before it raises `InterruptedError`. A side-effecting request no longer keeps using the shared session while the next turn starts. After 5 s it logs a warning and raises anyway.
+- finding: 5b463ffa9fdc
+- commits: this commit ("fork: drain a cancelled MCP call before reporting the interrupt (finding 5b463ffa9fdc)")
+- files: M tools/mcp/runtime.py; A local-tests/test_mcp_interrupt_drain.py
+- tests: local-tests/test_mcp_interrupt_drain.py
+- keywords: mcp, interrupt, cancel, run_on_mcp_loop, session
+- decision: fork (port of fork-mining finding 5b463ffa9fdc; no config key: the wait is bounded at 5 s and only runs after an interrupt)

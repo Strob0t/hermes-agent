@@ -36,6 +36,7 @@ from tools.mcp.models import get_runtime_store
 _store = get_runtime_store()
 from tools.mcp import models as _models
 
+_MCP_CANCEL_GRACE_SECONDS = 5.0
 _stdio_pids: dict[int, str] = {}
 _orphan_stdio_pids: set[int] = set()
 _orphan_stdio_pid_servers: dict[int, str] = {}
@@ -166,14 +167,24 @@ def _run_on_mcp_loop(coro_or_factory, timeout: float = 30,
             coro_or_factory.close()
         raise RuntimeError("MCP event loop is not running")
     coro = coro_or_factory() if callable(coro_or_factory) else coro_or_factory
-    future = safe_schedule_threadsafe(coro, loop, logger=logger, log_message="MCP scheduling failed")
+    completion_event = threading.Event()
+
+    async def _tracked_coro():
+        try:
+            return await coro
+        finally:
+            completion_event.set()
+
+    future = safe_schedule_threadsafe(_tracked_coro(), loop, logger=logger, log_message="MCP scheduling failed")
     if future is None:
+        coro.close()
         raise RuntimeError("MCP event loop unavailable (failed to schedule)")
     start_time = time.monotonic()
     deadline = None if timeout is None else start_time + timeout
     while True:
         if is_interrupted():
             future.cancel()
+            _drain_cancelled_mcp_future(completion_event)
             raise InterruptedError("User sent a new message")
         if deadline_provider is not None:
             deadline = deadline_provider()
@@ -190,6 +201,13 @@ def _run_on_mcp_loop(coro_or_factory, timeout: float = 30,
         except concurrent.futures.TimeoutError:
             if future.done():
                 return future.result()
+
+
+def _drain_cancelled_mcp_future(completion_event: threading.Event) -> None:
+    """Wait (bounded) until a cancelled MCP coroutine finished its cancellation cleanup, so a
+    side-effecting call no longer uses the shared session when the next turn starts."""
+    if not completion_event.wait(timeout=_MCP_CANCEL_GRACE_SECONDS):
+        logger.warning("Timed out waiting for interrupted MCP call to cancel; coroutine may still be running")
 
 
 def _signal_reconnect(server: Any) -> bool:
