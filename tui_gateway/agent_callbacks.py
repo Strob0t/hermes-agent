@@ -266,6 +266,19 @@ def _wire_callbacks(sid: str):
         "sudo", sid, {"command": _redact_approval_command(get_sudo_prompt_command())}, timeout=120))
     set_project_workspace_callback(_apply_project_workspace)
     set_secret_capture_callback(secret_cb)
+
+    def secure_input_cb(purpose, prompt, metadata=None):
+        # The masked answer goes to the in-memory broker only: never saved to .env, never returned to the model.
+        from gateway.session_context import get_session_env
+        owner_sid = get_session_env("HERMES_UI_SESSION_ID")
+        # ty: server.py globals are bound onto this module at install time (method_ctx.bind_module)
+        if not owner_sid or _sessions.get(owner_sid) is None:  # ty: ignore[unresolved-reference]
+            return ""
+        meta = {**(metadata or {}), "mode": "session_ref"}
+        return _ask("secret", owner_sid, {"prompt": prompt, "env_var": purpose, "metadata": meta})  # ty: ignore[unresolved-reference]
+
+    from tools.secure_input_tool import set_secure_input_callback
+    set_secure_input_callback(secure_input_cb)
     # External password-manager unlock: the renderer shows a masked master-password card; the
     # answer is consumed by the manager CLI on stdin and only a session token stays in memory.
     from agent.vault_backends.unlock import (set_code_prompt_callback, set_current_session_id,

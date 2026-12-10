@@ -1853,6 +1853,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # dials them instead of rejecting them as private. Empty = normal private-address verdict.
         "fake_ip_ranges": [],
         "redact_secrets": True,
+        # request_secure_input + terminal stdin_secret_ref/env_secret_refs: the user enters a secret in a
+        # masked prompt and the model gets a one-use, session-bound ref. Local backend, foreground only.
+        "secure_input": {"enabled": False},
         "redact_phone_numbers": True,  # false: E.164 numbers shown in replies/chat only, never other secrets
         # Scrub MCP tool results (text, structuredContent, _meta), resource reads and prompt messages.
         "redact_mcp_results": False,

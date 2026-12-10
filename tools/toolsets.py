@@ -146,6 +146,9 @@ TOOLSETS = {
     "memory": _ts("Persistent memory across sessions (personal notes + user profile)", ["memory"]),
     "context_engine": _ts("Runtime tools exposed by the active context engine"),
     "session_search": _ts("Search and recall past conversations with summarization", ["session_search"]),
+    "secure_input": _ts(
+        "Ask the user for a secret through a masked prompt; the model gets only a one-use ref "
+        "(opt-in security.secure_input.enabled, not in any default toolset)", ["request_secure_input"]),
     "session_summary": _ts("Running summary of the current session (opt-in, not in default toolset)", ["session_summary"]),
     "goals": _ts(
         "Model-facing goal loop: record goals with their own checks, report progress, submit a "
@@ -968,6 +971,11 @@ def _goal_agent_tools_active(config: dict) -> bool:
     return value is True or str(value).strip().lower() in ("1", "true", "yes", "on")
 
 
+def _secure_input_active(config: dict) -> bool:
+    from agent.secure_input_broker import secure_input_enabled
+    return secure_input_enabled(config)
+
+
 def _coerce_platform_toolsets_value(value, platform: str):
     """Read a list-literal string saved for ``platform_toolsets.<platform>`` as the list it encodes.
 
@@ -1051,6 +1059,10 @@ def _get_platform_tools(config: dict, platform: str, *, include_default_mcp_serv
     # saved EMPTY list still means none, and agent.disabled_toolsets below still overrides it.
     if _goal_agent_tools_active(config) and not (explicitly_configured and not toolset_names):
         enabled_toolsets.add("goals")
+
+    # ``security.secure_input.enabled`` is the opt-in for request_secure_input; same shape as goals above.
+    if _secure_input_active(config) and not (explicitly_configured and not toolset_names):
+        enabled_toolsets.add("secure_input")
 
     # Explicit non-configurable entries (custom toolsets, MCP server names) pass through.
     explicit_passthrough = {ts for ts in toolset_names if ts not in explicit_known_keys and ts not in platform_default_keys}

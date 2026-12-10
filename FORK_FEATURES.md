@@ -1021,3 +1021,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_stopped_notice_replay.py
 - keywords: background process, notify_on_complete, agent close, restart, receipt, replay, stopped
 - decision: fork (port of fork-mining finding 671d9122cd41, core only; no config key: only jobs Hermes itself stopped are reported, and the notice was lost before)
+
+## Secure input broker (local terminal, backend only)
+- purpose: With `security.secure_input.enabled` the tool `request_secure_input` (toolset `secure_input`) asks the user for a secret through the existing server request `secret` (metadata `mode: session_ref`). The value goes only to an in-memory broker (`agent/secure_input_broker.py`); the model gets an opaque `secret_ref`. The terminal tool takes `stdin_secret_ref` and `env_secret_refs` (foreground, local backend only): the value is piped to stdin or set in that command's child env, and its name stays out of the shell snapshot. A ref is single use, bound to the session that asked, and ends with its TTL (default 600 s, max 3600 s); all refs of a call are checked before any is spent, and after approval and workdir checks. The exact value is redacted from model-facing text until the TTL ends (`agent.redact`). Reserved env names (`PATH`, `LD_*`, `HERMES_*`, ...) are refused. No desktop or TUI client change.
+- finding: e4ec511633c4
+- commits: this commit ("fork: secure input broker for the local terminal (finding e4ec511633c4)")
+- files: A agent/secure_input_broker.py; A tools/secure_input_tool.py; A tools/terminal_secure_input.py; M agent/redact.py; M hermes_cli/config_defaults.py; M terminal_backends/environment.py; M terminal_backends/local.py; M tools/registry.py; M tools/terminal_tool.py; M tools/toolsets.py; M tui_gateway/agent_callbacks.py; M local-tests/fork_surface.json; A local-tests/test_secure_input_broker.py
+- tests: local-tests/test_secure_input_broker.py
+- keywords: secure input, secret, secret_ref, terminal, stdin, env, redaction, broker
+- decision: fork (reduced port of fork-mining finding e4ec511633c4: backend only, local backend only; key `security.secure_input.enabled`, default off: with it off there is no tool, no schema field and no prompt text)

@@ -7,20 +7,20 @@
   "agent.local_probe_stop_on_read_timeout",
   "agent.oneshot_mcp_wait_seconds",
   "agent.post_tool_placeholder_nudge",
-  "agent.recover_text_tool_calls",
   "agent.rate_limit_retry_base_delay",
   "agent.rate_limit_retry_max_delay",
   "agent.rate_limit_tail_wait_seconds",
+  "agent.recover_text_tool_calls",
   "agent.retry_base_delay",
   "agent.retry_max_delay",
   "agent.steer_defers_pending_tools",
   "agent.thinking_loop_nudge",
   "agent.verification_gate",
   "compression.defer_when_middle_too_small",
+  "compression.turn_end",
   "compression.warning_enabled",
   "compression.warning_message",
   "compression.warning_threshold",
-  "compression.turn_end",
   "cron.event_log",
   "cron.failure_pause_threshold",
   "display.inference_timer",
@@ -59,6 +59,7 @@
   "security.camel_guard.mode",
   "security.redact_mcp_results",
   "security.sanitize_special_tokens",
+  "security.secure_input.enabled",
   "skills.retrieval.enabled",
   "skills.retrieval.top_k",
   "tool_loop_guardrails.hard_stop_after.repeated_result",
@@ -81,6 +82,7 @@
   "goal_set",
   "goal_status",
   "kanban_attach_file",
+  "request_secure_input",
   "session_summary"
  ],
  "toolsets": {
@@ -91,6 +93,9 @@
    "goal_progress",
    "goal_set",
    "goal_status"
+  ],
+  "secure_input": [
+   "request_secure_input"
   ],
   "session_summary": [
    "session_summary"

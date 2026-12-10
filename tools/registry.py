@@ -111,6 +111,7 @@ _TOOL_MODULES: tuple[str, ...] = (
     "tools.react_to_message_tool",
     "tools.read_terminal_tool",
     "tools.read_window_tool",
+    "tools.secure_input_tool",
     "tools.session_search_tool",
     "tools.session_summary_tool",
     "tools.set_theme_tool",

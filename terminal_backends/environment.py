@@ -74,6 +74,20 @@ _shell_state_chain: contextvars.ContextVar[tuple[str, ...]] = contextvars.Contex
     "terminal_shell_state_chain", default=())
 
 
+# Env values one foreground command gets out of band (secure-input refs): the local backend adds them to
+# the child's environment, and their names stay out of the shell snapshot, so the value never reaches disk.
+_transient_env: contextvars.ContextVar[dict[str, str] | None] = contextvars.ContextVar("terminal_transient_env", default=None)
+
+
+@contextmanager
+def transient_env_scope(values: dict[str, str]):
+    token = _transient_env.set(dict(values))
+    try:
+        yield
+    finally:
+        _transient_env.reset(token)
+
+
 @contextmanager
 def shell_state_scope(chain: tuple[str, ...]):
     """Run commands against the per-task snapshot of ``chain[0]`` (seeded from its ancestors)."""
@@ -464,7 +478,7 @@ class BaseEnvironment(LongLivedProcessMixin, ABC):
         seeds = [self._quote_shell_path(p) for p in seed_paths]
         return _wrap_command_script(
             command,
-            passthrough_names=self._snapshot_excluded_passthrough_names(),
+            passthrough_names=tuple(sorted({*self._snapshot_excluded_passthrough_names(), *(_transient_env.get() or {})})),
             snapshot_ready=self._snapshot_ready,
             persist_env=self._persist_env,
             pipe_marker=self._pipe_marker,

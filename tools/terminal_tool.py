@@ -19,6 +19,7 @@ import/patch target): ``terminal_tool_config`` (TERMINAL_* reads, ``_quiet``),
 ``terminal_tool_result`` (foreground result post-processing).
 """
 
+import contextlib
 import json
 import logging
 import os
@@ -177,6 +178,7 @@ def _check_all_guards(command: str, env_type: str,
 
 
 from terminal_backends.environment import EnvironmentConnectionError
+from tools.terminal_secure_input import refusal as secret_ref_refusal, resolve_secret_refs, schema_overrides as secure_input_schema_overrides
 
 
 # Tool description for LLM
@@ -1465,7 +1467,7 @@ def _run_foreground(
     command: str, env: Any, plan: _ExecPlan, *,
     task_id: Optional[str], session_id: Optional[str], session_key: str, cwd_key: str,
     workdir: Optional[str], approval_note: Optional[str], clear_interrupt: bool,
-    metered: bool = True,
+    metered: bool = True, stdin_data: Optional[str] = None,
 ) -> str:
     """Execute in the foreground with retry on transient errors, then finalize. ``metered``
     is False for Hermes' own control-plane commands (``_host_local``)."""
@@ -1496,7 +1498,7 @@ def _run_foreground(
             # ``workdir`` the model named is refused, or a typo would run ``rm -f ./*`` a level up.
             result = env.execute(
                 command, timeout=effective_timeout, cwd=command_cwd, bounded_capture=True,
-                allow_cwd_fallback=not workdir,
+                allow_cwd_fallback=not workdir, stdin_data=stdin_data,
                 **_yield_kwargs(command, env_type=env_type, cwd=command_cwd, effective_task_id=eff,
                                 task_id=task_id, session_key=session_key),
             )
@@ -1627,8 +1629,13 @@ def terminal_tool(
     _completion_output_chars: int = 0,
     heartbeat: int = 0,
     persist_on_release: bool = False,
+    stdin_secret_ref: Optional[str] = None,
+    env_secret_refs: Optional[dict[str, str]] = None,
 ) -> str:
     """Execute *command* in the configured terminal environment; returns a JSON string.
+
+    ``stdin_secret_ref`` / ``env_secret_refs`` (``security.secure_input.enabled``, foreground, local
+    backend) pipe a ``request_secure_input`` secret to stdin or set it in this command's env.
 
     ``force`` (internal, not in the model schema) marks a command its caller already
     vetted: it skips the approval layers, never the floor.
@@ -1661,6 +1668,10 @@ def terminal_tool(
             # From here on this IS a background=true call for the stripped command: every guard
             # below (lifecycle, workdir, self-repo, dangerous-command approval) sees what runs.
             command, background = auto_bg, True
+        if stdin_secret_ref or env_secret_refs:
+            if (why := secret_ref_refusal(stdin_secret_ref, env_secret_refs,
+                                           background=background, env_type=plan.env_type)):
+                return _error_json(why, status="blocked")
         env = _acquire_env(plan, task_id)
         # _lookup_active_env stamps whichever of the two keys holds the env.
         from terminal_backends.environment import shell_state_scope
@@ -1728,12 +1739,20 @@ def terminal_tool(
                 if plan.promoted_from_foreground_timeout is not None:
                     result = _with_promoted_note(result, plan.promoted_from_foreground_timeout)
                 return _metered(None if _host_local else plan, result)
-            return _metered(None if _host_local else plan, _run_foreground(
-                command, env, plan,
-                task_id=task_id, session_id=session_id, session_key=session_key, cwd_key=cwd_key,
-                workdir=workdir, approval_note=verdict.note, clear_interrupt=verdict.approved_run,
-                metered=not _host_local,
-            ))
+            stdin_data, secret_env = None, {}
+            if stdin_secret_ref or env_secret_refs:
+                try:  # last gate before execution: a refused or denied command never spends a ref
+                    stdin_data, secret_env = resolve_secret_refs(
+                        stdin_secret_ref, env_secret_refs, session_key=get_current_session_key(default=""))
+                except ValueError as exc:
+                    return _error_json(str(exc), status="blocked")
+            with _transient_env_scope(secret_env):
+                return _metered(None if _host_local else plan, _run_foreground(
+                    command, env, plan,
+                    task_id=task_id, session_id=session_id, session_key=session_key, cwd_key=cwd_key,
+                    workdir=workdir, approval_note=verdict.note, clear_interrupt=verdict.approved_run,
+                    metered=not _host_local, stdin_data=stdin_data,
+                ))
     except _Rejected as r:
         return r.result_json
     except EnvironmentConnectionError as e:
@@ -1884,7 +1903,23 @@ def _handle_terminal(args, **kw):
         watch_patterns=watch_patterns,
         heartbeat=heartbeat,
         persist_on_release=persist_on_release,
+        stdin_secret_ref=args.get("stdin_secret_ref"),
+        env_secret_refs=args.get("env_secret_refs"),
     )
+
+
+@contextlib.contextmanager
+def _transient_env_scope(values: dict[str, str]):
+    if not values:
+        yield
+        return
+    from terminal_backends.environment import transient_env_scope  # health: allow PLC0415 -- only a secure-input call needs it; tests stub terminal_backends.environment
+    with transient_env_scope(values):
+        yield
+
+
+def _secure_input_schema_overrides():
+    return secure_input_schema_overrides(TERMINAL_SCHEMA)
 
 
 def _terminal_deadline_floor(args: dict) -> float | None:
@@ -1924,4 +1959,5 @@ registry.register(
     # ``code`` is the wrong-tool guard (points at execute_code); the other two are the legacy notify interface.
     compat_args=("code", "notify_on_complete", "watch_patterns"),
     deadline_floor=_terminal_deadline_floor,
+    dynamic_schema_overrides=_secure_input_schema_overrides,
 )
