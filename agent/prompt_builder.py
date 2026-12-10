@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import queue
+import re
 import sys
 import threading
 from collections import OrderedDict
@@ -111,6 +112,21 @@ def _scan_context_content(content: str, filename: str, *, user_authored: bool = 
         return content
     logger.warning("Context file %s blocked: %s", filename, ", ".join(findings))
     return f"[BLOCKED: {filename} contained potential prompt injection ({', '.join(findings)}). Content not loaded.]"
+
+
+_SKILL_INDEX_MAX_NAME_CHARS = 80
+_SKILL_INDEX_INVISIBLE_CHARS = frozenset(
+    "\u200b\u200c\u200d\u2060\ufeff\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+
+
+def _sanitize_skill_index_text(value: object, source: str, *, max_chars: int) -> str:
+    """Single-line, tag-free fragment for the skills index; "" when it matches an injection pattern."""
+    raw = str(value or "").strip().strip("'\"")
+    if not raw or _scan_context_content(raw, source).startswith("[BLOCKED:"):
+        return ""
+    cleaned = "".join(" " if ch in _SKILL_INDEX_INVISIBLE_CHARS else ch for ch in raw)
+    cleaned = re.sub(r"\s+", " ", cleaned.replace("<", "").replace(">", "")).strip()
+    return cleaned if len(cleaned) <= max_chars else cleaned[: max_chars - 3].rstrip() + "..."
 
 
 def _find_git_root(start: Path) -> Optional[Path]:
@@ -1366,12 +1382,17 @@ def _scan_extra_root(root: Path, skill_files, tier: int, log_fmt: str) -> list[t
 def _label_visible_entries(visible_entries: list[dict], skills_by_category: dict[str, list[tuple[str, str]]]) -> None:
     """Index rows under each entry's ``load_name`` (what skill_view accepts)."""
     from agent.skill_utils import TIER_PROJECT
+    desc_limit = get_skill_desc_limit()
     for entry in (e for e in visible_entries if e["load_name"]):
-        desc = entry.get("description", "")
+        name = _sanitize_skill_index_text(entry["load_name"], f"skill name {entry['load_name']}", max_chars=_SKILL_INDEX_MAX_NAME_CHARS)
+        if not name:
+            continue
+        desc = _sanitize_skill_index_text(entry.get("description", ""), f"skill description {name}", max_chars=desc_limit)
         if entry["tier"] == TIER_PROJECT:
             desc = f"[project] {desc}".strip()
-        category = entry.get("category") or "general"
-        skills_by_category.setdefault(category, []).append((entry["load_name"], desc))
+        category = _sanitize_skill_index_text(
+            entry.get("category") or "general", f"skills category {name}", max_chars=_SKILL_INDEX_MAX_NAME_CHARS) or "general"
+        skills_by_category.setdefault(category, []).append((name, desc))
 
 
 def _render_skills_index(

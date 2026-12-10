@@ -1003,3 +1003,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_mcp_stdio_child_ownership.py
 - keywords: mcp, stdio, child pid, nonce, spawn id, psutil
 - decision: fork (port of fork-mining finding 13a2ee740bf0; no config key: the nonce only narrows which children are tracked for cleanup)
+
+## Skill index text sanitizing
+- purpose: `_label_visible_entries` cleans each skill name, description and category before it enters the `<available_skills>` block. It removes `<` and `>`, folds invisible characters and line breaks to spaces, drops text that matches a context injection pattern, and clips to `skills.index_desc_limit` (`SKILL_PROMPT_DESC_LIMIT` by default) for descriptions and 80 characters for names. A skill text can no longer close the block or add instructions.
+- finding: 07b398e07ac3
+- commits: this commit ("fork: sanitize skill index names and descriptions (finding 07b398e07ac3)")
+- files: M agent/prompt_builder.py; A local-tests/test_skill_index_sanitize.py
+- tests: local-tests/test_skill_index_sanitize.py
+- keywords: skills, index, prompt, sanitize, injection, available_skills
+- decision: fork (port of fork-mining finding 07b398e07ac3; no config key: only unsafe text is changed)
