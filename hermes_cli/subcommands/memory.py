@@ -23,6 +23,13 @@ def build_memory_parser(subparsers, *, cmd_memory: Callable) -> None:
         "provider", nargs="?", default=None,
         help="Provider to configure directly (e.g. honcho), skipping the picker")
     memory_sub.add_parser("status", help="Show current memory provider config")
+    memory_sub.add_parser("index", help="Show the tiered (hot/warm/cold) memory index status")
+    memory_sub.add_parser("rebuild", help="Rebuild the tiered memory index from MEMORY.md/USER.md")
+    _dream_parser = memory_sub.add_parser(
+        "dream", help="Propose hot/warm/cold tier changes for the memory index")
+    _dream_parser.add_argument(
+        "--apply", action="store_true",
+        help="Store the proposed tiers in the index; MEMORY.md/USER.md are never rewritten")
     memory_sub.add_parser("off", help="Disable external provider (built-in only)")
     _reset_parser = memory_sub.add_parser(
         "reset", help="Erase all built-in memory (MEMORY.md and USER.md)")

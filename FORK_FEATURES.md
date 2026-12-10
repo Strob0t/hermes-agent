@@ -1093,3 +1093,13 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_memory_governance_hooks.py
 - keywords: memory, governance, hook, pre_memory_write, post_memory_write, transform_memory_context, audit, plugin
 - decision: fork (port of fork-mining finding 7973f0c629bb; no config key: the plugin is opt-in through `plugins.enabled`; hooks `transform_memory_context`, `pre_memory_write`, `post_memory_write`; plugin `memory-audit` is in fork_surface.json; the surface file has no hook list)
+
+## Tiered hot/warm/cold memory index
+- purpose: With `memory.tiered.enabled` (default false), `tools/memory_index.py` keeps a SQLite index of the MEMORY.md and USER.md entries with a tier per entry (hot, warm, cold). `MemoryStore.load_from_disk` orders the frozen session snapshot hot, then warm, then cold. It does this only at session start, so the prompt cache stays valid. Sensitive entries are never indexed. `hermes memory index|rebuild|dream [--apply]` shows the status, syncs the index, and proposes or stores tiers by entry age. The memory files are never rewritten. With the key off, no index file exists and the snapshot is the same as before.
+- finding: d3214073705c
+- commits: this commit ("fork: tiered hot/warm/cold memory index (finding d3214073705c)")
+- files: A tools/memory_index.py; M tools/memory_tool_store.py; M hermes_cli/config_defaults.py; M hermes_cli/memory_setup.py; M hermes_cli/subcommands/memory.py; M hermes_cli/console_engine.py; M website/docs/user-guide/features/memory.md; M local-tests/fork_surface.json; A local-tests/test_memory_tiered_index.py
+- tests: local-tests/test_memory_tiered_index.py
+- config: memory.tiered.enabled
+- keywords: memory, tiered, hot, warm, cold, sqlite, index, snapshot, dream
+- decision: fork (reduced port of fork-mining finding d3214073705c: tier index and CLI only, no vector search, cross-profile access or RFC doc; key `memory.tiered.enabled`, default off; CLI `hermes memory index|rebuild|dream` has no list in fork_surface.json)

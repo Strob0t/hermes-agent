@@ -56,6 +56,7 @@
   "kanban.worker_token",
   "memory.chain_of_note_hint",
   "memory.session_search_relevant_turns",
+  "memory.tiered.enabled",
   "security.camel_guard.enabled",
   "security.camel_guard.mode",
   "security.redact_mcp_results",

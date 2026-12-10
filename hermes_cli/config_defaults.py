@@ -1343,6 +1343,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # One catalog-installed external provider (honcho, hindsight, supermemory, mem0,
         # openviking, holographic). Empty = built-in only.
         "provider": "",
+        # Opt-in hot/warm/cold SQLite index; the frozen session snapshot lists hot, then warm, then cold.
+        "tiered": {"enabled": False},
     },
     # Subagent delegation: `backend` = task-routing strategy ("default": keys below), `backends.<name>` = its settings.
     "delegation": {

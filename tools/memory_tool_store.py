@@ -255,7 +255,14 @@ class MemoryStore:
                 logger.warning("%s exceeds its char limit on load: %d/%d chars. Entries stay loaded; "
                                "further additions are blocked until it is back under the limit.",
                                path.name, count, limit)
-            self._system_prompt_snapshot[target] = self._render_block(target, [_sanitize(e, path.name) for e in governed_entries(self, target, entries)])
+            self._system_prompt_snapshot[target] = self._render_block(target, [_sanitize(e, path.name) for e in self._snapshot_entries(target, entries)])
+
+    def _snapshot_entries(self, target: str, entries: list[str]) -> list[str]:
+        """Entries as they enter the frozen snapshot: governed, then tier-ordered when
+        ``memory.tiered.enabled`` (computed only here, at session start, for prompt-cache stability)."""
+        entries = governed_entries(self, target, entries)
+        from tools import memory_index  # health: allow PLC0415 -- memory_index imports this module
+        return memory_index.tier_ordered(target, entries) if memory_index.tiered_enabled() else entries
 
     @staticmethod
     @contextmanager

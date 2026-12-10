@@ -572,3 +572,14 @@ hermes memory status     # check what's active
 ```
 
 See the [Memory Providers](./memory-providers.md) guide for full details on each provider, setup instructions, and comparison.
+
+## Tiered memory index (`memory.tiered.enabled`)
+
+With `memory.tiered.enabled: true`, Hermes keeps a local SQLite index (`memories/memory_index.sqlite3`) of the MEMORY.md and USER.md entries. Each entry has a tier: hot, warm or cold. The frozen session snapshot lists hot entries first, then warm, then cold. The order is built once at session start, so the prompt cache stays valid. Entries that match a secret or threat pattern are never stored in the index. The default is `false`: no index file is made and the snapshot keeps the file order.
+
+```bash
+hermes memory index          # index status
+hermes memory rebuild        # sync the index with the memory files
+hermes memory dream          # propose tier changes by entry age
+hermes memory dream --apply  # store the proposed tiers; the memory files are never rewritten
+```

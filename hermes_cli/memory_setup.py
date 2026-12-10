@@ -461,6 +461,42 @@ def cmd_status(args) -> None:
     print()
 
 
+def cmd_index_status(args) -> None:
+    from tools.memory_index import index_status, tiered_enabled
+
+    status = index_status()
+    print("\nMemory index status\n" + "─" * 40)
+    print(f"  Enabled: {tiered_enabled()}")
+    print(f"  DB:      {status['db_path']}")
+    print(f"  Exists:  {status['exists']}")
+    for key, value in sorted(status["counts"].items()):
+        print(f"  {key}: {value}")
+    for key, value in sorted(status["meta"].items()):
+        print(f"  {key}: {value}")
+    print()
+
+
+def cmd_index_rebuild(args) -> None:
+    from tools.memory_index import rebuild_index
+
+    result = rebuild_index()
+    print("\nMemory index rebuild complete\n" + "─" * 40)
+    print(f"  Scanned entries:   {result['scanned']}")
+    print(f"  New entries:       {result['indexed']}")
+    print(f"  Sensitive skipped: {result['skipped_sensitive']}")
+    print(f"  DB:                {result['db_path']}\n")
+
+
+def cmd_index_dream(args) -> None:
+    import json
+    from tools.memory_index import dream_index
+
+    print(json.dumps(dream_index(apply=bool(getattr(args, "apply", False))), indent=2))
+
+
+_INDEX_COMMANDS = {"index": cmd_index_status, "rebuild": cmd_index_rebuild, "dream": cmd_index_dream}
+
+
 def memory_command(args) -> None:
     """Route memory subcommands."""
     if getattr(args, "memory_command", None) == "setup":
@@ -477,4 +513,4 @@ def memory_command(args) -> None:
             print("Correct the dependency error and retry setup.", file=sys.stderr)
             raise SystemExit(1) from exc
     else:
-        cmd_status(args)
+        _INDEX_COMMANDS.get(getattr(args, "memory_command", None), cmd_status)(args)
