@@ -251,6 +251,23 @@ def _worker_run_id(task_id: str) -> Optional[int]:
         return None
 
 
+def _worker_token(task_id: str) -> Optional[str]:
+    """This worker's per-run capability (``kanban.worker_token``) when scoped to task_id."""
+    return (_own_task_env(task_id, "HERMES_KANBAN_WORKER_TOKEN") or "").strip() or None
+
+
+def _enforce_worker_token(tid: str) -> None:
+    """With ``kanban.worker_token`` on, a dispatcher worker must present its run's token."""
+    run_id = _worker_run_id(tid)
+    if run_id is None or not owned_kanban_task() or not _attach_config_flag("worker_token"):
+        return
+    with _board(None) as (kb, conn):
+        if not kb.worker_token_valid(conn, tid, run_id, _worker_token(tid)):
+            raise _Reject(
+                f"refused: this worker cannot prove ownership of run {run_id} of {tid} "
+                "(missing or wrong HERMES_KANBAN_WORKER_TOKEN).")
+
+
 def _stamp_worker_session_metadata(task_id: str, metadata: Optional[dict]) -> Optional[dict]:
     """Add trusted worker session id metadata for this worker's own task."""
     session_id = _own_task_env(task_id, "HERMES_SESSION_ID")
@@ -308,6 +325,7 @@ def _worker_guard(tool_name: str, args: dict) -> str:
     _reject_delegated_child_mutation(tool_name)
     tid = _require_task_id(args)
     _enforce_worker_task_ownership(tid)
+    _enforce_worker_token(tid)
     if (
         tool_name in _RUN_LIFECYCLE_TOOLS
         and owned_kanban_task()

@@ -1990,6 +1990,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # Opt-in: take the board's blocking .dispatch.lock around every kanban write transaction
         # (shared with the dispatcher tick), so CLI/worker writers cannot race it on WAL frames.
         "shared_write_lock": False,
+        # Opt-in: each dispatcher run gets a secret token (env HERMES_KANBAN_WORKER_TOKEN, SHA-256 on
+        # task_runs.worker_token_hash); kanban worker tools then refuse a transition without it.
+        "worker_token": False,
         # Opt-in: register the path-based kanban_attach_file tool (Hermes reads the file bytes from
         # disk, so the model never hand-encodes them).
         "attach_file_tool": False,

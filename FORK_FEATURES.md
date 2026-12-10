@@ -966,3 +966,13 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_kanban_hello_deadline.py
 - keywords: kanban, managed worker, hello, handshake, deadline
 - decision: fork (reduced port of fork-mining finding 2856660725b6; no config key: the floor equals the old fixed value, and only a slower observed handshake extends the wait)
+
+## Kanban per-run worker token
+- purpose: With the opt-in key, each claim issues a secret per-run token. The board keeps only its SHA-256 in `task_runs.worker_token_hash` (new column; old boards get it by migration). The dispatcher passes the token to the worker as `HERMES_KANBAN_WORKER_TOKEN` (also stripped from daemon env). Every kanban worker tool call (`_worker_guard`) then checks the token against the run in `HERMES_KANBAN_RUN_ID`, and a missing or wrong token is refused. A run claimed with the key off has no hash and is unchecked. Reduced port: the `hermes kanban` CLI transitions, `authorize_worker_transition` and the manual-claim marker are not ported.
+- finding: 7e7d73349597
+- commits: this commit ("fork: kanban per-run worker token for transitions (finding 7e7d73349597)")
+- files: M hermes_cli/kanban_db.py; M hermes_cli/kanban_db_connect.py; M hermes_cli/kanban_db_dispatch.py; M hermes_cli/gateway_runtime_start.py; M hermes_cli/config_defaults.py; M tools/kanban_tools.py; M local-tests/fork_surface.json; A local-tests/test_kanban_worker_token.py
+- tests: local-tests/test_kanban_worker_token.py
+- config: kanban.worker_token
+- keywords: kanban, worker token, run ownership, task_runs, HERMES_KANBAN_WORKER_TOKEN
+- decision: fork (reduced port of fork-mining finding 7e7d73349597; behind an opt-in key, default off)

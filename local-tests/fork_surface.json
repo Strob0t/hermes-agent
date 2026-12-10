@@ -52,6 +52,7 @@
   "kanban.attach_path_heuristic",
   "kanban.shared_write_lock",
   "kanban.slim_show",
+  "kanban.worker_token",
   "memory.chain_of_note_hint",
   "memory.session_search_relevant_turns",
   "security.camel_guard.enabled",

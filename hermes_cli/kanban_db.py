@@ -27,7 +27,7 @@ import sys
 import logging
 import time
 from contextvars import ContextVar, Token
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional
 
@@ -643,6 +643,9 @@ class Task:
     block_recurrences: int = 0               # unblock-loop counter, see BLOCK_RECURRENCE_LIMIT
     completion_contract: Optional[str] = None
     scheduled_until: Optional[int] = None    # epoch wake deadline of a ``scheduled`` park
+    # Ephemeral per-run capability, set only on the Task a claim returns (key ``kanban.worker_token``);
+    # the board stores its SHA-256 on the run, never the value.
+    worker_token: Optional[str] = field(default=None, repr=False, compare=False)
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> Task:
@@ -944,7 +947,9 @@ CREATE TABLE IF NOT EXISTS task_runs (
     --          gave_up | reclaimed | (null while still running)
     summary             TEXT,
     metadata            TEXT,
-    error               TEXT
+    error               TEXT,
+    -- SHA-256 of the per-run worker capability (kanban.worker_token); NULL = none issued.
+    worker_token_hash   TEXT
 );
 
 -- Files attached to a task (PDFs, images, source documents). The blob
@@ -2210,9 +2215,40 @@ def unsatisfied_parents(conn: sqlite3.Connection, task_id: str) -> list[tuple[st
     return [(row["id"], row["status"]) for row in rows]
 
 
+def worker_token_enabled() -> bool:
+    """``kanban.worker_token`` (default False); a config read failure counts as off."""
+    try:
+        from hermes_cli.config import load_config_readonly
+        raw = ((load_config_readonly() or {}).get("kanban") or {}).get("worker_token", False)
+        return raw is True or str(raw).strip().lower() in ("1", "true", "yes", "on")
+    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
+        return False
+
+
+def new_worker_token() -> tuple[str, str]:
+    """``(token, sha256 hex)`` of a fresh per-run worker capability."""
+    token = secrets.token_urlsafe(32)
+    return token, hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def worker_token_valid(conn: sqlite3.Connection, task_id: str, run_id: int, token: Optional[str]) -> bool:
+    """True when ``token`` matches the hash of run ``run_id`` of ``task_id``. A run without a
+    stored hash (claimed while the key was off) accepts any caller, as before."""
+    row = conn.execute(
+        "SELECT worker_token_hash FROM task_runs WHERE id = ? AND task_id = ?", (int(run_id), task_id),
+    ).fetchone()
+    expected = _row_get(row, "worker_token_hash") if row is not None else None
+    if not expected:
+        return True
+    if not token:
+        return False
+    return secrets.compare_digest(str(expected), hashlib.sha256(token.encode("utf-8")).hexdigest())
+
+
 def _claim_and_open_run(
     conn: sqlite3.Connection, task_id: str, source_status: str, lock: str, expires: int, now: int,
     *, event_extra: Optional[dict] = None, expect_assignee: Optional[str] = None,
+    worker_token_hash: Optional[str] = None,
 ) -> Optional[int]:
     """CAS ``source_status -> running`` (and still ``expect_assignee``'s, when given), open a
     run row, emit ``claimed``; None when the CAS lost. Caller holds the txn."""
@@ -2240,12 +2276,12 @@ def _claim_and_open_run(
         INSERT INTO task_runs (
             task_id, profile, step_key, status,
             claim_lock, claim_expires, max_runtime_seconds,
-            started_at
-        ) VALUES (?, ?, ?, 'running', ?, ?, ?, ?)
+            started_at, worker_token_hash
+        ) VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?)
         """,
         (
             task_id, trow["assignee"] if trow else None, trow["current_step_key"] if trow else None,
-            lock, expires, trow["max_runtime_seconds"] if trow else None, now,
+            lock, expires, trow["max_runtime_seconds"] if trow else None, now, worker_token_hash,
         ),
     )
     run_id = run_cur.lastrowid
@@ -2269,6 +2305,7 @@ def claim_task(
     now = int(time.time())
     lock = claimer or _claimer_id()
     expires = now + _resolve_claim_ttl_seconds(ttl_seconds)
+    token, token_hash = new_worker_token() if worker_token_enabled() else (None, None)
     with write_txn(conn):
         # Single enforcement point: never ready -> running with an undone
         # parent, whichever writer set 'ready'. Demote to 'todo';
@@ -2284,10 +2321,14 @@ def claim_task(
         _reclaim_dangling_run(
             conn, task_id, statuses=("ready",), now=now, note="invariant recovery on re-claim",
         )
-        run_id = _claim_and_open_run(conn, task_id, "ready", lock, expires, now, expect_assignee=expect_assignee)
+        run_id = _claim_and_open_run(
+            conn, task_id, "ready", lock, expires, now, expect_assignee=expect_assignee,
+            worker_token_hash=token_hash)
         if run_id is None:
             return None
         claimed = get_task(conn, task_id)
+        if claimed is not None:
+            claimed.worker_token = token
     _fire_task_hook("kanban_task_claimed", claimed, task_id, run_id)
     return claimed
 
@@ -2302,6 +2343,7 @@ def claim_review_task(
     now = int(time.time())
     lock = claimer or _claimer_id()
     expires = now + _resolve_claim_ttl_seconds(ttl_seconds)
+    token, token_hash = new_worker_token() if worker_token_enabled() else (None, None)
     with write_txn(conn):
         if not _parents_satisfied(conn, task_id):
             demoted = conn.execute(
@@ -2316,10 +2358,13 @@ def claim_review_task(
             return None
         run_id = _claim_and_open_run(
             conn, task_id, "review", lock, expires, now, event_extra={"source_status": "review"},
-            expect_assignee=expect_assignee)
+            expect_assignee=expect_assignee, worker_token_hash=token_hash)
         if run_id is None:
             return None
-        return get_task(conn, task_id)
+        claimed = get_task(conn, task_id)
+        if claimed is not None:
+            claimed.worker_token = token
+        return claimed
 
 
 def _retry_status_for_run(
