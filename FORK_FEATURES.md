@@ -1039,3 +1039,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_redact_blank_env.py
 - keywords: redact, HERMES_REDACT_SECRETS, blank, env, secure default
 - decision: fork (port of fork-mining finding bd9cd5882864; no config key: it only closes a gap in the secure default)
+
+## Drain marker honored at gateway startup
+- purpose: `GatewayRunner._start_impl` reads the external drain marker before it marks the runner running. If the marker is already there, the runner enters the external drain at once. Startup restore then runs with new turns gated, and the first published runtime state is `draining`, not a serving state. Before, only the later drain watcher saw the marker.
+- finding: 5f37a6147f1b
+- commits: this commit ("fork: honor a drain marker present at gateway startup (finding 5f37a6147f1b)")
+- files: M gateway/run_startup.py; A local-tests/test_startup_drain_marker.py
+- tests: local-tests/test_startup_drain_marker.py
+- keywords: gateway, drain, marker, startup, restore, draining
+- decision: fork (port of fork-mining finding 5f37a6147f1b; no config key: a drain marker is an explicit operator request)
