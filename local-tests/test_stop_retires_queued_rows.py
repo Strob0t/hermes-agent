@@ -7,8 +7,17 @@ import types
 
 from persistence.conversation.messages import ConversationRequest, HeldCoverage, NewMessage
 from persistence_assembly import open_persistence, profile_scope
-from tests.fixtures.storage_read import conversation
-from tests.fixtures.storage_seed import seed_messages
+
+
+# Copied from tests/fixtures/storage_read.py: the image does not ship the tests package.
+def conversation(store, session_id, request=ConversationRequest()):
+    return [message.as_openai_message() for message in store.messages.read_conversation(session_id, request)]
+
+
+# Copied from tests/fixtures/storage_seed.py: the image does not ship the tests package.
+def seed_messages(store, session_id, *messages):
+    return [store.messages.append(session_id, NewMessage.from_live(message)) for message in messages]
+
 
 @pytest.fixture(autouse=True)
 def _restore_environ():

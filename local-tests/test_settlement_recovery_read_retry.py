@@ -1,13 +1,48 @@
 """A transient storage read error in settlement recovery does not lose the reply (finding 1282cca4ed93)."""
 import asyncio
 import sqlite3
+from types import SimpleNamespace
 
 import pytest
 
 from gateway import session_results
 from gateway import session_settlement_recovery as recovery
-from gateway.session_contract import Submission
-from tests.gateway.test_session_authority_cancel_settlement import _authority, ACTOR, REF
+from gateway.session_authority import LiveSession, SessionAuthority
+from gateway.session_contract import SessionActor, SessionRef, Submission
+from persistence.conversation.sessions import NewSession
+from persistence_assembly import open_persistence, profile_scope
+
+# Copied from tests/gateway/test_session_authority_cancel_settlement.py: the image does not ship the tests package.
+ACTOR = SessionActor('human', 'owned', frozenset({'session:submit', 'session:control'}), 'cli')
+REF = SessionRef('owned', 's')
+
+_HANDLES = []
+
+
+# Copied from tests/gateway/fixtures/storage_handles.py: the image does not ship the tests package.
+def storage_handle(home):
+    _HANDLES.append(open_persistence(profile_scope(home=home)))
+    return _HANDLES[-1]
+
+
+# Copied from tests/fixtures/storage_seed.py (only the arguments used): the image does not ship the tests package.
+def seed_session(store, session_id, source):
+    store.sessions.create(NewSession(session_id=session_id, source=source))
+    return session_id
+
+
+# Copied from tests/gateway/test_session_authority_cancel_settlement.py: the image does not ship the tests package.
+def _authority(tmp_path, monkeypatch, platform=None):
+    monkeypatch.setenv('HERMES_HOME', str(tmp_path))
+    persistence = storage_handle(tmp_path)
+    seed_session(persistence, 's', 'test')
+    epoch = persistence.runtime.begin_epoch(instance_id='current')
+    runner = SimpleNamespace(_draining=False, config=SimpleNamespace(multiplex_profiles=False),
+                             _adapter_for_source=lambda source: None)
+    authority = SessionAuthority(runner, profile_id='owned', instance_id='current', epoch=epoch,
+                                 persistence=persistence)
+    authority.sessions['s'] = LiveSession(SimpleNamespace(platform=platform, user_id='human'), 'route')
+    return storage_handle(tmp_path), authority
 
 
 @pytest.mark.asyncio

@@ -8,7 +8,12 @@ import pytest
 from persistence.conversation.messages import ConversationRequest
 from persistence.conversation.sessions import NewSession
 from persistence_assembly import open_persistence, profile_scope
-from tests.fixtures.storage_read import conversation
+
+
+# Copied from tests/fixtures/storage_read.py: the image does not ship the tests package.
+def conversation(store, session_id, request=ConversationRequest()):
+    return [message.as_openai_message() for message in store.messages.read_conversation(session_id, request)]
+
 
 KEY = "local-" + ("a" * 64)
 
