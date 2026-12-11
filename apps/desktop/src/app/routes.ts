@@ -130,8 +130,8 @@ export function contributedRoutes(
     .filter(route => Boolean(route.path.startsWith('/') && route.render) && !RESERVED_PATHS.has(route.path))
 }
 
-function isContributedPath(pathname: string): boolean {
-  return contributedRoutes().some(route => route.path === pathname)
+function isContributedPath(pathname: string, contributions?: readonly Contribution[]): boolean {
+  return contributedRoutes(contributions).some(route => route.path === pathname)
 }
 
 // ── Contributed sidebar nav — the `sidebar.nav` registry area ────────────────
@@ -327,14 +327,15 @@ export function routeSessionOwnerFromHash(
   return queryIndex === -1 ? null : sessionRouteOwner(raw.slice(queryIndex))
 }
 
-export function appViewForPath(pathname: string): AppView {
+/** React callers pass their `useContributions(ROUTES_AREA)` snapshot (see `contributedRoutes`). */
+export function appViewForPath(pathname: string, routeContributions?: readonly Contribution[]): AppView {
   const path = routePathname(pathname)
 
   if (isNewChatRoute(path) || routeSessionId(path)) {
     return 'chat'
   }
 
-  if (isContributedPath(path)) {
+  if (isContributedPath(path, routeContributions)) {
     return 'extension'
   }
 

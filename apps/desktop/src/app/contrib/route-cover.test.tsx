@@ -3,6 +3,9 @@ import { MemoryRouter, Route, useNavigate } from 'react-router'
 import { afterEach, expect, it } from 'vitest'
 
 import { usePaneVisible } from '@/components/pane-shell/pane-visibility'
+import { registry } from '@/contrib/registry'
+
+import { ROUTES_AREA } from '../routes'
 
 import { KeptChatRoutes, LayoutTreeCover } from './route-cover'
 
@@ -75,6 +78,34 @@ it('gives focus back to the chat when an overlay closes straight onto it', () =>
   leaveChatFor('/settings')
   act(() => go('/s1'))
   expect(document.activeElement).toBe(composer())
+})
+
+it('shows a plugin page whose route registers after the first render (reload on its path)', () => {
+  render(
+    <MemoryRouter initialEntries={['/x-late']}>
+      <KeptChatRoutes
+        chat={<Route element={<textarea aria-label="Composer" />} path="/:sessionId" />}
+        pages={<Route element={<p>Late page</p>} path="/x-late" />}
+      />
+    </MemoryRouter>
+  )
+
+  let dispose = () => {}
+  act(() => {
+    dispose = registry.register({
+      area: ROUTES_AREA,
+      data: { path: '/x-late' },
+      id: 'late-plugin:x-late',
+      render: () => <p>Late page</p>
+    })
+  })
+
+  try {
+    expect(screen.getByText('Late page').closest('[data-slot="workspace-page-layer"]')).not.toBeNull()
+    expect(composer().closest('[inert]')).not.toBeNull()
+  } finally {
+    act(() => dispose())
+  }
 })
 
 it('flips usePaneVisible to false while covered by an overlay or workspace page', () => {

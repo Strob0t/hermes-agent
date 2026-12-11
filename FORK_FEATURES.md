@@ -1145,3 +1145,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: apps/desktop/src/sdk/subagents-external.test.ts
 - keywords: desktop, plugin sdk, subagents, external run, upsertExternal, removeExternal, crew
 - decision: fork (plan 1b.4; the Crew plugin uses it in a later job)
+
+## Desktop kept chat routes follow late plugin routes
+- purpose: `KeptChatRoutes` (`apps/desktop/src/app/contrib/route-cover.tsx`) subscribes to the `routes` area with `useContributions(ROUTES_AREA)` and gives that snapshot to `appViewForPath(pathname, routeContributions)`. Before, it did not subscribe: on a reload of a plugin page path (for example `/#/first-mate`) the path read as `chat` until the disk plugin scan registered the route, and no re-render came after the registration, so the page layer never mounted. `appViewForPath` and `isContributedPath` (`apps/desktop/src/app/routes.ts`) take an optional route snapshot; without it they read the registry as before.
+- commits: this commit ("fork(desktop): kept chat routes follow late plugin routes (g5)")
+- files: M apps/desktop/src/app/contrib/route-cover.tsx; M apps/desktop/src/app/contrib/route-cover.test.tsx; M apps/desktop/src/app/routes.ts; M FORK_FEATURES.md
+- tests: apps/desktop/src/app/contrib/route-cover.test.tsx
+- keywords: desktop, plugin route, KeptChatRoutes, appViewForPath, late registration, first-mate, reload
+- decision: fork (fix of the live fault F1 of g5, job 20261212-001248-g5-fix2)
+
