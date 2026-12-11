@@ -66,6 +66,15 @@ describe('host.subagents external runs', () => {
     expect(Object.values(subagents.$subagentsBySession.get()).flat()).toHaveLength(0)
   })
 
+  it('upsertExternal returns the count of tiles it updated', () => {
+    expect(host.subagents.upsertExternal(STORED_ID, payload())).toBe(0)
+
+    states.publishSessionState(RUNTIME_ID, createClientSessionState(STORED_ID))
+    states.$sessionTiles.set([{ runtimeId: RUNTIME_ID, storedSessionId: STORED_ID }])
+
+    expect(host.subagents.upsertExternal(STORED_ID, payload())).toBe(1)
+  })
+
   it('removeExternal drops the external entry and keeps the normal events untouched', () => {
 
     states.publishSessionState(RUNTIME_ID, createClientSessionState(STORED_ID))

@@ -1,5 +1,6 @@
 // `host.subagents`: external runs (id prefix `ext:`) in the Subagents frame of every
-// open tile of a stored session. A stored session with no open tile is a no-op.
+// open tile of a stored session. A stored session with no open tile is a no-op;
+// `upsertExternal` then returns 0, so the caller keeps the run and sends it again.
 
 import { $sessionTiles } from '@/store/session-states'
 import { $subagentsBySession, upsertSubagent } from '@/store/subagents'
@@ -22,10 +23,12 @@ const runtimeIdsForStoredSession = (storedSessionId: string): string[] =>
     .filter(tile => tile.storedSessionId === storedSessionId && tile.runtimeId)
     .map(tile => tile.runtimeId as string)
 
-function upsertExternalSubagent(storedSessionId: string, run: ExternalSubagentRun) {
+/** Returns the count of open tiles that got the run. 0 means not delivered: send it again later. */
+function upsertExternalSubagent(storedSessionId: string, run: ExternalSubagentRun): number {
   const id = externalRunId(run.id)
+  const runtimeIds = runtimeIdsForStoredSession(storedSessionId)
 
-  for (const runtimeId of runtimeIdsForStoredSession(storedSessionId)) {
+  for (const runtimeId of runtimeIds) {
     upsertSubagent(runtimeId, {
       goal: run.goal,
       model: run.model,
@@ -46,6 +49,8 @@ function upsertExternalSubagent(storedSessionId: string, run: ExternalSubagentRu
       $subagentsBySession.set({ ...map, [runtimeId]: next })
     }
   }
+
+  return runtimeIds.length
 }
 
 function removeExternalSubagent(storedSessionId: string, runId: string) {
