@@ -8,7 +8,7 @@
  *
  * Deliberately NOT here (they stay in this browser/window):
  * - credentials, grants and connection config: gateway registry, custom model
- *   endpoints, plugin decisions and preview-script grants, embed permissions;
+ *   endpoints, plugin preview-script grants, embed permissions;
  * - per-window or per-device runtime state: layout tree, open tiles and tabs,
  *   last route/session, scroll, zoom, pet and popout geometry, keep-awake;
  * - drafts, queues, journals and caches: composer queue, in-flight turns,
@@ -70,6 +70,8 @@ const SHARED_KEYS: ReadonlySet<string> = new Set([
   'hermes.desktop.keybinds',
   'hermes.desktop.layoutPresets.v2',
   'hermes.desktop.panesFlipped',
+  // Plugin on/off follows the person, not the browser (fork decision F1 = A).
+  'hermes.desktop.pluginDecisions.v2',
   'hermes.desktop.tabStripDefault',
   'hermes.desktop.titlebarAppActions',
   // Guidance: what the user already skipped, saw or dismissed does not come

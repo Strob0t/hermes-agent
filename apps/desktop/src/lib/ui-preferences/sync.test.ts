@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { persistentAtom } from '../persisted'
 import { writeKey } from '../storage'
 
+import { isSharedPreferenceKey } from './keys'
 import { startUiPreferencesSync, type UiPreferencesBridge, type UiPreferencesSnapshot } from './sync'
 
 // A bridge over an in-memory document with the store's semantics: per-key
@@ -213,5 +214,12 @@ describe('machine UI preferences sync', () => {
 
     expect(read).toHaveBeenCalledTimes(2)
     expect(store.writes).toEqual([{ values: { [DENSITY]: 'detailed' } }])
+  })
+})
+
+describe('plugin decisions shared preference key rule', () => {
+  it('isSharedPreferenceKey returns true for hermes.desktop.pluginDecisions.v2 and false for grant keys', () => {
+    expect(isSharedPreferenceKey('hermes.desktop.pluginDecisions.v2')).toBe(true)
+    expect(isSharedPreferenceKey('hermes.desktop.pluginPreviewScriptGrants.v1')).toBe(false)
   })
 })

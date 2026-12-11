@@ -1129,3 +1129,11 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: apps/desktop/src/app/routes.test.ts
 - keywords: desktop, plugin route, routeSessionId, disk plugin scan, first-mate, session 404
 - decision: fork (owner decision D2 = A, 2026-12-11; no fixed list of plugin names)
+
+## Desktop plugin decisions follow the person
+- purpose: The plugin on/off decisions (`hermes.desktop.pluginDecisions.v2`, `apps/desktop/src/contrib/plugins-store.ts`) are in `SHARED_KEYS` of `apps/desktop/src/lib/ui-preferences/keys.ts`, so they go to the shared preference store of the machine (in plan M-A each person has an own Hermes instance, thus the store of the person) and not only to the browser `localStorage`. Plugin preview-script grants and embed permissions stay local to the browser.
+- commits: this commit ("fork(desktop): plugin decisions follow the person (F1)")
+- files: M apps/desktop/src/lib/ui-preferences/keys.ts; M apps/desktop/src/lib/ui-preferences/sync.test.ts; M FORK_FEATURES.md
+- tests: apps/desktop/src/lib/ui-preferences/sync.test.ts
+- keywords: desktop, plugin decisions, shared preferences, SHARED_KEYS, ui-preferences
+- decision: fork (owner decision F1 = A, 2026-12-11)
