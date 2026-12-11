@@ -49,7 +49,8 @@ import { isAuxiliaryWindow } from '@/store/windows'
 
 import { ChatDiscovery } from '../discovery/chat-discovery'
 import { useIntroUnlessHeld } from '../discovery/held-exchange'
-import { primaryRouteSelectedSessionId, routeSessionId } from '../routes'
+import { primaryRouteSelectedSessionId } from '../routes'
+import { useRoutedSessionId } from '../use-routed-session-id'
 
 import { ChatDropOverlay } from './chat-drop-overlay'
 import { ChatHeader } from './chat-header'
@@ -578,7 +579,7 @@ const ChatViewContent = memo(function ChatViewContent({
   }, [activeSessionId, onCancel, queueSessionKey])
 
   // A tile IS its session — no route involved, never "mismatched".
-  const routedSessionId = isPrimary ? routeSessionId(location.pathname) : selectedSessionId
+  const routedSessionId = useRoutedSessionId(location.pathname, isPrimary ? undefined : selectedSessionId)
   const isRoutedSessionView = Boolean(routedSessionId)
 
   // The URL points at a session the store hasn't loaded yet (sidebar / cmd-K /

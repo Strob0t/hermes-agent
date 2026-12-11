@@ -1121,3 +1121,11 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - config: display.desktop_timestamp_format
 - keywords: desktop, timestamp, strftime, transcript, timeline, format
 - decision: fork (no upstream equivalent known; key `display.desktop_timestamp_format`, default "" = unchanged output)
+
+## Desktop plugin routes wait for the first plugin scan
+- purpose: Until the first disk plugin scan ends (`$diskPluginsScanPending`), `routeSessionId` does not read an unknown one-segment path (for example `/first-mate`) as a session, so the desktop starts no session load and sends no `GET /api/sessions/<path>`. A known session stays routable. When the scan ends, a contributed route shows the plugin page (`appViewForPath` = `extension`); any other path keeps the old session behavior. The chat view and the wiring read the route through `useRoutedSessionId` (`apps/desktop/src/app/use-routed-session-id.ts`) and re-render when the scan ends; the cold-start restore waits for every pending route that reads as chat. The atom is in the leaf module `contrib/disk-plugins-scan.ts` (re-exported by `runtime-loader`) to keep `routes.ts` free of an import cycle.
+- commits: this commit ("fork(desktop): plugin routes wait for the plugin scan (D2)")
+- files: A apps/desktop/src/contrib/disk-plugins-scan.ts; A apps/desktop/src/app/use-routed-session-id.ts; M apps/desktop/src/contrib/runtime-loader.ts; M apps/desktop/src/app/routes.ts; M apps/desktop/src/app/routes.test.ts; M apps/desktop/src/app/chat/index.tsx; M apps/desktop/src/app/contrib/wiring.tsx; M apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts; M FORK_FEATURES.md
+- tests: apps/desktop/src/app/routes.test.ts
+- keywords: desktop, plugin route, routeSessionId, disk plugin scan, first-mate, session 404
+- decision: fork (owner decision D2 = A, 2026-12-11; no fixed list of plugin names)

@@ -1,9 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+
+import { registry } from '@/contrib/registry'
+import { $diskPluginsScanPending } from '@/contrib/runtime-loader'
+import { $sessions } from '@/store/session'
+
+import { makeSessionInfo } from '../test/session-info'
 
 import {
   appViewForPath,
   NEW_CHAT_ROUTE,
   primaryRouteSelectedSessionId,
+  ROUTES_AREA,
   routeSessionId,
   routeSessionOwnerFromHash,
   sessionRoute,
@@ -13,6 +20,59 @@ import {
 
 const SESS_A = 'sess-a'
 const SESS_B = 'sess-b'
+
+describe('one-segment paths while the first disk plugin scan is pending', () => {
+  const disposers: Array<() => void> = []
+
+  afterEach(() => {
+    disposers.splice(0).forEach(dispose => dispose())
+    $diskPluginsScanPending.set(false)
+    $sessions.set([])
+  })
+
+  function registerPluginRoute(path: string) {
+    disposers.push(
+      registry.register({ area: ROUTES_AREA, data: { path }, id: `test${path}`, render: () => null, source: 'test' })
+    )
+  }
+
+  it('does not read an unknown path as a session until the scan ends', () => {
+    $diskPluginsScanPending.set(true)
+
+    expect(routeSessionId('/first-mate')).toBeNull()
+    expect(routeSessionOwnerFromHash('#/first-mate?profile=home')).toBeNull()
+    expect(appViewForPath('/first-mate')).not.toBe('extension')
+
+    registerPluginRoute('/first-mate')
+
+    expect(routeSessionId('/first-mate')).toBeNull()
+    expect(appViewForPath('/first-mate')).toBe('extension')
+
+    $diskPluginsScanPending.set(false)
+
+    expect(routeSessionId('/first-mate')).toBeNull()
+    expect(appViewForPath('/first-mate')).toBe('extension')
+  })
+
+  it('keeps the session result for a path that no plugin registers', () => {
+    $diskPluginsScanPending.set(true)
+
+    expect(routeSessionId('/sess-late')).toBeNull()
+
+    $diskPluginsScanPending.set(false)
+
+    expect(routeSessionId('/sess-late')).toBe('sess-late')
+    expect(appViewForPath('/sess-late')).toBe('chat')
+  })
+
+  it('keeps a known session routable while the scan is pending', () => {
+    $sessions.set([makeSessionInfo({ id: SESS_A })])
+    $diskPluginsScanPending.set(true)
+
+    expect(routeSessionId(sessionRoute(SESS_A))).toBe(SESS_A)
+    expect(appViewForPath(sessionRoute(SESS_A))).toBe('chat')
+  })
+})
 
 describe('primaryRouteSelectedSessionId', () => {
   it('prefers the routed session id over a stale/different store selection (#59305)', () => {

@@ -132,13 +132,7 @@ import { RemoteFolderPicker } from '../right-sidebar/files/remote-picker'
 import { resetProjectTreeState } from '../right-sidebar/files/use-project-tree'
 import { PersistentTerminal } from '../right-sidebar/terminal/persistent'
 import { closeAllTerminals } from '../right-sidebar/terminal/terminals'
-import {
-  CRON_ROUTE,
-  routeSessionId,
-  sessionRoute,
-  SETTINGS_ROUTE,
-  syncWorkspaceRoute
-} from '../routes'
+import { CRON_ROUTE, sessionRoute, SETTINGS_ROUTE, syncWorkspaceRoute } from '../routes'
 import { SessionImportView } from '../session-import'
 import { SessionPickerOverlay } from '../session-picker-overlay'
 import { SessionSwitcher } from '../session-switcher'
@@ -179,6 +173,7 @@ import { useTouchTitlebar } from '../shell/use-touch-titlebar'
 import { WindowControls } from '../shell/window-controls'
 import { StableNavigateContext, useStableNavigateSource } from '../stable-navigate'
 import { UpdatesOverlay } from '../updates-overlay'
+import { useRoutedSessionId } from '../use-routed-session-id'
 
 import { ContribWiringContext } from './context'
 import {
@@ -481,7 +476,7 @@ export function ContribWiring({ children }: { children: ReactNode }) {
   const sessionListProfileScope = useStore($sessionListProfileScope)
   const boot = useStore($desktopBoot)
 
-  const routedSessionId = routeSessionId(location.pathname)
+  const routedSessionId = useRoutedSessionId(location.pathname)
   const routedSessionIdRef = useRef(routedSessionId)
 
   routedSessionIdRef.current = routedSessionId

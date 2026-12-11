@@ -2,9 +2,11 @@ import { atom, onMount } from 'nanostores'
 import type { ReactNode } from 'react'
 
 import { noteActiveTreeGroup, revealTreePane } from '@/components/pane-shell/tree/store'
+import { $diskPluginsScanPending } from '@/contrib/disk-plugins-scan'
 import { registry } from '@/contrib/registry'
 import type { Contribution } from '@/contrib/types'
 import type { InterfaceTier } from '@/store/interface-mode'
+import { $sessions } from '@/store/session'
 
 type NavigateLike = (to: string, options?: { replace?: boolean }) => void
 
@@ -220,9 +222,22 @@ export function routeSessionId(pathname: string): string | null {
     return null
   }
 
-  const id = path.slice(SESSION_ROUTE_PREFIX.length)
+  const raw = path.slice(SESSION_ROUTE_PREFIX.length)
 
-  return id && !id.includes('/') ? decodeURIComponent(id) : null
+  if (!raw || raw.includes('/')) {
+    return null
+  }
+
+  const id = decodeURIComponent(raw)
+
+  // Until the first disk plugin scan ends, an unknown one-segment path may
+  // still become a plugin route: do not read it as a session (no session load,
+  // no GET /api/sessions/<path>). A known session stays routable.
+  if ($diskPluginsScanPending.get() && !$sessions.get().some(session => session.id === id)) {
+    return null
+  }
+
+  return id
 }
 
 /**

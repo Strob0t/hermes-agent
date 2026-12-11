@@ -372,7 +372,7 @@ function runColdStartRestore(ctx: ColdStartRestoreContext): boolean {
   // Boot adoption can publish renderer.ready before sessions or disk plugins finish loading.
   if (
     (sessions.length === 0 && !restorableNonSessionRoute && (routeSession || last)) ||
-    (routeSession && diskPluginsScanPending)
+    (diskPluginsScanPending && !!route && route !== NEW_CHAT_ROUTE && appViewForPath(route) === 'chat')
   ) {
     return false
   }
