@@ -74,6 +74,10 @@
   "tool_output.json_compaction.min_savings_ratio",
   "tool_output.json_compaction.mode"
  ],
+ "desktop_sdk_host": [
+  "subagents.removeExternal",
+  "subagents.upsertExternal"
+ ],
  "plugins": [
   "memory-audit"
  ],

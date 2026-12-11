@@ -1137,3 +1137,11 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: apps/desktop/src/lib/ui-preferences/sync.test.ts
 - keywords: desktop, plugin decisions, shared preferences, SHARED_KEYS, ui-preferences
 - decision: fork (owner decision F1 = A, 2026-12-11)
+
+## Desktop external runs in the Subagents frame
+- purpose: The plugin SDK host object (`apps/desktop/src/sdk/index.ts`, code in `sdk/subagents.ts`) has `host.subagents.upsertExternal(storedSessionId, payload)` and `host.subagents.removeExternal(storedSessionId, id)`. They map the stored session id to the runtime id of each open tile and call `upsertSubagent` (or remove the entry) in `$subagentsBySession`, so a plugin can show an external run in the Subagents frame above the composer. `payload`: `id` (prefix `ext:` is added when missing), `goal`, `status` (`running`, `completed`, `failed`), `startedAt`, `updatedAt`, optional `summary` and `model`. A stored session with no open tile is a no-op. The handling of the normal `subagent.*` events is not changed. The functions are recorded in `local-tests/fork_surface.json` key `desktop_sdk_host` (not read by `scripts/fork_surface.py --compare`).
+- commits: this commit ("fork(desktop): external runs in the subagents frame (1b.4)")
+- files: M apps/desktop/src/sdk/index.ts; A apps/desktop/src/sdk/subagents.ts; A apps/desktop/src/sdk/subagents-external.test.ts; M local-tests/fork_surface.json; M FORK_FEATURES.md
+- tests: apps/desktop/src/sdk/subagents-external.test.ts
+- keywords: desktop, plugin sdk, subagents, external run, upsertExternal, removeExternal, crew
+- decision: fork (plan 1b.4; the Crew plugin uses it in a later job)

@@ -122,6 +122,7 @@ import {
 import { sessionsHost } from './sessions'
 import { desktopSettings } from './settings'
 import { spellcheckHost } from './spellcheck'
+import { subagentsHost } from './subagents'
 import { $viewport, type ViewportRect } from './viewport'
 
 /** Pane, status bar and titlebar slots; see `./areas` for the mount rules. */
@@ -1484,6 +1485,10 @@ export const host = {
   /** Chromium's custom spell-check dictionary, one validated word per call. */
   spellcheck: spellcheckHost,
 
+  /** External runs (id prefix `ext:`) in the Subagents frame of every open tile
+   *  of a stored session; a session with no open tile is a no-op. */
+  subagents: subagentsHost,
+
   /** Language packs: `host.i18n.registerAppLocale(id, { endonym, rtl?,
    *  translations })` adds a whole UI language at runtime (see `sdk/i18n.ts`);
    *  `host.i18n.languageOptions()` lists what the switcher shows. */
@@ -1493,6 +1498,7 @@ export const host = {
 // -- react bridge -------------------------------------------------------------
 
 export type { DesktopSettingKey, DesktopSettingValues } from './settings'
+export type { ExternalSubagentRun } from './subagents'
 
 // -- ui: the design language --------------------------------------------------
 
