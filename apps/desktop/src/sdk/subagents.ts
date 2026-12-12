@@ -1,7 +1,9 @@
 // `host.subagents`: external runs (id prefix `ext:`) in the Subagents frame of every
-// open tile of a stored session. A stored session with no open tile is a no-op;
-// `upsertExternal` then returns 0, so the caller keeps the run and sends it again.
+// open tile and of the main chat thread of a stored session. A stored session that
+// is open nowhere is a no-op; `upsertExternal` then returns 0, so the caller keeps
+// the run and sends it again.
 
+import { $activeSessionId, $selectedStoredSessionId } from '@/store/session'
 import { $sessionTiles } from '@/store/session-states'
 import { $subagentsBySession, upsertSubagent } from '@/store/subagents'
 
@@ -17,13 +19,25 @@ export interface ExternalSubagentRun {
 
 const externalRunId = (id: string) => (id.startsWith('ext:') ? id : `ext:${id}`)
 
-const runtimeIdsForStoredSession = (storedSessionId: string): string[] =>
-  $sessionTiles
-    .get()
-    .filter(tile => tile.storedSessionId === storedSessionId && tile.runtimeId)
-    .map(tile => tile.runtimeId as string)
+// The main chat thread is never a tile; its ids live in the session store.
+const runtimeIdsForStoredSession = (storedSessionId: string): string[] => {
+  const ids = new Set(
+    $sessionTiles
+      .get()
+      .filter(tile => tile.storedSessionId === storedSessionId && tile.runtimeId)
+      .map(tile => tile.runtimeId as string)
+  )
 
-/** Returns the count of open tiles that got the run. 0 means not delivered: send it again later. */
+  const mainRuntimeId = $activeSessionId.get()
+
+  if (mainRuntimeId && $selectedStoredSessionId.get() === storedSessionId) {
+    ids.add(mainRuntimeId)
+  }
+
+  return [...ids]
+}
+
+/** Returns the count of open views (tiles and main thread) that got the run. 0 means not delivered: send it again later. */
 function upsertExternalSubagent(storedSessionId: string, run: ExternalSubagentRun): number {
   const id = externalRunId(run.id)
   const runtimeIds = runtimeIdsForStoredSession(storedSessionId)

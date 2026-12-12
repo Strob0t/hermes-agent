@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { createClientSessionState } from '@/lib/chat-runtime'
+import * as session from '@/store/session'
 import * as states from '@/store/session-states'
 import * as subagents from '@/store/subagents'
 import { $subagentsBySession } from '@/store/subagents'
@@ -32,6 +33,8 @@ beforeEach(() => {
 afterEach(() => {
   $subagentsBySession.set({})
   states.$sessionTiles.set([])
+  session.$selectedStoredSessionId.set(null)
+  session.$activeSessionId.set(null)
 })
 
 describe('host.subagents external runs', () => {
@@ -88,5 +91,35 @@ describe('host.subagents external runs', () => {
     const entries = subagents.$subagentsBySession.get()[RUNTIME_ID] ?? []
 
     expect(entries.map(entry => entry.id)).toEqual(['native-1'])
+  })
+
+  it('upsertExternal reaches the main chat thread with no tile', () => {
+    session.$selectedStoredSessionId.set('S')
+    session.$activeSessionId.set('R')
+
+    expect(host.subagents.upsertExternal('S', payload())).toBe(1)
+    expect((subagents.$subagentsBySession.get()['R'] ?? []).map(entry => entry.id)).toEqual(['ext:run-1'])
+
+    host.subagents.removeExternal('S', 'run-1')
+
+    expect(subagents.$subagentsBySession.get()['R'] ?? []).toHaveLength(0)
+  })
+
+  it('upsertExternal skips the main thread of a different stored session', () => {
+    session.$selectedStoredSessionId.set('X')
+    session.$activeSessionId.set('R')
+
+    expect(host.subagents.upsertExternal('S', payload())).toBe(0)
+    expect(Object.values(subagents.$subagentsBySession.get()).flat()).toHaveLength(0)
+  })
+
+  it('upsertExternal counts a runtime in a tile and in main only once', () => {
+    states.publishSessionState(RUNTIME_ID, createClientSessionState(STORED_ID))
+    states.$sessionTiles.set([{ runtimeId: RUNTIME_ID, storedSessionId: STORED_ID }])
+    session.$selectedStoredSessionId.set(STORED_ID)
+    session.$activeSessionId.set(RUNTIME_ID)
+
+    expect(host.subagents.upsertExternal(STORED_ID, payload())).toBe(1)
+    expect(subagents.$subagentsBySession.get()[RUNTIME_ID] ?? []).toHaveLength(1)
   })
 })

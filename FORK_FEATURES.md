@@ -1156,6 +1156,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 
 ## Desktop upsertExternal reports delivered tiles
 - purpose: `host.subagents.upsertExternal(storedSessionId, payload)` (`apps/desktop/src/sdk/subagents.ts`) returns the count of open tiles of that stored session that got the run. 0 means that no tile was open and nothing was shown, so a plugin (the Crew plugin) must keep the run and send it again on a later poll instead of marking it as sent. The behavior of the call does not change; only the return value is new. The SDK name list in `local-tests/fork_surface.json` does not change.
+- main thread: the main chat thread is not a tile, so the call also delivers to `$activeSessionId` when `$selectedStoredSessionId` is that stored session; a runtime id is counted once (fix F2b of g5, job 20261212-024724-g5-fix3, commit "fork(desktop): upsertExternal also reaches the main chat thread (g5)").
 - commits: this commit ("fork(desktop): upsertExternal reports delivered tiles (g5)")
 - files: M apps/desktop/src/sdk/subagents.ts; M apps/desktop/src/sdk/subagents-external.test.ts; M FORK_FEATURES.md
 - tests: apps/desktop/src/sdk/subagents-external.test.ts
