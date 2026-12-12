@@ -4,6 +4,7 @@ import type { FC } from 'react'
 
 import { cn } from '@/lib/utils'
 import { $displayTimestamps } from '@/store/display-timestamps'
+import { $toolTimestamps } from '@/store/tool-timestamps'
 
 import { formatTimelineRange } from './timestamp'
 
@@ -74,6 +75,17 @@ export const TimelineTimestamp: FC<{
       )}
     </span>
   )
+}
+
+/** Tool call row stamp, additionally gated by `display.desktop_tool_timestamps`. */
+export const ToolTimelineTimestamp: FC<{
+  className?: string
+  completedAt?: number
+  timestamp?: number
+}> = props => {
+  const enabled = useStore($toolTimestamps)
+
+  return enabled ? <TimelineTimestamp {...props} /> : null
 }
 
 /** Timestamp for the current assistant-ui message lifecycle. */

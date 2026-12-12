@@ -23,6 +23,7 @@ import {
 } from '@/store/session'
 import { setTimestampFormatFromConfig } from '@/store/timestamp-format'
 import { setShowToolActivityFromConfig } from '@/store/tool-activity'
+import { setToolTimestampsFromConfig } from '@/store/tool-timestamps'
 import { refreshVoiceLiveStatus } from '@/store/voice-live'
 import {
   applyAutoSpeakFromConfig,
@@ -161,6 +162,9 @@ export function useHermesConfig({ activeSessionIdRef }: HermesConfigOptions) {
         setDisplayTimestampsFromConfig(config.display?.timestamps)
         setTimestampFormatFromConfig(
           (config.display as { desktop_timestamp_format?: unknown } | undefined)?.desktop_timestamp_format
+        )
+        setToolTimestampsFromConfig(
+          (config.display as { desktop_tool_timestamps?: unknown } | undefined)?.desktop_tool_timestamps
         )
         setShowReasoningFromConfig(localShowReasoning(config.display))
         setShowToolActivityFromConfig(config.display?.tool_progress)

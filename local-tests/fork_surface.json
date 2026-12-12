@@ -24,6 +24,7 @@
   "cron.event_log",
   "cron.failure_pause_threshold",
   "display.desktop_timestamp_format",
+  "display.desktop_tool_timestamps",
   "display.inference_timer",
   "display.widget_intent_max_chars",
   "gateway.api_server.image_vision_routing",

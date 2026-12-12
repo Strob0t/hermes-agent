@@ -925,6 +925,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # Desktop transcript timeline stamps: "" = locale clock with ms; else a strftime pattern
         # ("%H:%M:%S", "%F %T.%L %:z") or a preset: iso | iso-ms | iso-utc | rfc3339 | time | time-ms.
         "desktop_timestamp_format": "",
+        # Desktop tool call rows show start/end stamps; false hides them there and keeps message stamps.
+        "desktop_tool_timestamps": True,
         "final_response_markdown": "strip",  # render | strip | raw
         # Preserve recent classic-CLI output across Ctrl+L, /redraw and resize clears; disable if an
         # emulator misbehaves with replayed scrollback.

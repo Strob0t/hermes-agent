@@ -1122,6 +1122,15 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - keywords: desktop, timestamp, strftime, transcript, timeline, format
 - decision: fork (no upstream equivalent known; key `display.desktop_timestamp_format`, default "" = unchanged output)
 
+## Desktop tool call rows without timestamps
+- purpose: `display.desktop_tool_timestamps` controls the start/end stamps on desktop tool call rows. The default `true` keeps the upstream output. `false` (also `"false"` or `0`) hides the stamps on tool rows only (`ToolTimelineTimestamp` in `apps/desktop/src/components/assistant-ui/thread/timeline-timestamp.tsx`, used in `tool/fallback.tsx` and the tool parts of `thread/message-parts.tsx`); message stamps stay. `display.timestamps` still gates all stamps. Display-only, so the prompt cache stays valid.
+- commits: this commit ("fork(desktop): display.desktop_tool_timestamps hides tool row stamps")
+- files: A apps/desktop/src/store/tool-timestamps.ts; A apps/desktop/src/components/assistant-ui/thread/tool-timeline-timestamp.test.tsx; M apps/desktop/src/components/assistant-ui/thread/timeline-timestamp.tsx; M apps/desktop/src/components/assistant-ui/thread/message-parts.tsx; M apps/desktop/src/components/assistant-ui/tool/fallback.tsx; M apps/desktop/src/app/session/hooks/use-hermes-config.ts; M hermes_cli/config_defaults.py; M local-tests/fork_surface.json; M FORK_FEATURES.md
+- tests: apps/desktop/src/components/assistant-ui/thread/tool-timeline-timestamp.test.tsx
+- config: display.desktop_tool_timestamps
+- keywords: desktop, timestamp, tool call, tool row, transcript, timeline
+- decision: fork (owner request 2026-12-12; no upstream equivalent known; key `display.desktop_tool_timestamps`, default true = unchanged output)
+
 ## Desktop plugin routes wait for the first plugin scan
 - purpose: Until the first disk plugin scan ends (`$diskPluginsScanPending`), `routeSessionId` does not read an unknown one-segment path (for example `/first-mate`) as a session, so the desktop starts no session load and sends no `GET /api/sessions/<path>`. A known session stays routable. When the scan ends, a contributed route shows the plugin page (`appViewForPath` = `extension`); any other path keeps the old session behavior. The chat view and the wiring read the route through `useRoutedSessionId` (`apps/desktop/src/app/use-routed-session-id.ts`) and re-render when the scan ends; the cold-start restore waits for every pending route that reads as chat. The atom is in the leaf module `contrib/disk-plugins-scan.ts` (re-exported by `runtime-loader`) to keep `routes.ts` free of an import cycle.
 - commits: this commit ("fork(desktop): plugin routes wait for the plugin scan (D2)")

@@ -21,7 +21,7 @@ import { ThemeTool } from '@/components/assistant-ui/theme-picker/theme-tool'
 import { AgentDeliveryNotice, deliveryTargetFromCommand } from '@/components/assistant-ui/thread/agent-delivery'
 import { rememberDisclosure, rememberedDisclosure } from '@/components/assistant-ui/thread/reasoning-disclosure-memory'
 import { TranscriptRowKeysContext } from '@/components/assistant-ui/thread/row-keys'
-import { TimelineTimestamp } from '@/components/assistant-ui/thread/timeline-timestamp'
+import { TimelineTimestamp, ToolTimelineTimestamp } from '@/components/assistant-ui/thread/timeline-timestamp'
 import { useTextPartFolded, useWorkFolded } from '@/components/assistant-ui/thread/turn-work-fold'
 import { DelegateTool } from '@/components/assistant-ui/tool/delegate'
 import { ToolFallback, ToolGroupSlot } from '@/components/assistant-ui/tool/fallback'
@@ -64,7 +64,7 @@ const ImageGenerateTool: FC<TimelineToolCallProps> = props => {
 
   return (
     <div className="mt-1.5">
-      <TimelineTimestamp className="mb-0.5 block" completedAt={completedAt} timestamp={timestamp} />
+      <ToolTimelineTimestamp className="mb-0.5 block" completedAt={completedAt} timestamp={timestamp} />
       <GeneratedImage aspectRatio={aspectRatio} result={result} />
     </div>
   )
@@ -85,7 +85,7 @@ const DelegateToolPart: FC<TimelineToolCallProps> = props => {
 
   return (
     <>
-      <TimelineTimestamp className="mb-0.5 block" completedAt={props.completedAt} timestamp={props.timestamp} />
+      <ToolTimelineTimestamp className="mb-0.5 block" completedAt={props.completedAt} timestamp={props.timestamp} />
       <DelegateTool args={props.args} result={props.result} toolCallId={props.toolCallId} />
     </>
   )
@@ -101,7 +101,7 @@ const ClarifyToolPart: FC<TimelineToolCallProps> = props => {
 
   return (
     <>
-      <TimelineTimestamp className="mb-0.5 block" completedAt={props.completedAt} timestamp={props.timestamp} />
+      <ToolTimelineTimestamp className="mb-0.5 block" completedAt={props.completedAt} timestamp={props.timestamp} />
       <ClarifyTool {...props} />
     </>
   )
@@ -114,7 +114,7 @@ const ThemeToolPart: FC<TimelineToolCallProps> = props => {
 
   return (
     <>
-      <TimelineTimestamp className="mb-0.5 block" completedAt={props.completedAt} timestamp={props.timestamp} />
+      <ToolTimelineTimestamp className="mb-0.5 block" completedAt={props.completedAt} timestamp={props.timestamp} />
       <ThemeTool {...props} />
     </>
   )

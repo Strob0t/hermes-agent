@@ -22,7 +22,7 @@ import { useSessionView } from '@/app/chat/session-view'
 import { AnsiText } from '@/components/assistant-ui/ansi-text'
 import { MarkdownImage } from '@/components/assistant-ui/markdown-text'
 import { SET_THEME_TOOL, setThemeCall } from '@/components/assistant-ui/theme-picker/args'
-import { TimelineTimestamp } from '@/components/assistant-ui/thread/timeline-timestamp'
+import { ToolTimelineTimestamp } from '@/components/assistant-ui/thread/timeline-timestamp'
 import { useWorkFolded } from '@/components/assistant-ui/thread/turn-work-fold'
 import { useElapsedSeconds } from '@/components/chat/activity-timer'
 import { ActivityTimerText } from '@/components/chat/activity-timer-text'
@@ -694,7 +694,7 @@ function ToolEntry({ part }: ToolEntryProps) {
   // top-right, where it can't fight the caret for the right edge.
   const trailing = !embedded ? (
     <span className="flex shrink-0 items-center gap-1.5">
-      <TimelineTimestamp className={SCAFFOLD_META_CLASS} completedAt={completedAt} timestamp={timestamp} />
+      <ToolTimelineTimestamp className={SCAFFOLD_META_CLASS} completedAt={completedAt} timestamp={timestamp} />
       {isPending && <ToolRunningMeta seconds={elapsed} toolCallId={toolCallId} />}
     </span>
   ) : undefined
@@ -1159,7 +1159,7 @@ function ToolRunHeader({
           {userDevice && <UserDeviceMark />}
           <span className="tool-summary-count">{count} steps</span>
           <span className="tool-summary-duration">
-            <TimelineTimestamp completedAt={completedAt} timestamp={startedAt} />
+            <ToolTimelineTimestamp completedAt={completedAt} timestamp={startedAt} />
           </span>
           {onToggle && (
             <Codicon
@@ -1187,7 +1187,7 @@ function ToolRunHeader({
         onToggle={onToggle}
         open={open}
         toggleRef={toggleRef}
-        trailing={<TimelineTimestamp completedAt={completedAt} timestamp={startedAt} />}
+        trailing={<ToolTimelineTimestamp completedAt={completedAt} timestamp={startedAt} />}
       >
         <FadeText className={cn(SCAFFOLD_LABEL_CLASS, 'truncate')}>
           <DrawerSummary instant={instant} live={live} text={summary} />
