@@ -928,6 +928,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "desktop_timestamp_format": "",
         # Desktop tool call rows show start/end stamps; false hides them there and keeps message stamps.
         "desktop_tool_timestamps": True,
+        # Desktop interim text rows and the thinking disclosure show stamps; false hides them there and
+        # each assistant message keeps its own start/end stamp.
+        "desktop_interim_timestamps": True,
         "final_response_markdown": "strip",  # render | strip | raw
         # Preserve recent classic-CLI output across Ctrl+L, /redraw and resize clears; disable if an
         # emulator misbehaves with replayed scrollback.

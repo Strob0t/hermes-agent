@@ -21,7 +21,10 @@ import { ThemeTool } from '@/components/assistant-ui/theme-picker/theme-tool'
 import { AgentDeliveryNotice, deliveryTargetFromCommand } from '@/components/assistant-ui/thread/agent-delivery'
 import { rememberDisclosure, rememberedDisclosure } from '@/components/assistant-ui/thread/reasoning-disclosure-memory'
 import { TranscriptRowKeysContext } from '@/components/assistant-ui/thread/row-keys'
-import { TimelineTimestamp, ToolTimelineTimestamp } from '@/components/assistant-ui/thread/timeline-timestamp'
+import {
+  InterimTimelineTimestamp,
+  ToolTimelineTimestamp
+} from '@/components/assistant-ui/thread/timeline-timestamp'
 import { useTextPartFolded, useWorkFolded } from '@/components/assistant-ui/thread/turn-work-fold'
 import { DelegateTool } from '@/components/assistant-ui/tool/delegate'
 import { ToolFallback, ToolGroupSlot } from '@/components/assistant-ui/tool/fallback'
@@ -223,7 +226,7 @@ const TimelineMarkdownText: FC<TimelineTextPartProps> = ({ completedAt, timestam
 
   return (
     <>
-      <TimelineTimestamp className="mb-0.5 block" completedAt={completedAt} timestamp={timestamp} />
+      <InterimTimelineTimestamp className="mb-0.5 block" completedAt={completedAt} timestamp={timestamp} />
       <MarkdownText />
     </>
   )
@@ -362,7 +365,7 @@ const ThinkingDisclosure: FC<{
         open={open}
         trailing={
           <span className="flex shrink-0 items-center gap-1.5">
-            <TimelineTimestamp className={SCAFFOLD_META_CLASS} completedAt={completedAt} timestamp={timestamp} />
+            <InterimTimelineTimestamp className={SCAFFOLD_META_CLASS} completedAt={completedAt} timestamp={timestamp} />
             {pending && <ActivityTimerText className={SCAFFOLD_META_CLASS} seconds={elapsed} />}
           </span>
         }
