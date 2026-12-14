@@ -287,6 +287,8 @@ Every goal key in `~/.hermes/config.yaml`, with its default. With all defaults t
 | `goals.judge.mode` | `llm` | `llm`, `verifier` | `llm` rates the last reply; `verifier` runs a fresh child with read-only tools that re-runs the goal check. |
 | `goals.judge.verifier_fallback` | `llm` | `llm`, `none` | When the verifier cannot run: ask the llm judge, or fail closed (verdict `continue`, never `done`). |
 | `goals.judge.verifier_subgoals` | `false` | `true`, `false` | With `judge.mode: verifier`: give the `/subgoal` criteria to the verifier child as extra completion criteria. Off = only the llm judge sees them. |
+| `goals.judge.verifier_provider` | `""` | provider name, or empty | With `judge.mode: verifier`: provider of the verifier child. Empty = the old behaviour (the child uses the delegation config). |
+| `goals.judge.verifier_model` | `""` | model name, or empty | With `judge.mode: verifier` and a set `verifier_provider`: model of the verifier child. Empty = `auxiliary.goal_judge.model`. Ignored when `verifier_provider` is empty. |
 | `goals.judge.on_error` | `continue` | `continue`, `pause` | On judge failures keep looping, or pause after `max_errors` failures in a row. |
 | `goals.judge.max_errors` | `3` | integer > 0 | Judge failures in a row before `on_error: pause` pauses the goal. |
 | `goals.relay_judge_feedback` | `false` | `true`, `false` | Add the judge's last continue reason (max 2000 chars) to the continuation prompt. |
