@@ -2431,9 +2431,32 @@ def _resolve_moa_aggregator(preset_name: Optional[str]) -> tuple[Optional[str], 
     return None, None
 
 
+def _aux_alias_for_main_model(model: str) -> str:
+    """Wire alias of a virtual main model from ``model.aux_aliases``; *model* when unmapped.
+
+    Never raises: an auxiliary call must not fail on a malformed alias table."""
+    try:
+        if not isinstance(model, str) or not model.strip():
+            return model
+        from hermes_cli.config import load_config_readonly
+        model_cfg = load_config_readonly().get("model")
+        aliases = model_cfg.get("aux_aliases") if isinstance(model_cfg, dict) else None
+        if not isinstance(aliases, dict):
+            return model
+        source = model.strip()
+        target = aliases.get(source)
+        if not isinstance(target, str) or not target.strip():
+            return model
+        target = target.strip()
+        logger.info("Auxiliary main-model alias: %s -> %s", source, target)
+        return target
+    except Exception:
+        return model
+
+
 def _read_main_model_for_aux() -> str:
     """Main model with MoA presets unwrapped to the aggregator's model; "" when unresolvable (a preset name would 400)."""
-    model = _read_main_model()
+    model = _aux_alias_for_main_model(_read_main_model())
     if (_read_main_provider() or "").strip().lower() == "moa":
         _, agg_model = _resolve_moa_aggregator(model)
         return agg_model or ""
@@ -4300,7 +4323,7 @@ def _main_route_target(runtime: dict[str, Any], task: Optional[str]) -> tuple[st
     """Step-1 target: (provider, model, base_url, api_key, api_mode) of the main runtime, after the
     fast-model opt-in and the MoA aggregator substitution."""
     main_provider = str(runtime.get("provider", "") or _read_main_provider() or "")
-    main_model = str(runtime.get("model") or _read_main_model() or "")
+    main_model = _aux_alias_for_main_model(str(runtime.get("model") or _read_main_model() or ""))
     runtime_base_url = str(runtime.get("base_url") or "")
     runtime_api_key = runtime.get("api_key", "")
     runtime_api_mode = str(runtime.get("api_mode") or "")
@@ -4852,7 +4875,8 @@ def _resolve_custom_branch(req: _ResolveRequest) -> _ResolveResult:
             from hermes_cli.auth import normalize_actual_base_url
             custom_base = normalize_actual_base_url(custom_base)
         final_model = _normalize_resolved_model(
-            model or (main_runtime.get("model") if main_runtime else None) or "gpt-4o-mini", provider,
+            model or (_aux_alias_for_main_model(main_runtime.get("model")) if main_runtime else None)
+            or "gpt-4o-mini", provider,
         )
         _clean_base, _dq = _extract_url_query_params(custom_base)
         extra = {"default_query": _dq} if _dq else {}
@@ -4933,7 +4957,7 @@ def _resolve_named_custom_branch(req: _ResolveRequest) -> Optional[_ResolveResul
     final_model = _normalize_resolved_model(
         req.model
         or custom_entry.get("model")
-        or (req.main_runtime.get("model") if req.main_runtime else None)
+        or (_aux_alias_for_main_model(req.main_runtime.get("model")) if req.main_runtime else None)
         or _read_main_model_for_aux()
         or "gpt-4o-mini",
         provider,
@@ -5076,7 +5100,8 @@ def _resolve_external_process_branch(req: _ResolveRequest, creds: dict[str, Any]
     """PROVIDER_REGISTRY ``external_process`` providers, served via their registered profile."""
     provider = req.provider
     final_model = _normalize_resolved_model(
-        req.model or (req.main_runtime.get("model") if req.main_runtime else None) or _read_main_model_for_aux(),
+        req.model or (_aux_alias_for_main_model(req.main_runtime.get("model")) if req.main_runtime else None)
+        or _read_main_model_for_aux(),
         provider,
     )
     # Keyed on the registered profile, not a provider name, so an out-of-tree ACP provider reaches
@@ -5392,7 +5417,7 @@ def _vision_auto_route(
 ) -> tuple[Optional[str], Optional[Any], Optional[str]]:
     """Auto-detect order: 1. main provider + model, 2. OpenRouter, 3. Nous Portal, 4. DeepInfra, 5. stop."""
     main_provider = str(runtime.get("provider") or _read_main_provider())
-    main_model = str(runtime.get("model") or _read_main_model())
+    main_model = _aux_alias_for_main_model(str(runtime.get("model") or _read_main_model()))
     if main_provider.strip().lower() == "moa":
         # MoA main_model is a preset NAME, not a wire model — unwrap to the preset's aggregator
         # slot. The moa:// facade endpoint belongs to the virtual provider, not the real one.
