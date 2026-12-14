@@ -37,6 +37,11 @@ def _manager(*, should_continue: bool = True) -> MagicMock:
     mgr.evaluate_after_turn.return_value = {
         "should_continue": should_continue, "continuation_prompt": CONT_PROMPT if should_continue else "",
         "message": "", "status": "active" if should_continue else "done"}
+    # GoalManager API of upstream v1.0.3: a MagicMock attribute is truthy, so name the values.
+    mgr.judges_after_turn.return_value = True
+    mgr.superseded = False
+    mgr.unless_replaced.return_value.__enter__.return_value = None
+    mgr.unless_replaced.return_value.__exit__.return_value = False
     return mgr
 
 

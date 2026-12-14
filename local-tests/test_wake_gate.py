@@ -112,11 +112,15 @@ class AdmissionWakeTurnTest(unittest.TestCase):
         return {"text": "x", "api_turn_v1": {"history": None, "settings": {"route_source": "global"}, **extra}}
 
     def test_prepare_api_execution_carries_wake_turn(self):
+        # Upstream v1.0.3: prepare also resolves the live session (``'live'``), so the authority
+        # stub needs a sessions mapping, not None.
+        authority = SimpleNamespace(sessions={"sess-0": object()})
+        ref = SimpleNamespace(session_id="sess-0")
         with patch.object(sat, "check_api_turn", lambda *a: "adapter"), \
              patch.object(sat, "api_settings", lambda *a: {}):
-            self.assertTrue(sat.prepare_api_execution(None, None, self.payload(wake_turn=True))["wake_turn"])
-            self.assertFalse(sat.prepare_api_execution(None, None, self.payload())["wake_turn"])
-            self.assertFalse(sat.prepare_api_execution(None, None, {"text": "x"})["wake_turn"])
+            self.assertTrue(sat.prepare_api_execution(authority, ref, self.payload(wake_turn=True))["wake_turn"])
+            self.assertFalse(sat.prepare_api_execution(authority, ref, self.payload())["wake_turn"])
+            self.assertFalse(sat.prepare_api_execution(authority, ref, {"text": "x"})["wake_turn"])
 
     def _authority(self):
         runner = SimpleNamespace()
