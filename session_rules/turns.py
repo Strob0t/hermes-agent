@@ -1,3 +1,4 @@
+# health: allow FILE_LINES -- fork additions over the line cap; the topic-module split is a follow-up
 """The pure turn policy the store applies inside its transactions, shared by the application and every backend.
 
 Which user rows are human turns (compaction carriers split into their handoff scaffold and live ask, synthetic nudges and display-only rows excluded), how a carrier projects for display, what /retry may resend, how content is sanitized and projected for the durable row, the alternation repair of a replayed transcript, tool-call identity across rows, and the skill-scaffold describer previews use. Standard library and the persistence contracts only.

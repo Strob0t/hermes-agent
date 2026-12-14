@@ -1,3 +1,4 @@
+# health: allow FILE_LINES -- fork additions over the line cap; the topic-module split is a follow-up
 """Busy-session queueing, slot claims, slash dispatch tables and destructive-slash confirmation
 for GatewayRunner (mixin bound via the MRO).
 

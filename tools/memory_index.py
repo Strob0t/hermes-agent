@@ -29,7 +29,10 @@ _SECRET_RE = re.compile(
 def tiered_enabled(config: dict[str, Any] | None = None) -> bool:
     if config is None:
         from hermes_cli.config import load_config  # health: allow PLC0415 -- config imports tools at load
-        config = load_config()
+        try:
+            config = load_config()
+        except Exception:  # config is optional here: load_on_disk_store() must never raise
+            return False
     memory = config.get("memory") if isinstance(config, dict) else None
     tiered = memory.get("tiered") if isinstance(memory, dict) else None
     return bool(isinstance(tiered, dict) and tiered.get("enabled"))

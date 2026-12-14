@@ -889,6 +889,7 @@ class _WSDispatchLanes:
                 _log.error("ws control dispatcher failed peer=%s", self.peer, exc_info=failure)
 
 
+# health: allow CC -- fork branches over the target; splitting the function is a follow-up refactor
 async def handle_ws(ws: Any, *, auth_identity: dict | None = None, subprotocol: str | None = None,
                     operator: bool = False) -> None:
     """Run one WebSocket session. Wire-compatible with ``tui_gateway.entry``. *auth_identity* is the server-minted

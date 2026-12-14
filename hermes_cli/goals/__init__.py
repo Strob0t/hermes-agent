@@ -41,7 +41,7 @@ from hermes_cli.goals.manager import (
     save_goal,
 )
 # fork: names the fork's goal modules, tools and surfaces import from ``hermes_cli.goals``.
-from hermes_cli.goals.manager import (  # noqa: E402
+from hermes_cli.goals.manager import (
     AGENT_TOOLS_NEED_MULTI,
     AWAITING_GO_OUTPUT,
     AWAITING_GO_REASON,

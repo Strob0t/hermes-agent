@@ -1175,7 +1175,9 @@ def invoke_hook(hook_name: str, *, _propagate_callback_errors: bool = False, **k
     ``discover_plugins()`` (gateway platform events, TUI slash workers, query mode, cron) still fire
     callbacks registered by user plugins (tracking #64178).
     """
-    return _delivery_manager().invoke_hook(hook_name, _propagate_callback_errors=_propagate_callback_errors, **kwargs)
+    if _propagate_callback_errors:
+        kwargs["_propagate_callback_errors"] = True
+    return _delivery_manager().invoke_hook(hook_name, **kwargs)
 
 
 async def ainvoke_hook(hook_name: str, **kwargs: Any) -> list[Any]:

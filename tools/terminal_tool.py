@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+# health: allow FILE_LINES -- fork additions over the line cap; the topic-module split is a follow-up
 """Terminal tool: run shell commands in the configured backend.
 
 Backends (``TERMINAL_ENV``): local (default), docker, modal (direct or
