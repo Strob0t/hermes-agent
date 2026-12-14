@@ -4068,7 +4068,7 @@ def _try_main_agent_model_fallback(
     ``failed_model`` scoping per ``_failed_backend_skip``; same-URL custom endpoints serve many models,
     so a hung aux model says nothing about the main model's health. Returns (client, model, label) or (None, None, "")."""
     main_provider = (_read_main_provider() or "").strip()
-    main_model = (_read_main_model() or "").strip()
+    main_model = _aux_alias_for_main_model((_read_main_model() or "").strip())
     if main_provider.lower() == "moa":
         # MoA virtual provider: fall back to the preset's aggregator (the acting model).
         _agg_provider, _agg_model = _resolve_moa_aggregator(main_model)

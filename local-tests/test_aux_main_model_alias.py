@@ -41,6 +41,21 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
 
+class _FailingHandler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.server.hits += 1
+        out = b'{"error": {"message": "upstream failure", "type": "server_error"}}'
+        self.send_response(500)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
+    def log_message(self, *args):
+        pass
+
+
 class AuxMainModelAliasTest(unittest.TestCase):
     def setUp(self):
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
@@ -103,6 +118,23 @@ class AuxMainModelAliasTest(unittest.TestCase):
         from agent.side_question import answer_side_question
         answer_side_question("what?", [], parent_agent=None, main_runtime=self.runtime)
         self.assertEqual(self._recorded_model(), "explicit-model")
+
+    def test_main_agent_fallback_uses_alias(self):
+        failing = ThreadingHTTPServer(("127.0.0.1", 0), _FailingHandler)
+        failing.hits = 0
+        threading.Thread(target=failing.serve_forever, daemon=True).start()
+        self.addCleanup(failing.server_close)
+        self.addCleanup(failing.shutdown)
+        failing_url = f"http://127.0.0.1:{failing.server_address[1]}/v1"
+        text = (f"model:\n  provider: custom\n  base_url: {self.base_url}\n  api_key: x\n  default: auto\n"
+                "  aux_aliases: {auto: tier-medium}\n"
+                f"auxiliary:\n  compression:\n    provider: custom\n    base_url: {failing_url}\n"
+                "    api_key: x\n    model: failing-model\n")
+        Path(self.home.name, "config.yaml").write_text(text, encoding="utf-8")
+        from agent.auxiliary_client import call_llm
+        call_llm(task="compression", messages=[{"role": "user", "content": "summarize"}])
+        self.assertGreaterEqual(failing.hits, 1)
+        self.assertEqual(self._recorded_model(), "tier-medium")
 
 
 if __name__ == "__main__":
