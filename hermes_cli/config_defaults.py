@@ -844,6 +844,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "kanban_decomposer": _aux(180),
         "profile_describer": _aux(60),   # 1-2 sentence profile blurb; short, cheap
         "goal_judge": _aux(60),          # /goal satisfaction + contract drafting; JSON calls
+        "side_question": _aux(60),       # /btw side questions (agent/side_question.py)
         "group_router": _aux(20),        # Group Chat routing "auto": who answers; fast/cheap model OK
         # Curator skill-usage review can take minutes on reasoning models (umbrellas over hundreds
         # of skills); route cheaper via `hermes model` → auxiliary → Curator.
@@ -1444,6 +1445,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
             # Opt-in: false (default) keeps /subgoal criteria out of the verifier child's prompt, as
             # before. true folds them into its completion criteria.
             "verifier_subgoals": False,
+            # Model pin for the verifier child. Empty provider (default) keeps the delegation config.
+            # A set provider wins; an empty verifier_model then uses auxiliary.goal_judge.model.
+            "verifier_provider": "",
+            "verifier_model": "",
             # Judge failures (API errors, unparseable replies). "continue" keeps looping; "pause"
             # stops the goal after max_errors failures in a row. A failure never marks the goal done.
             "on_error": "continue",

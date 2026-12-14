@@ -98,6 +98,25 @@ def verifier_subgoals_enabled() -> bool:
         return False
 
 
+def _verifier_model_pin() -> tuple[Optional[str], str]:
+    """``(provider, model)`` for the verifier child. ``(None, "")`` keeps the delegation config."""
+    try:
+        from hermes_cli.config import load_config
+
+        cfg = load_config()
+        judge = (cfg.get("goals") or {}).get("judge") or {}
+        provider = str(judge.get("verifier_provider") or "").strip()
+        if not provider:
+            return None, ""
+        model = str(judge.get("verifier_model") or "").strip()
+        if not model:
+            model = str(((cfg.get("auxiliary") or {}).get("goal_judge") or {}).get("model") or "").strip()
+        return provider, model
+    except (AttributeError, TypeError) as exc:
+        logger.debug("goal verifier: config read failed (%s) — no model pin", exc)
+        return None, ""
+
+
 def _verifier_toolsets(parent: Any) -> tuple[str, ...]:
     """``VERIFIER_TOOLSETS`` narrowed to what the parent has; a child may never gain reach."""
     enabled = getattr(parent, "enabled_toolsets", None)
@@ -159,6 +178,9 @@ def run_verifier(
         logger.info("goal verifier: parent grants no read toolsets — falling back to the llm judge")
         return None
 
+    pin_provider, pin_model = _verifier_model_pin()
+    logger.info("goal verifier: model=%s provider=%s", pin_model or "(delegation default)",
+                pin_provider or "(delegation default)")
     contract_block = f"\nCOMPLETION CRITERIA:\n{_truncate(contract_text, 2500)}\n" if contract_text.strip() else ""
     request = SubagentLaunchRequest(
         goal=_truncate(
@@ -176,6 +198,7 @@ def run_verifier(
         # patch. The dispatch whitelist is what actually keeps the verifier from touching the state
         # it is meant to observe.
         read_only_tools=tuple(sorted(VERIFIER_READ_TOOLS)),
+        **({"provider": pin_provider, "model": pin_model} if pin_provider else {}),
     )
 
     try:
