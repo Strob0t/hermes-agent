@@ -31,7 +31,7 @@ def tiered_enabled(config: dict[str, Any] | None = None) -> bool:
         from hermes_cli.config import load_config  # health: allow PLC0415 -- config imports tools at load
         try:
             config = load_config()
-        except Exception:  # config is optional here: load_on_disk_store() must never raise
+        except Exception:  # health: allow BLE001 -- config is optional here: load_on_disk_store() must never raise
             return False
     memory = config.get("memory") if isinstance(config, dict) else None
     tiered = memory.get("tiered") if isinstance(memory, dict) else None
