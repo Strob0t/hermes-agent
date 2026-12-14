@@ -1172,3 +1172,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - keywords: desktop, plugin sdk, subagents, external run, upsertExternal, delivered, crew
 - decision: fork (fix of the live fault F2 of g5, job 20261212-001248-g5-fix2; the Crew plugin must use the return value; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
+## Auxiliary main-model alias
+- purpose: `model.aux_aliases` (mapping `{<main model name>: <wire model alias>}`, missing = `{}`) maps a virtual main model (for example the Bifrost router name `auto`) to a wire model alias. When `agent/auxiliary_client.py` takes the MAIN model (the runtime model or `_read_main_model`) as the model of an auxiliary request, `_aux_alias_for_main_model` puts the mapped value in its place. Exact, case-sensitive match after `strip()`; an entry whose value is not a non-empty string is ignored; a table that is not a mapping counts as `{}`; the helper never raises. Provider, base_url, api_key and api_mode do not change. An explicit `model` argument and `auxiliary.<task>.model` are not aliased. Each applied alias logs `Auxiliary main-model alias: <from> -> <to>` at INFO. Sites: `_main_route_target` (before the fast-model step), `_read_main_model_for_aux`, the custom-endpoint branch, the named custom-provider branch, the external-process branch, the vision auto-route, the last-resort main-model fallback `_try_main_agent_model_fallback` (7 sites). Example: `aux_aliases: {auto: tier-medium, auto-frei: frei}`.
+- finding: none
+- commits: this commit ("fork: model.aux_aliases maps a virtual main model to a wire alias for auxiliary calls")
+- files: M agent/auxiliary_client.py; A local-tests/test_aux_main_model_alias.py; M FORK_FEATURES.md
+- tests: local-tests/test_aux_main_model_alias.py
+- keywords: auxiliary, aux_aliases, main model, alias, virtual model, bifrost, side question, compression
+- decision: fork (no DEFAULT_CONFIG entry: `model` defaults to a string there, so the key is read from config.yaml only); no config_keys entry in local-tests/fork_surface.json: DEFAULT_CONFIG["model"] is a string, so fork_surface.py cannot list model.aux_aliases; the helper treats a missing key as {}
+
