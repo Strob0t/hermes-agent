@@ -1,5 +1,4 @@
 """API run controls resolve durable claims, never adapter agent/task ownership."""
-import asyncio
 from dataclasses import asdict
 
 from gateway.session_contract import SessionActor, SessionRef
@@ -193,50 +192,6 @@ async def request_stop_run(adapter, run_id, *, owned=None):
 async def stop_run(adapter, run_id):
     projection, _ = await request_stop_run(adapter, run_id)
     return projection
-
-
-async def _await_admission(admission_future, agent_task):
-    """The committed admission of a stream, or None when its agent task ended without one."""
-    if agent_task is not None and not admission_future.done():
-        await asyncio.wait({asyncio.shield(admission_future), agent_task},
-                           return_when=asyncio.FIRST_COMPLETED)
-    if not admission_future.done():
-        if agent_task is None:
-            return await asyncio.shield(admission_future)
-        return None
-    return admission_future.result()
-
-
-async def abandon_authority_agent_task(
-        adapter, run_id: str, admission_future, agent_ref, agent_task, reason: str) -> bool:
-    """Stop one canonical API admission, then detach its HTTP observer.
-
-    The admission future closes the commit/disconnect race: cancellation cannot turn a committed
-    row into an orphan that ``schedule_orphan`` runs after its client has already gone. Returns
-    whether this call actually requested cancellation or interruption.
-    """
-    from gateway.platforms.api_server import _abandon_agent_task
-    if admission_future is None:
-        interrupted = bool(agent_ref and agent_ref[0] is not None)
-        await _abandon_agent_task(agent_ref, agent_task, reason)
-        return interrupted
-    requested = False
-    try:
-        admitted = await _await_admission(admission_future, agent_task)
-        if admitted is not None:
-            try:
-                _, requested = await request_stop_run(
-                    adapter, run_id, owned=(admitted[0], admitted[2]))
-            except AuthorityRefusal as exc:
-                # Completion/deletion can win after the admission signal. Its exact row is already
-                # terminal or gone; never redirect the stop to a newer session generation.
-                if exc.reason not in ('not_found', 'stale_generation'):
-                    raise
-    finally:
-        # Store failures must not retain the disconnected observer or its task callbacks.
-        await _abandon_agent_task(agent_ref, agent_task, reason)
-        adapter._stopping_run_ids.discard(run_id)
-    return requested
 
 
 async def resolve_unknown_run(adapter, run_id, body):

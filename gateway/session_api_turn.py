@@ -20,9 +20,6 @@ from persistence.core.canonical import canonical_json
 from persistence.core.errors import AuthorityRefusal
 
 api_execution: ContextVar[dict | None] = ContextVar('api_execution', default=None)
-# A streaming door's future for its committed admission (or None when none committed), set around
-# the agent task spawn so the task context carries it into ``run_api_turn``.
-api_admission_future: ContextVar[asyncio.Future | None] = ContextVar('api_admission_future', default=None)
 _SETTINGS_PREFIX = 'gateway.api.settings.v1.'
 # Request-owned sinks an API observer may register for its admission's execution.
 _OBSERVER_KEYS = ('stream_delta_callback', 'tool_start_callback', 'tool_complete_callback',
@@ -69,9 +66,10 @@ def check_api_turn(authority, ref, payload):
         # 'browser_control' is accepted and ignored: admissions persisted while the removed
         # browser-extension control existed may carry it and must still recover.
         if (set(data) - {'history', 'settings', 'turn_author', 'media', 'run_owner_scope', 'browser_control',
-                         'relay_metadata', 'resume_unanswered', 'wake_turn'}
+                         'relay_metadata', 'resume_unanswered', 'wake_turn', 'durable_approvals'}
                 or data.get('resume_unanswered', True) is not True
                 or data.get('wake_turn', True) is not True
+                or data.get('durable_approvals', True) is not True
                 or not {'history', 'settings'} <= set(data)
                 or not isinstance(data.get('relay_metadata', {}), dict)
                 or (data['history'] is not None and not isinstance(data['history'], list))
@@ -204,6 +202,9 @@ def admit_api_steps(adapter, **kwargs):
     if kwargs.get('wake_turn'):
         # local patch: a gateway wake self-post; session_ingress then sets no api_inbound tag.
         payload['api_turn_v1']['wake_turn'] = True
+    if kwargs.get('durable_approvals'):
+        # /v1/runs admissions stay answerable through GET/POST /v1/runs/{id}/approval even across restart recovery.
+        payload['api_turn_v1']['durable_approvals'] = True
     if kwargs.get('relay_metadata'):
         # The request's Relay metadata rides the admission to the turn it describes (main passed it
         # to ``run_conversation``); it is client JSON, so it is part of the exact-retry identity.
@@ -247,10 +248,23 @@ def _admit_api_payload(authority, adapter, sid, request_id, payload, settings, d
     # deleted session's tombstone still spends a client key), and the session's settings for its later
     # payload-less (internal) turns, committed with the admitted turn rather than by the drain (N50).
     target = ApiTargetClaim(settings=payload['api_turn_v1']['settings'], client_key=bool(kwargs.get('request_id')))
-    row, _created = yield lambda: store.admissions.admit(
-        epoch=authority.epoch, principal_id='api', session_id=sid, request_id=request_id, payload=payload,
-        gate=authority.gate_refusal(), api_target=target)
+    try:
+        row, _created = yield lambda: store.admissions.admit(
+            epoch=authority.epoch, principal_id='api', session_id=sid, request_id=request_id, payload=payload,
+            gate=authority.gate_refusal(), api_target=target)
+    except AuthorityRefusal as exc:
+        if _has_running_loop():  # the inline ``admit_api_turn`` may run with no loop to drain on
+            authority._wake_full_fifo(ref, exc)
+        raise
     return authority, ref, admission_row(row)
+
+
+def _has_running_loop():
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
 
 
 def owns_api_run(adapter, run_id, owner_scope):
@@ -347,32 +361,27 @@ def recover_authority_api_turns(adapter, authority):
         _collect_unheld_api_images_off_loop(store, authority)
 
 
-async def run_api_turn(
-        adapter, *, approval_notify_callback=None, approval_session_key=None,
-        admission_future=None, **kwargs):
-    admission_future = admission_future or api_admission_future.get()
-    api_admission_future.set(None)  # this task's context only: nested turns get no stream future
-    admitted = None
-    try:
-        admitted = await admit_api_turn_async(adapter, **kwargs)
-    finally:
-        # A disconnect may already be waiting to stop the row that admission commits. ``None``
-        # means no row exists to stop; the agent task remains the source of the actual error.
-        if admitted is None and admission_future is not None and not admission_future.done():
-            admission_future.set_result(None)
+async def run_api_turn(adapter, *, approval_notify_callback=None, approval_session_key=None,
+                       stop_on_cancel=False, **kwargs):
+    admission, cancelled = admit_api_turn_async(adapter, **kwargs), False
+    if stop_on_cancel:
+        # A streaming chat request is cancelled only when its client left (#145750): its turn stops
+        # instead of running on. An in-flight admission is waited out, not orphaned, so the row it
+        # commits is stopped below. Every other cancelled observer only detaches.
+        admission = asyncio.ensure_future(admission)
+        try:
+            admitted = await asyncio.shield(admission)
+        except asyncio.CancelledError:
+            admitted, cancelled = await admission, True
+    else:
+        admitted = await admission
     if approval_notify_callback is None or not approval_session_key:
-        if admission_future is not None and not admission_future.done():
-            admission_future.set_result(admitted)
         return await observe_api_turn(admitted, **kwargs)
     # A streaming surface advertises its own run id (``chatcmpl-*`` / ``run_*``): bind it to this
     # exact admission so ``/v1/runs/{id}/approval`` answers the shared, generation-fenced prompt,
     # and hand that prompt to the stream's notifier in the event shape it already emits.
     aliases = adapter._run_admission_aliases
     aliases[approval_session_key] = admitted[2]['admission_id']
-    if admission_future is not None and not admission_future.done():
-        # Publish only after the public stream id resolves to this exact durable row. A client
-        # disconnect waiting on the future can now use the normal generation-fenced Stop flow.
-        admission_future.set_result(admitted)
 
     def sink(event_type, prompt):
         if event_type == 'approval.request':
@@ -382,8 +391,20 @@ async def run_api_turn(
                 'request_id': prompt['prompt_id'], 'allow_session': 'session' in choices,
                 'allow_permanent': 'always' in choices})
     try:
+        if cancelled:
+            raise asyncio.CancelledError
         with observe_api_controls(admitted, sink):
             return await observe_api_turn(admitted, **kwargs)
+    except asyncio.CancelledError:
+        if stop_on_cancel and not getattr(admitted[0], 'api_observers', {}).get(admitted[2]['admission_id']):
+            # The same generation-fenced Stop as POST /v1/runs/{id}/stop, on this exact admission.
+            from gateway.platforms.api_server_authority_runs import stop_run
+            try:
+                await stop_run(adapter, approval_session_key)
+            except AuthorityRefusal:
+                pass  # already settled, or its execution is unknown: nothing to stop
+            adapter._stopping_run_ids.discard(approval_session_key)  # no run outlives this stream
+        raise
     finally:
         if aliases.get(approval_session_key) == admitted[2]['admission_id']:
             aliases.pop(approval_session_key)
@@ -475,13 +496,18 @@ def observe_api_controls(admitted, sink):
 
     seen_requests: set[str] = set()
 
-    def observer(frame):
-        params = frame['params']
-        if params.get('admission_id') == row['admission_id'] and params.get('type') in _CONTROL_EVENTS:
-            payload = params.get('payload') or {}
-            if params['type'].endswith('.request') and payload.get('prompt_id'):
-                seen_requests.add(payload['prompt_id'])
-            sink(params['type'], payload)
+    class _Observer:
+        _api_admission_id = row['admission_id']
+
+        def __call__(self, frame):
+            params = frame['params']
+            if params.get('admission_id') == row['admission_id'] and params.get('type') in _CONTROL_EVENTS:
+                payload = params.get('payload') or {}
+                if params['type'].endswith('.request') and payload.get('prompt_id'):
+                    seen_requests.add(payload['prompt_id'])
+                sink(params['type'], payload)
+
+    observer = _Observer()
 
     # Register live observer first (under events.lock, zero storage I/O), read admission status outside
     # the lock, then replay any already-open prompt not yet delivered live: unrelated tool frames
@@ -522,7 +548,9 @@ def prepare_api_execution(authority, ref, payload):
             'content': content, 'turn_author': data.get('turn_author') if data else None,
             'relay_metadata': data.get('relay_metadata') if data else None,
             'resume_unanswered': bool(data and data.get('resume_unanswered')),
-            'wake_turn': bool(data and data.get('wake_turn'))}
+            'wake_turn': bool(data and data.get('wake_turn')),
+            'durable_approvals': bool(data and data.get('durable_approvals')),
+            'live': authority.sessions[ref.session_id]}
 
 
 def _api_observers(authority, session_id):

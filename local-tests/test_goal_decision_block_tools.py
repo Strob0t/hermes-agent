@@ -33,7 +33,7 @@ def _dispatch(name: str, args: dict, session_id: str) -> str:
 
 class TestGoalDecisionBlock(unittest.TestCase):
     def setUp(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         tmp = tempfile.TemporaryDirectory(dir="/tmp")
         self.addCleanup(tmp.cleanup)
@@ -56,7 +56,7 @@ class TestGoalDecisionBlock(unittest.TestCase):
             {"id": "b", "text": "tag the release", "check": "git tag | grep v1"}]}, session_id)
 
     def test_goal_decision_marks_the_item_owner_and_stores_the_decision(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         self._setup("s-gd-1")
         result = _dispatch("goal_decision", {
@@ -74,7 +74,7 @@ class TestGoalDecisionBlock(unittest.TestCase):
         self.assertIn("owner", status)
 
     def test_goal_block_marks_the_item_blocked_and_stores_the_reason(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         self._setup("s-gd-2")
         result = _dispatch("goal_block", {
@@ -88,7 +88,7 @@ class TestGoalDecisionBlock(unittest.TestCase):
         self.assertIn("no tag access, tried 3 times", status)
 
     def test_the_loop_keeps_going_with_the_other_items(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         self._setup("s-gd-3")
         _dispatch("goal_decision", {"goal_id": "a", "question": "ship or hold?"}, "s-gd-3")
@@ -100,7 +100,7 @@ class TestGoalDecisionBlock(unittest.TestCase):
         self.assertNotEqual(mgr.state.status, "done")
 
     def test_a_done_item_is_refused(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         self._setup("s-gd-4")
         mgr = goals.GoalManager(session_id="s-gd-4", default_max_turns=20)
@@ -120,13 +120,13 @@ class TestGoalDecisionBlock(unittest.TestCase):
             "goal_block", {"goal_id": "zz", "reason": "x"}, "s-gd-5"))
 
     def test_the_other_item_is_still_judged(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         self._setup("s-gd-6")
         _dispatch("goal_decision", {"goal_id": "a", "question": "ship or hold?"}, "s-gd-6")
 
         mgr = goals.GoalManager(session_id="s-gd-6", default_max_turns=20)
-        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE]) as judge:
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[DONE]) as judge:
             decision = mgr.evaluate_after_turn("b is finished")
 
         self.assertEqual(judge.call_count, 1)
@@ -136,13 +136,13 @@ class TestGoalDecisionBlock(unittest.TestCase):
         self.assertNotEqual(decision["status"], "done")
 
     def test_blocked_item_gets_no_judge_call_and_the_open_item_gets_a_continuation(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         self._setup("s-gd-7")
         _dispatch("goal_block", {"goal_id": "a", "reason": "no access"}, "s-gd-7")
 
         mgr = goals.GoalManager(session_id="s-gd-7", default_max_turns=20)
-        with patch("hermes_cli.goals.judge_goal",
+        with patch("hermes_cli.goals.manager.judge_goal",
                    return_value=("continue", "tag missing", False, None, False)) as judge:
             decision = mgr.evaluate_after_turn("still working on b")
 

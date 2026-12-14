@@ -238,7 +238,7 @@ class GoalItemsMixin:
             if verdict == "done":
                 item.status = "done"
                 item.done_at = time.time()
-            elif verdict == "blocked":
+            elif verdict in ("blocked", "needs_user"):
                 item.status = "blocked"
             last_reason = reason or last_reason
             parse_failed = parse_failed or item_parse_failed

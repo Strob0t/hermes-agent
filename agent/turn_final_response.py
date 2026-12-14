@@ -590,6 +590,7 @@ def finish_text_response(  # health: allow CC -- fork branches over the target; 
         conversation_history=conversation_history,
         pending_verification_response=_pending_verification_response,
         pending_verification_response_previewed=_pending_verification_response_previewed,
+        effective_task_id=effective_task_id,
     )
     _pending_verification_response = _sg.pending_verification_response
     _pending_verification_response_previewed = _sg.pending_verification_response_previewed

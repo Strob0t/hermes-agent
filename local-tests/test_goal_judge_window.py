@@ -2,7 +2,7 @@
 import os
 import tempfile
 
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 
 
 HEAD_MARKER = "HEAD_ONLY_MARKER"

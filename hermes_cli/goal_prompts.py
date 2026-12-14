@@ -121,6 +121,16 @@ def _build_continuation_prompt(
     return CONTINUATION_PROMPT_TEMPLATE.format(goal=goal)
 
 
+# An idle blocker re-check: one short goal turn that verifies the blocker and does nothing else.
+BLOCKER_VERIFY_PROMPT_TEMPLATE = (
+    "[Checking the blocker on your paused goal]\n"
+    "Goal: {goal}\n"
+    "The goal paused waiting on the user for: {blocker}\n\n"
+    "Check now whether that is done: test it directly with your tools (for example, confirm the "
+    "sign-in or the state the goal needed). Take no other action toward the goal. Reply with what "
+    "you found, and say plainly whether the blocker is cleared."
+)
+
 # Fed back when a quality gate fails: bounded output is the evidence to repair against (no judge).
 CONTINUATION_PROMPT_GATE_FAILED_TEMPLATE = (
     "[Continuing toward your standing goal — a quality gate failed]\n"
@@ -142,22 +152,21 @@ JUDGE_SYSTEM_PROMPT = (
     "You are a strict judge evaluating whether an autonomous agent has "
     "achieved a user's stated goal. You receive the goal text, the agent's "
     "most recent response, and — when present — a list of background "
-    "processes the agent has running. Decide one of four verdicts.\n\n"
+    "processes the agent has running. Decide one of five verdicts.\n\n"
     "DONE — the goal is fully satisfied:\n"
     "- The response explicitly confirms the goal was completed, OR\n"
     "- The response clearly shows the final deliverable was produced.\n"
     "DONE requires the deliverable to actually exist. If the response only "
-    "explains why the goal cannot be reached, the verdict is BLOCKED, not "
-    "DONE.\n\n"
-    "BLOCKED — the goal cannot be satisfied as stated:\n"
-    "- The response explains the goal is genuinely unachievable (impossible, "
-    "out of scope, no valid path to the deliverable), or refuses to "
-    "fabricate a deliverable that cannot exist, OR\n"
-    "- The response explains progress is blocked and the next step needs "
-    "user input to proceed.\n"
-    "Return BLOCKED with the reason describing what is blocking. BLOCKED is "
-    "a refusal, not a completion — never return BLOCKED for a goal that "
-    "was achieved.\n"
+    "explains why the goal cannot be reached, the verdict is BLOCKED or "
+    "NEEDS_USER, not DONE.\n\n"
+    "BLOCKED — the goal cannot be satisfied as stated: the response explains "
+    "it is genuinely unachievable (impossible, out of scope, no valid path to "
+    "the deliverable), or refuses to fabricate a deliverable that cannot exist.\n"
+    "NEEDS_USER — progress is blocked until the USER does or answers something "
+    "only they can (sign in, provide a key or file, make a decision), after "
+    "which the agent could carry on.\n"
+    "Return BLOCKED or NEEDS_USER with the reason describing what is blocking. "
+    "Neither is a completion — never return them for a goal that was achieved.\n"
     "When the block is an error the agent hit (an HTTP status, an API, "
     "sign-in or token failure), quote the error text verbatim in the reason "
     "and attribute it only to a provider, service or credential the response "
@@ -191,6 +200,7 @@ JUDGE_SYSTEM_PROMPT = (
     "Reply ONLY with a single JSON object on one line. Shapes:\n"
     '{"verdict": "done", "reason": "<one sentence>"}\n'
     '{"verdict": "blocked", "reason": "<one sentence>"}\n'
+    '{"verdict": "needs_user", "reason": "<one sentence: what the user must do>"}\n'
     '{"verdict": "continue", "reason": "<one sentence>"}\n'
     '{"verdict": "wait", "wait_on_session": "<id>", "reason": "<one sentence>"}\n'
     '{"verdict": "wait", "wait_on_pid": <int>, "reason": "<one sentence>"}\n'
@@ -216,7 +226,7 @@ JUDGE_USER_PROMPT_TEMPLATE = (
     "Agent's most recent response:\n{response}\n\n"
     "{background_block}"
     "Current time: {current_time}\n\n"
-    "Is the goal satisfied — done, blocked, continue, or wait?"
+    "Is the goal satisfied — done, blocked, needs_user, continue, or wait?"
 )
 
 # With /goal add criteria: the judge must see ALL of them met, not just the original goal.
@@ -256,11 +266,11 @@ JUDGE_USER_PROMPT_WITH_CONTRACT_TEMPLATE = (
     "process to satisfy the Verification criterion (e.g. CI is the "
     "verification and it's still running), return WAIT on that process "
     "instead of re-poking — re-poking now would be pure busy-work.\n"
-    "- If the response explains the work is genuinely unachievable or hits "
-    "the stated Stop condition and needs user input, the goal is NOT done — "
-    "return BLOCKED with the reason describing the block.\n"
+    "- If the response explains the work is genuinely unachievable, the goal "
+    "is NOT done — return BLOCKED; if it hits the stated Stop condition or "
+    "otherwise needs the user to act or answer, return NEEDS_USER (with the reason).\n"
     "- Otherwise the goal is NOT done — CONTINUE.\n\n"
-    "Is the goal satisfied per its completion contract — done, blocked, continue, or wait?"
+    "Is the goal satisfied per its completion contract — done, blocked, needs_user, continue, or wait?"
 )
 
 # /goal draft: turn a plain objective into a reviewable contract (after Codex's "draft the goal").

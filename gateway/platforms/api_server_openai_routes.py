@@ -972,9 +972,6 @@ class OpenAICompatRoutesMixin:
             run_kwargs["wake_turn"] = True
         if stream:
             _stream_q = ThreadSafeAsyncQueue()
-            runner = getattr(self, "gateway_runner", None)
-            admission_future = (asyncio.get_running_loop().create_future()
-                                if getattr(runner, "session_authority", None) is not None else None)
             # tool_call_ids with an emitted "running": a "completed" without one (internal/
             # filtered tools) is dropped rather than orphaned on the wire.
             _started_tool_call_ids: set[str] = set()
@@ -1003,15 +1000,10 @@ class OpenAICompatRoutesMixin:
             # turn ends (POST /v1/runs/{id}/approval then answers 409) and sets the terminal status.
             approval_notify, end_stream_run = self._register_stream_approval(
                 request, completion_id, _stream_q, session_id)
-            from gateway.session_api_turn import api_admission_future
-            future_token = api_admission_future.set(admission_future)
-            try:
-                agent_task, agent_ref = self._spawn_stream_agent(
-                    _stream_q, on_done=end_stream_run, tool_start_callback=_on_tool_start,
-                    tool_complete_callback=_on_tool_complete, approval_notify_callback=approval_notify,
-                    approval_session_key=completion_id, **run_kwargs)
-            finally:
-                api_admission_future.reset(future_token)
+            agent_task, agent_ref = self._spawn_stream_agent(
+                _stream_q, on_done=end_stream_run, tool_start_callback=_on_tool_start,
+                tool_complete_callback=_on_tool_complete, approval_notify_callback=approval_notify,
+                approval_session_key=completion_id, stop_on_cancel=True, **run_kwargs)
             # #13437 identity contract: an explicit-header client keeps addressing the id it
             # sent; the response echoes that stable id while reads/writes adopt the live tip,
             # so a rotation mid-turn (after these headers are prepared) never changes what the
@@ -1020,7 +1012,7 @@ class OpenAICompatRoutesMixin:
             return await self._write_sse_chat_completion(
                 request, completion_id, model_name, created, _stream_q,
                 agent_task, agent_ref, session_id=(provided_session_id or session_id),
-                gateway_session_key=gateway_session_key, admission_future=admission_future)
+                gateway_session_key=gateway_session_key)
 
         async def _compute_completion():
             return await self._run_agent(**run_kwargs)
@@ -1172,27 +1164,22 @@ class OpenAICompatRoutesMixin:
     async def _write_sse_chat_completion(  # health: allow CC -- fork branches over the target; splitting the function is a follow-up refactor
         self, request: web.Request, completion_id: str, model: str,
         created: int, stream_q, agent_task, agent_ref=None, session_id: str | None = None,
-        gateway_session_key: str | None = None, admission_future=None) -> web.StreamResponse:
+        gateway_session_key: str | None = None) -> web.StreamResponse:
         """Stream ``chat.completion.chunk`` frames from the agent's delta queue. On client
         disconnect the agent is interrupted (stops LLM calls), then its task wrapper cancelled."""
         from gateway.platforms.api_server import (
-            _StreamDataURLFilter, _chat_usage_payload, _redact_api_error_text,
+            _StreamDataURLFilter, _abandon_agent_task, _chat_usage_payload, _redact_api_error_text,
             _resolve_media_to_data_urls, _sse_frame)
-        from gateway.platforms.api_server_authority_runs import abandon_authority_agent_task
 
         async def _interrupt_disconnected_turn():
-            requested = await abandon_authority_agent_task(
-                self, completion_id, admission_future, agent_ref, agent_task, "SSE client disconnected")
-            if requested:
-                logger.info("SSE client disconnected; requested interruption of agent turn %s", completion_id)
-            else:
-                logger.info(
-                    "SSE client disconnected; agent turn %s ended without a new interruption request",
-                    completion_id)
+            # stop_on_cancel: cancelling the agent task stops its canonical admission (run_api_turn).
+            await _abandon_agent_task(agent_ref, agent_task, "SSE client disconnected")
+            logger.info("SSE client disconnected; interrupted agent task %s", completion_id)
 
         try:
             response = await self._prepare_sse_response(request, session_id, gateway_session_key)
         except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, OSError):
+            # fork: upstream stops the turn only for a disconnect while chunks are written.
             await _interrupt_disconnected_turn()
             raise
 

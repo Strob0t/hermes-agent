@@ -19,7 +19,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 
 ROOT = Path(__file__).resolve().parents[1]
 SID = "goal-limits-wiring"
@@ -214,7 +214,7 @@ class _Runner:
 class TestGatewayPostTurn(_HomeCase):
     def test_call_site_forwards_the_result_envelope(self):
         src = _source("gateway/run_goals.py")
-        assert '{"agent_result": agent_result, "turn_agent": turn_agent}' in src
+        assert '{"agent_result": agent_result, "turn_agent": turn_agent,' in src
         assert "count_turn_tool_calls(agent_result)" in src
         assert "tool_calls=_tool_calls" in src
 

@@ -27,7 +27,7 @@ from unittest.mock import patch
 
 from gateway.platforms import api_server
 from gateway.platforms.api_server import APIServerAdapter, _StreamDataURLFilter
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 from hermes_cli.goals import (
     CONTINUATION_PROMPT_TEMPLATE,
     CONTINUATION_PROMPT_WITH_CONTRACT_TEMPLATE,

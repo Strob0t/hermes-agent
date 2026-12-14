@@ -9,7 +9,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from hermes_cli import goal_verifier, goals
+from hermes_cli import goal_verifier
+
+from hermes_cli.goals import manager as goals
 
 SUB = "the file out.txt must end with a newline"
 OK = ("done", "ok", False, None, False)

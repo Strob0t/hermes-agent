@@ -24,7 +24,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 
 ROOT = Path(__file__).resolve().parents[1]
 SID = "goal-items-continuation"
@@ -70,6 +70,9 @@ def _manager_mock(*, prompt: str | None = CONT_PROMPT, should_continue: bool = T
         "should_continue": should_continue, "continuation_prompt": prompt,
         "message": "", "status": "active"}
     mgr.state = goals.GoalState(goal=GOAL)
+    # GoalManager API of upstream v1.0.3: a goal replaced while the judge ran sets ``superseded``.
+    mgr.superseded = False
+    mgr.judges_after_turn.return_value = True
     return mgr
 
 

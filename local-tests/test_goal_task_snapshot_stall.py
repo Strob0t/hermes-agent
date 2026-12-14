@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from gateway.run_goals import goal_loop_stalled
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 
 SID = "goal-stall-session"
 

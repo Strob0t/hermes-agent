@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 from hermes_cli.goal_subgoals import Subgoal, subgoal_texts
 
 DONE = ("done", "the check passed", False, None, False)
@@ -67,7 +67,7 @@ class TestSubgoals(HomeCase):
             seen.append(kw.get("subgoals"))
             return DONE
 
-        with patch("hermes_cli.goals.judge_goal", side_effect=judge):
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=judge):
             decision = mgr.evaluate_after_turn("done")
 
         self.assertEqual(seen, [["cite the changelog"]])
@@ -83,7 +83,7 @@ class TestSubgoals(HomeCase):
             targets.append(goal)
             return DONE
 
-        with patch("hermes_cli.goals.judge_goal", side_effect=judge):
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=judge):
             decision = mgr.evaluate_after_turn("done")
 
         self.assertEqual(len(targets), 1)
@@ -127,7 +127,7 @@ class TestSubgoals(HomeCase):
             seen.append(kw.get("subgoals"))
             return CONTINUE
 
-        with patch("hermes_cli.goals.judge_goal", side_effect=judge):
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=judge):
             mgr.evaluate_after_turn("working")
 
         self.assertEqual(seen, [["cite the changelog"]])

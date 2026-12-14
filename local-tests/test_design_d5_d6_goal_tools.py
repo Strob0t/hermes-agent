@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 
 SID = "design-d5-session"
 

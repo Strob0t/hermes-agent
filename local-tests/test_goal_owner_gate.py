@@ -14,7 +14,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from hermes_cli import goal_command, goals
+from hermes_cli import goal_command
+
+from hermes_cli.goals import manager as goals
 
 CONTINUE = ("continue", "the report file is still missing", False, None, False)
 

@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 from tui_gateway.contracts.config_free_tier_control import GoalSnapshot
 from tui_gateway.methods_session_control import _safe_goal_snapshot
 

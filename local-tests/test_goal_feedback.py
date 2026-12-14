@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 
 REASON = "the regression test for the empty-input case is still missing"
 

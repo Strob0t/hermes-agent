@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 
 DONE = ("done", "the check passed", False, None, False)
 CONTINUE = ("continue", "the check still fails", False, None, False)
@@ -40,7 +40,7 @@ def _confirmed(test, home, session_id: str) -> goals.GoalManager:
     mgr.set("ship the release")
     mgr.add_item("a", "write the changelog", "test -s CHANGELOG.md")
     mgr.add_item("b", "tag the release", "git tag | grep v1")
-    with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, CONTINUE]):
+    with patch("hermes_cli.goals.manager.judge_goal", side_effect=[DONE, CONTINUE]):
         mgr.evaluate_after_turn("I wrote the changelog.")
     test.assertEqual(mgr.item("a").status, "done")
     return mgr
@@ -63,7 +63,7 @@ class TestResume(HomeCase):
         mgr.pause("user-paused")
         mgr.resume()
 
-        with patch("hermes_cli.goals.judge_goal", side_effect=[CONTINUE]) as judge:
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[CONTINUE]) as judge:
             mgr.evaluate_after_turn("still on the tag")
 
         self.assertEqual(judge.call_count, 1)
@@ -71,7 +71,7 @@ class TestResume(HomeCase):
 
     def test_fully_done_goal_stays_done_on_resume(self):
         mgr = _confirmed(self, self.home, "s-sticky-3")
-        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE]):
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[DONE]):
             mgr.evaluate_after_turn("tagged it too")
         self.assertEqual(mgr.state.status, "done")
 
@@ -85,7 +85,7 @@ class TestResume(HomeCase):
         from hermes_cli import goal_command
 
         mgr = _confirmed(self, self.home, "s-sticky-4")
-        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE]):
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[DONE]):
             mgr.evaluate_after_turn("tagged it too")
 
         result = goal_command.dispatch_goal_command(mgr, "resume", authorize_gate=lambda: None)
@@ -127,7 +127,7 @@ class TestNewSessionGoal(HomeCase):
         mgr.set("ship the hotfix")
         mgr.add_item("c", "bump the version", "grep 1.0.1 pyproject.toml")
 
-        with patch("hermes_cli.goals.judge_goal", side_effect=[CONTINUE]) as judge:
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[CONTINUE]) as judge:
             mgr.evaluate_after_turn("working on the version")
 
         self.assertEqual(judge.call_count, 1)
@@ -165,7 +165,7 @@ class TestAddItemRefusal(HomeCase):
 class TestMultiOff(HomeCase):
     def test_resume_of_a_done_goal_sets_it_active_as_before(self):
         mgr = _confirmed(self, self.home, "s-sticky-off")
-        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE]):
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[DONE]):
             mgr.evaluate_after_turn("tagged it too")
         self.assertEqual(mgr.state.status, "done")
         _config(self.home, False)

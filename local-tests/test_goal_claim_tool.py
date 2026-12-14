@@ -34,7 +34,7 @@ def _dispatch(name: str, args: dict, session_id: str) -> str:
 
 class TestGoalClaimTool(unittest.TestCase):
     def setUp(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         tmp = tempfile.TemporaryDirectory(dir="/tmp")
         self.addCleanup(tmp.cleanup)
@@ -57,7 +57,7 @@ class TestGoalClaimTool(unittest.TestCase):
 
     def test_a_claim_without_evidence_is_refused_and_the_judge_is_not_called(self):
         self._setup("s-gc-1")
-        with patch("hermes_cli.goals.judge_goal") as judge:
+        with patch("hermes_cli.goals.manager.judge_goal") as judge:
             result = _dispatch("goal_claim", {"goal_id": "a", "claim": {
                 "summary": "I wrote the changelog"}}, "s-gc-1")
 
@@ -66,7 +66,7 @@ class TestGoalClaimTool(unittest.TestCase):
 
     def test_a_claim_with_a_failed_check_is_refused(self):
         self._setup("s-gc-2")
-        with patch("hermes_cli.goals.judge_goal") as judge:
+        with patch("hermes_cli.goals.manager.judge_goal") as judge:
             result = _dispatch("goal_claim", {"goal_id": "a", "claim": {
                 "summary": "I wrote it",
                 "checks": [{"command": "test -s CHANGELOG.md", "result": "failed",
@@ -76,12 +76,12 @@ class TestGoalClaimTool(unittest.TestCase):
         judge.assert_not_called()
 
     def test_a_claim_with_evidence_judges_with_the_claim_text_and_marks_done(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         self._setup("s-gc-3")
         claim = {"summary": "wrote it", "checks": [{"command": "test -s CHANGELOG.md",
                                                    "result": "passed", "exitCode": 0}]}
-        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE]) as judge:
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[DONE]) as judge:
             result = _dispatch("goal_claim", {"goal_id": "a", "claim": claim}, "s-gc-3")
 
         self.assertEqual(judge.call_count, 1)
@@ -92,12 +92,12 @@ class TestGoalClaimTool(unittest.TestCase):
         self.assertEqual(item.status, "done")
 
     def test_a_rejected_verdict_stores_the_reason_on_the_item_and_the_prompt(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         self._setup("s-gc-4")
         claim = {"summary": "wrote it", "checks": [{"command": "test -s CHANGELOG.md",
                                                    "result": "passed", "exitCode": 0}]}
-        with patch("hermes_cli.goals.judge_goal", side_effect=[REJECTED]):
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[REJECTED]):
             result = _dispatch("goal_claim", {"goal_id": "a", "claim": claim}, "s-gc-4")
 
         self.assertIn("not confirmed", result)
@@ -112,7 +112,7 @@ class TestGoalClaimTool(unittest.TestCase):
         self._setup("s-gc-5")
         claim = {"summary": "added 12 lines", "checks": [{"command": "wc -l CHANGELOG.md",
                                                          "result": "passed", "exitCode": 0}]}
-        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE]) as judge:
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[DONE]) as judge:
             _dispatch("goal_claim", {"goal_id": "a", "claim": claim}, "s-gc-5")
 
         # second positional arg is the last_response the judge evaluates.

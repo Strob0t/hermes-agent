@@ -16,7 +16,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from hermes_cli import goal_restart, goals
+from hermes_cli import goal_restart
+
+from hermes_cli.goals import manager as goals
 from persistence import ProfileScope
 from persistence.conversation.sessions import NewSession
 from persistence_assembly import open_persistence

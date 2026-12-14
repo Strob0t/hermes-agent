@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 
 TRANSPORT_FAIL = ("continue", "judge error: TimeoutError", False, None, True)
 PARSE_FAIL = ("continue", "judge reply was not JSON", True, None, False)
@@ -34,7 +34,7 @@ class JudgeErrorTest(unittest.TestCase):
         mgr = goals.GoalManager(session_id="s-judge-error", default_max_turns=20)
         mgr.set("finish the task")
         decisions = []
-        with patch("hermes_cli.goals.judge_goal", side_effect=list(results)):
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=list(results)):
             for _ in results:
                 decisions.append(mgr.evaluate_after_turn("x"))
         return mgr, decisions

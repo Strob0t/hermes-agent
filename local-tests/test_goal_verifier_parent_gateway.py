@@ -24,7 +24,7 @@ from unittest.mock import MagicMock, patch
 
 from gateway.config import Platform
 from gateway.run_goals import GatewayGoalsMixin
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 
 SID = "goal-verifier-parent-gateway"
 ANSWER = "I wrote the intro."

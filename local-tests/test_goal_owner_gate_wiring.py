@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 
 ROOT = Path(__file__).resolve().parents[1]
 SID = "owner-gate-wiring"

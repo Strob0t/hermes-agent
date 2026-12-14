@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 
 CONTINUE = ("continue", "not yet", False, None, False)
 DONE = ("done", "verifier: the file exists", False, None, False)
@@ -45,7 +45,7 @@ class TestFailClosed(_HomeCase):
         mgr = self._manager({"mode": "verifier", "verifier_fallback": "none"}, "s-fc-1")
 
         with patch("hermes_cli.goal_verifier.run_verifier", return_value=None) as verifier, \
-                patch("hermes_cli.goals.judge_goal") as judge:
+                patch("hermes_cli.goals.manager.judge_goal") as judge:
             decision = mgr.evaluate_after_turn("I created the file, trust me.")
 
         judge.assert_not_called()
@@ -59,7 +59,7 @@ class TestFailClosed(_HomeCase):
         mgr = self._manager({"mode": "verifier", "verifier_fallback": "none"}, "s-fc-2")
 
         with patch("hermes_cli.goal_verifier.run_verifier", return_value=None), \
-                patch("hermes_cli.goals.judge_goal"):
+                patch("hermes_cli.goals.manager.judge_goal"):
             mgr.evaluate_after_turn("claim 1")
 
         self.assertEqual(mgr.state.consecutive_judge_failures, 1)
@@ -72,7 +72,7 @@ class TestFailClosed(_HomeCase):
         mgr = self._manager(judge_cfg, "s-fc-3")
 
         with patch("hermes_cli.goal_verifier.run_verifier", return_value=None), \
-                patch("hermes_cli.goals.judge_goal") as judge:
+                patch("hermes_cli.goals.manager.judge_goal") as judge:
             first = mgr.evaluate_after_turn("claim 1")
             second = mgr.evaluate_after_turn("claim 2")
 
@@ -87,7 +87,7 @@ class TestFailClosed(_HomeCase):
         mgr = self._manager({"mode": "verifier", "verifier_fallback": "none"}, "s-fc-4")
 
         with patch("hermes_cli.goal_verifier.run_verifier", return_value=DONE), \
-                patch("hermes_cli.goals.judge_goal") as judge:
+                patch("hermes_cli.goals.manager.judge_goal") as judge:
             decision = mgr.evaluate_after_turn("I created the file.")
 
         judge.assert_not_called()
@@ -98,7 +98,7 @@ class TestFailClosed(_HomeCase):
         mgr = self._manager({"mode": "verifier", "verifier_fallback": "none"}, "s-fc-5")
 
         with patch("hermes_cli.goal_verifier.run_verifier", side_effect=[None, CONTINUE]), \
-                patch("hermes_cli.goals.judge_goal"):
+                patch("hermes_cli.goals.manager.judge_goal"):
             mgr.evaluate_after_turn("claim 1")
             mgr.evaluate_after_turn("claim 2")
 
@@ -109,7 +109,7 @@ class TestFailClosed(_HomeCase):
 
         with self.assertLogs("hermes_cli.goals", level="INFO") as logs, \
                 patch("hermes_cli.goal_verifier.run_verifier", return_value=None), \
-                patch("hermes_cli.goals.judge_goal"):
+                patch("hermes_cli.goals.manager.judge_goal"):
             mgr.evaluate_after_turn("claim 1")
 
         self.assertIn("goal verifier: unavailable, fail-closed (no llm fallback)", "\n".join(logs.output))
@@ -120,7 +120,7 @@ class TestDefaultFallback(_HomeCase):
         mgr = self._manager({"mode": "verifier"}, "s-fc-default")
 
         with patch("hermes_cli.goal_verifier.run_verifier", return_value=None), \
-                patch("hermes_cli.goals.judge_goal", side_effect=[CONTINUE]) as judge:
+                patch("hermes_cli.goals.manager.judge_goal", side_effect=[CONTINUE]) as judge:
             decision = mgr.evaluate_after_turn("I created the file.")
 
         judge.assert_called_once()
@@ -131,7 +131,7 @@ class TestDefaultFallback(_HomeCase):
         mgr = self._manager({"mode": "verifier", "verifier_fallback": "llm"}, "s-fc-llm")
 
         with patch("hermes_cli.goal_verifier.run_verifier", return_value=None), \
-                patch("hermes_cli.goals.judge_goal", side_effect=[CONTINUE]) as judge:
+                patch("hermes_cli.goals.manager.judge_goal", side_effect=[CONTINUE]) as judge:
             mgr.evaluate_after_turn("I created the file.")
 
         judge.assert_called_once()
@@ -140,7 +140,7 @@ class TestDefaultFallback(_HomeCase):
         mgr = self._manager({"verifier_fallback": "none"}, "s-fc-llm-mode")
 
         with patch("hermes_cli.goal_verifier.run_verifier") as verifier, \
-                patch("hermes_cli.goals.judge_goal", side_effect=[CONTINUE]) as judge:
+                patch("hermes_cli.goals.manager.judge_goal", side_effect=[CONTINUE]) as judge:
             mgr.evaluate_after_turn("I created the file.")
 
         verifier.assert_not_called()

@@ -1,12 +1,11 @@
 # type: ignore  # fork test: narrows Optional state and stubs attributes at runtime, as upstream tests/ (excluded from the ty gate) do
-"""Tests of the SSE-disconnect port (upstream fork fix for #145750), run in the image build.
+"""Tests of the SSE-disconnect stop (upstream #145750 ``stop_on_cancel`` plus a fork addition), run in the image build.
 
 With a session authority, a streaming chat completion is only an observer of a durable admission.
-Before the patch, a client disconnect cancelled the observer task only, and the canonical turn ran
-on. The patch gives the stream an admission future (resolved by ``run_api_turn`` once the row is
-committed and bound to the stream id), and on disconnect ``abandon_authority_agent_task`` waits for
-it and stops that exact admission through ``request_stop_run`` before it detaches the observer.
-``stop_run`` keeps its contract on top of ``request_stop_run``. The tests show:
+Upstream v1.0.3 spawns the stream's agent task with ``stop_on_cancel=True``: a cancelled observer
+waits out an in-flight admission and stops that exact admission. The fork addition also stops the
+turn when the client is gone while the SSE response is prepared. ``stop_run`` keeps its contract
+on top of ``request_stop_run``. The tests show:
  - a disconnect while chunks are written interrupts the running canonical turn;
  - a disconnect while the SSE response is prepared also interrupts the turn and re-raises;
  - a disconnect before the admission commits waits for it and cancels only that queued row;
@@ -128,21 +127,15 @@ class SSEDisconnectBase(unittest.IsolatedAsyncioTestCase):
 
     def spawn_stream(self, completion_id, *, session_id, text):
         """What ``_handle_chat_completions`` does for ``stream: true`` under an authority."""
-        from gateway.session_api_turn import api_admission_future
         from gateway.platforms.api_server import ThreadSafeAsyncQueue
         stream_q = ThreadSafeAsyncQueue()
-        future = asyncio.get_running_loop().create_future()
         notify, on_done = self.api._register_stream_approval(
             SimpleNamespace(headers={}), completion_id, stream_q, session_id)
-        token = api_admission_future.set(future)
-        try:
-            task, ref = self.api._spawn_stream_agent(
-                stream_q, on_done=on_done, approval_notify_callback=notify,
-                approval_session_key=completion_id, user_message=text,
-                conversation_history=[], session_id=session_id)
-        finally:
-            api_admission_future.reset(token)
-        return stream_q, future, task, ref
+        task, ref = self.api._spawn_stream_agent(
+            stream_q, on_done=on_done, approval_notify_callback=notify,
+            approval_session_key=completion_id, stop_on_cancel=True, user_message=text,
+            conversation_history=[], session_id=session_id)
+        return stream_q, None, task, ref
 
     def write_stream(self, completion_id, stream_q, future, task, ref, response=None, prepare_error=None):
         async def prepare(_request, _session_id, _key):
@@ -151,8 +144,7 @@ class SSEDisconnectBase(unittest.IsolatedAsyncioTestCase):
             return response
         self.api._prepare_sse_response = prepare
         return asyncio.ensure_future(self.api._write_sse_chat_completion(
-            SimpleNamespace(headers={}), completion_id, "test-model", 1, stream_q, task, ref,
-            admission_future=future))
+            SimpleNamespace(headers={}), completion_id, "test-model", 1, stream_q, task, ref))
 
     def rows(self, session_id):
         from gateway.platforms.api_server_store import authority_store

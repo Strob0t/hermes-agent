@@ -28,7 +28,7 @@ class HomeCase(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         goals._DB_CACHE.clear()
         self.addCleanup(goals._DB_CACHE.clear)
@@ -125,7 +125,8 @@ class TestJudgeMode(HomeCase):
 class TestEvaluateAfterTurnWiring(HomeCase):
     def test_verifier_mode_uses_verifier_verdict(self):
         """mode=verifier: the verifier decides and the LLM judge is never consulted."""
-        from hermes_cli import goal_verifier, goals
+        from hermes_cli import goal_verifier
+        from hermes_cli.goals import manager as goals
         from hermes_cli.goals import GoalManager
 
         _write_config(self.hermes_home, "goals:\n  judge:\n    mode: verifier\n")
@@ -149,7 +150,8 @@ class TestEvaluateAfterTurnWiring(HomeCase):
 
     def test_verifier_unavailable_falls_back_to_llm_judge(self):
         """mode=verifier but no verdict: judge_goal runs exactly once and its verdict is used."""
-        from hermes_cli import goal_verifier, goals
+        from hermes_cli import goal_verifier
+        from hermes_cli.goals import manager as goals
         from hermes_cli.goals import GoalManager
 
         _write_config(self.hermes_home, "goals:\n  judge:\n    mode: verifier\n")
@@ -170,7 +172,8 @@ class TestEvaluateAfterTurnWiring(HomeCase):
 
     def test_default_mode_never_calls_verifier(self):
         """No config key: the verifier is not reached at all."""
-        from hermes_cli import goal_verifier, goals
+        from hermes_cli import goal_verifier
+        from hermes_cli.goals import manager as goals
         from hermes_cli.goals import GoalManager
 
         mgr = GoalManager(session_id="default-llm", default_max_turns=5)

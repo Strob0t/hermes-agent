@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 from tui_gateway import prompt_turn
 
 CONT = "[Continuing toward your standing goal]"

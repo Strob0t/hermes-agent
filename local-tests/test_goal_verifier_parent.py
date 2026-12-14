@@ -31,7 +31,7 @@ class HomeCase(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         goals._DB_CACHE.clear()
         self.addCleanup(goals._DB_CACHE.clear)
@@ -111,7 +111,7 @@ class VerifierParentTests(HomeCase):
         """(a) end to end through GoalManager: the verifier decides, the LLM judge is never called."""
         _write_config(self.hermes_home, "verifier")
         from agent import subagent_lifecycle
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         mgr = _active_manager(self.hermes_home)
         parent = _FakeAgent()
@@ -130,7 +130,8 @@ class VerifierParentTests(HomeCase):
     def test_llm_mode_ignores_parent_agent(self):
         """(b) the default judge path is unchanged: the judge runs, the verifier does not."""
         _write_config(self.hermes_home, "llm")
-        from hermes_cli import goal_verifier, goals
+        from hermes_cli import goal_verifier
+        from hermes_cli.goals import manager as goals
 
         mgr = _active_manager(self.hermes_home)
         verdict = ("done", "the judge rated it done", False, None, False)

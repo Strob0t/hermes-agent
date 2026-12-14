@@ -36,7 +36,7 @@ def _make_home(test):
     test.addCleanup(env.stop)
     from hermes_constants import reset_hermes_home_override, set_hermes_home_override
     token = set_hermes_home_override(str(home))  # health: allow HX016 -- test pins the home override directly to isolate state
-    from hermes_cli import goals
+    from hermes_cli.goals import manager as goals
     goals._DB_CACHE.clear()
     goals._get_session_db()
 
@@ -134,7 +134,7 @@ async def _run_turn(runner, adapter, source, entry, key, received):
 
 
 async def _scenario(verb):
-    from hermes_cli import goals
+    from hermes_cli.goals import manager as goals
     sid = f"gw-run-{verb}-{int(time.time())}"
     runner, adapter, source, entry, MessageEvent, MessageType = _build(sid)
     key = "telegram:dm:123"
@@ -182,8 +182,8 @@ class GoalVerbQueueTests(unittest.TestCase):
         self.home = _make_home(self)
 
     def _check_goal_verb_keeps_real_queue_item(self, verb):
-        from hermes_cli import goals
-        with patch("hermes_cli.goals.judge_goal",
+        from hermes_cli.goals import manager as goals
+        with patch("hermes_cli.goals.manager.judge_goal",
                    return_value=("continue", "needs more steps", False, None, False)):
             asyncio.run(_scenario(verb))
         goals._DB_CACHE.clear()

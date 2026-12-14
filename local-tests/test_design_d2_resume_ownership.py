@@ -12,7 +12,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from hermes_cli import goal_restart, goals
+from hermes_cli import goal_restart
+
+from hermes_cli.goals import manager as goals
 
 SID = "design-d2-session"
 

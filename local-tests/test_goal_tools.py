@@ -29,7 +29,7 @@ GOAL_TOOL_NAMES = ("goal_set", "goal_status", "goal_progress", "goal_claim",
 
 class HomeCase(unittest.TestCase):
     def setUp(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         tmp = tempfile.TemporaryDirectory(dir="/tmp")
         self.addCleanup(tmp.cleanup)
@@ -120,7 +120,7 @@ class TestOptIn(HomeCase):
 
 class TestGoalSet(HomeCase):
     def test_it_creates_the_items_that_goal_and_goal_status_show(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         _config(self.home, agent_tools=True, multi=True)
         result = _two_goals("s-gt-1")
@@ -138,7 +138,7 @@ class TestGoalSet(HomeCase):
         self.assertIn("test -s CHANGELOG.md", status)
 
     def test_the_session_goal_is_derived_from_the_item_texts(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         _config(self.home, agent_tools=True, multi=True)
         _two_goals("s-gt-2")
@@ -148,7 +148,7 @@ class TestGoalSet(HomeCase):
         self.assertEqual(state.status, "active")
 
     def test_an_existing_open_id_is_re_scoped_not_refused(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         _config(self.home, agent_tools=True, multi=True)
         _two_goals("s-gt-3")
@@ -162,7 +162,7 @@ class TestGoalSet(HomeCase):
         self.assertIn("re-scoped a", result)
 
     def test_a_judge_confirmed_id_is_refused(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         _config(self.home, agent_tools=True, multi=True)
         _two_goals("s-gt-4")
@@ -183,7 +183,7 @@ class TestGoalSet(HomeCase):
 
 class TestGoalProgress(HomeCase):
     def test_it_is_stored_on_the_item_and_shown_by_goal_status(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         _config(self.home, agent_tools=True, multi=True)
         _two_goals("s-gt-6")
@@ -201,7 +201,7 @@ class TestGoalProgress(HomeCase):
         self.assertIn("add the fix list", status)
 
     def test_it_does_not_change_the_item_status(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         _config(self.home, agent_tools=True, multi=True)
         _two_goals("s-gt-7")
@@ -218,7 +218,7 @@ class TestGoalProgress(HomeCase):
         self.assertIn("no goal item zz", _error(result))
 
     def test_progress_survives_a_reload_and_the_judge_loop(self):
-        from hermes_cli import goals
+        from hermes_cli.goals import manager as goals
 
         _config(self.home, agent_tools=True, multi=True)
         _two_goals("s-gt-9")
@@ -226,7 +226,7 @@ class TestGoalProgress(HomeCase):
                                     "evidence": "git tag -> v1.0", "next": "push it"}, "s-gt-9")
 
         mgr = goals.GoalManager(session_id="s-gt-9", default_max_turns=20)
-        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, DONE]):
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[DONE, DONE]):
             decision = mgr.evaluate_after_turn("both items are done")
 
         self.assertEqual(decision["status"], "done")

@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from hermes_cli import goals
+from hermes_cli.goals import manager as goals
 
 DONE = ("done", "the check passed", False, None, False)
 CONTINUE = ("continue", "the check still fails", False, None, False)
@@ -47,7 +47,7 @@ class TestMulti(HomeCase):
         """Item a done, item b continue: a is done, b stays open, the loop continues, 2 judge calls."""
         mgr = _manager(self.home, True, "s-multi-1")
 
-        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, CONTINUE]) as judge:
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[DONE, CONTINUE]) as judge:
             decision = mgr.evaluate_after_turn("I wrote the changelog.")
 
         self.assertEqual(judge.call_count, 2)
@@ -61,9 +61,9 @@ class TestMulti(HomeCase):
         """The next turn judges only the still-open item."""
         mgr = _manager(self.home, True, "s-multi-2")
 
-        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, CONTINUE]):
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[DONE, CONTINUE]):
             mgr.evaluate_after_turn("I wrote the changelog.")
-        with patch("hermes_cli.goals.judge_goal", side_effect=[CONTINUE]) as judge:
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[CONTINUE]) as judge:
             decision = mgr.evaluate_after_turn("Still working on the tag.")
 
         self.assertEqual(judge.call_count, 1)
@@ -74,9 +74,9 @@ class TestMulti(HomeCase):
     def test_goal_done_only_when_no_item_is_open(self):
         mgr = _manager(self.home, True, "s-multi-3")
 
-        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, CONTINUE]):
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[DONE, CONTINUE]):
             self.assertEqual(mgr.evaluate_after_turn("one done")["status"], "active")
-        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE]):
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[DONE]):
             decision = mgr.evaluate_after_turn("the other one too")
 
         self.assertEqual(decision["status"], "done")
@@ -86,7 +86,7 @@ class TestMulti(HomeCase):
     def test_continuation_prompt_names_the_open_items(self):
         mgr = _manager(self.home, True, "s-multi-4")
 
-        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, CONTINUE]):
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[DONE, CONTINUE]):
             decision = mgr.evaluate_after_turn("I wrote the changelog.")
 
         prompt = decision["continuation_prompt"]
@@ -97,7 +97,7 @@ class TestMulti(HomeCase):
     def test_one_turn_of_budget_per_evaluation_not_per_item(self):
         mgr = _manager(self.home, True, "s-multi-5")
 
-        with patch("hermes_cli.goals.judge_goal", side_effect=[CONTINUE, CONTINUE]):
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[CONTINUE, CONTINUE]):
             mgr.evaluate_after_turn("nothing finished")
 
         self.assertEqual(mgr.state.turns_used, 1)
@@ -106,7 +106,7 @@ class TestMulti(HomeCase):
         mgr = _manager(self.home, True, "s-multi-6")
         blocked = ("blocked", "the tag needs a signing key", False, None, False)
 
-        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE, blocked]):
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[DONE, blocked]):
             decision = mgr.evaluate_after_turn("one done, one impossible")
 
         self.assertEqual(decision["status"], "paused")
@@ -137,7 +137,7 @@ class TestMultiOff(HomeCase):
         mgr = _manager(self.home, True, "s-multi-off")
         _config(self.home, False)
 
-        with patch("hermes_cli.goals.judge_goal", side_effect=[CONTINUE]) as judge:
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[CONTINUE]) as judge:
             decision = mgr.evaluate_after_turn("some progress")
 
         self.assertEqual(judge.call_count, 1)
@@ -149,7 +149,7 @@ class TestMultiOff(HomeCase):
         mgr = _manager(self.home, True, "s-multi-off-2")
         _config(self.home, False)
 
-        with patch("hermes_cli.goals.judge_goal", side_effect=[DONE]):
+        with patch("hermes_cli.goals.manager.judge_goal", side_effect=[DONE]):
             decision = mgr.evaluate_after_turn("all shipped")
 
         self.assertEqual(decision["status"], "done")

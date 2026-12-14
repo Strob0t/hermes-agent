@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Dict, List
 
 from agent.model_metadata import estimate_messages_tokens_rough
 from hermes_cli.config import cfg_get, load_config
+from persistence.workers.vocabulary import FALLBACK_PROBE_AT_MODEL_CONFIG_KEY
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +20,6 @@ _FEASIBILITY_SKIP_MIDDLE_FRACTION = 0.10
 _DEFER_ASSUMED_RECLAIM_RATIO = 0.5
 # Within this fraction of the real window the defer is bypassed, so a small reclaim can still run.
 _RECLAIM_DEFER_HARD_LIMIT_MARGIN = 0.10
-_FALLBACK_PROBE_AT_MODEL_CONFIG_KEY = "_fallback_probe_at"
 
 
 class PreLlmSkipMixin:
@@ -42,13 +42,13 @@ class PreLlmSkipMixin:
             return
         self._fallback_probe_at = at
         self._durable_write(
-            "patch_session_model_config", "summary-model probe deadline", {_FALLBACK_PROBE_AT_MODEL_CONFIG_KEY: at or None},
+            "patch_session_model_config", "summary-model probe deadline", {FALLBACK_PROBE_AT_MODEL_CONFIG_KEY: at or None},
         )
 
     def _load_fallback_probe_at(self) -> None:
         self._load_durable(
             "_fallback_probe_at", "get_session_model_config_value", "summary-model probe deadline",
-            float, 0.0, _FALLBACK_PROBE_AT_MODEL_CONFIG_KEY, 0.0,
+            float, 0.0, FALLBACK_PROBE_AT_MODEL_CONFIG_KEY, 0.0,
         )
 
     def _fallback_streak_skip(self, telemetry: dict[str, Any]) -> bool:

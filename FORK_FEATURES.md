@@ -84,7 +84,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_memory_provider_init_failure.py
 - config: none
 - keywords: memory provider, initialize, init failure, deactivate, memory
-- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## MCP result redaction
 - purpose: Opt-in secret redaction of MCP tool, resource and prompt results.
@@ -93,7 +93,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_mcp_result_redaction.py
 - config: security.redact_mcp_results
 - keywords: mcp, redaction, secrets, redact, tool result
-- decision: fork (merge v0.23.6: upstream moved tools/mcp_tool_*.py to tools/mcp/*; fork code followed the rename, conflicts in tools/mcp/handlers.py resolved to upstream plus the fork addition)
+- decision: fork (merge v0.23.6: upstream moved tools/mcp_tool_*.py to tools/mcp/*; fork code followed the rename, conflicts in tools/mcp/handlers.py resolved to upstream plus the fork addition; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## MCP progress timeout
 - purpose: MCP tool timeout is extended on progress notifications, with a hard cap of 4x.
@@ -102,7 +102,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_mcp_progress_timeout.py
 - config: none
 - keywords: mcp, progress, timeout, notifications, deadline
-- decision: fork (merge v0.23.6: upstream moved tools/mcp_tool_*.py to tools/mcp/*; the progress deadline and absolute cap are passed through the new upstream _run_admitted in tools/mcp/handlers.py)
+- decision: fork (merge v0.23.6: upstream moved tools/mcp_tool_*.py to tools/mcp/*; the progress deadline and absolute cap are passed through the new upstream _run_admitted in tools/mcp/handlers.py; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## MCP refresh coalesce
 - purpose: Coalesce MCP tools/list_changed refreshes and cool down after a failed refresh.
@@ -111,7 +111,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_mcp_refresh_coalesce.py
 - config: none
 - keywords: mcp, list_changed, refresh, coalesce, cooldown
-- decision: fork (no upstream equivalent known)
+- decision: fork (no upstream equivalent; merge v1.0.3: the fork refresh constants and the upstream ping fallback helper in tools/mcp/connection.py are both kept)
 
 ## MCP outputSchema lenient
 - purpose: Serve the content when an MCP structured result does not match its outputSchema.
@@ -120,7 +120,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_mcp_outputschema_lenient.py
 - config: none
 - keywords: mcp, outputschema, structured content, schema validation, structured result
-- decision: fork (no upstream equivalent known)
+- decision: fork (no upstream equivalent known; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## MCP listing guard
 - purpose: Drop a single invalid MCP tool instead of parking the full server.
@@ -129,7 +129,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_mcp_listing_guard.py
 - config: none
 - keywords: mcp, invalid tool, tools/list, skip tool, server parked
-- decision: fork (no upstream equivalent known)
+- decision: fork (no upstream equivalent known; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## api-server image vision routing
 - purpose: Opt-in routing of inline images on the api-server through the auxiliary vision model.
@@ -161,11 +161,11 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 ## api-server SSE disconnect stop
 - purpose: Stop the authority turn when the SSE client disconnects.
 - commits: d244f878ac
-- files: M gateway/platforms/api_server_authority_runs.py; M gateway/platforms/api_server_openai_routes.py; M gateway/session_api_turn.py
+- files: M gateway/platforms/api_server_authority_runs.py; M gateway/platforms/api_server_openai_routes.py
 - tests: local-tests/test_api_sse_disconnect.py
 - config: none
 - keywords: sse, disconnect, client, cancel, streaming
-- decision: fork (merge v0.23.5: upstream has no equivalent function; fork implementation kept, auto-merged)
+- decision: upstream + fork addition (merge v1.0.3: upstream #145750 gives the same function with `stop_on_cancel` in run_api_turn; the fork admission future, `api_admission_future` and `abandon_authority_agent_task` are removed; the fork keeps only the stop for a disconnect while the SSE response is prepared, and local-tests/test_api_sse_disconnect.py is adapted to `stop_on_cancel`)
 
 ## Config write lock
 - purpose: Cross-process lock for config YAML read-modify-write.
@@ -201,7 +201,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_rate_limit_tail_wait.py
 - config: agent.rate_limit_tail_wait_seconds
 - keywords: rate limit, cooldown, wait, retry-after, 429
-- decision: fork (no upstream equivalent known)
+- decision: fork (no upstream equivalent known; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Kanban parent result gate
 - purpose: Gate a child kanban task on an exact parent result.
@@ -219,7 +219,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_cron_delivery_error.py
 - config: none
 - keywords: cron, delivery, failure reason, execution, error
-- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept; cron/scheduler.py conflict resolved to the upstream imports plus the fork AgentReportedFailure and the upstream refused_turn_error check)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept; cron/scheduler.py conflict resolved to the upstream imports plus the fork AgentReportedFailure and the upstream refused_turn_error check; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Cron bound skill index
 - purpose: Scope the skill index of a cron job to the skills the job loads.
@@ -237,7 +237,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_cron_dispatch_claim_release.py
 - config: none
 - keywords: cron, claim, dispatch, release, stuck job
-- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept; cron/scheduler.py conflict kept release_fire_claim next to the upstream job_args import)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept; cron/scheduler.py conflict kept release_fire_claim next to the upstream job_args import; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Cron edit keeps origin delivery
 - purpose: A cron edit keeps the job's own origin delivery target.
@@ -300,7 +300,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_tool_result_json_compaction.py
 - config: tool_output.json_compaction.mode, tool_output.json_compaction.min_chars, tool_output.json_compaction.min_savings_ratio, tool_output.json_compaction.exclude_tools (defined in hermes_cli/config_defaults_tool_output.py)
 - keywords: json, compaction, whitespace, tool output, tokens
-- decision: fork (no upstream equivalent known)
+- decision: fork (no upstream equivalent known; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Control-frame relabel in tool results
 - purpose: Relabel control-frame openers (steer markers) in every tool result.
@@ -318,7 +318,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_compression_memory_evidence.py
 - config: none
 - keywords: compression, memory, evidence, summary, context
-- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Compression multi-pass summary
 - purpose: Summarize long input in passes without an omitted middle.
@@ -327,7 +327,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_compaction_complete_coverage.py
 - config: none
 - keywords: compression, summary, passes, omitted middle, long context
-- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Gateway hygiene no-op cooldown
 - purpose: Cooldown after a hygiene compression that changes nothing.
@@ -336,7 +336,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_hygiene_noop_cooldown.py
 - config: none
 - keywords: gateway, hygiene, compression, cooldown, no-op
-- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Gateway busy queue user priority
 - purpose: Queue user input ahead of internal events in the gateway.
@@ -345,7 +345,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_busy_queue_user_priority.py
 - config: none
 - keywords: gateway, queue, busy, user input, priority
-- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Gateway event-loop health metrics
 - purpose: Export event-loop probe health metrics from the gateway.
@@ -354,7 +354,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_gateway_loop_health.py
 - config: none
 - keywords: gateway, event loop, health, metrics, probe
-- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
+- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Redact linear-time credential passes
 - purpose: Possessive gutter and indent runs keep the credential-store redaction passes linear.
@@ -372,7 +372,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: tests/agent/test_iteration_summary_request_middleware.py
 - config: none
 - keywords: max iterations, summary, middleware, llm_request, hooks
-- decision: fork (no upstream equivalent known)
+- decision: fork (no upstream equivalent known; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Turn anchor persistence
 - purpose: Keep the turn anchor off pre_stop nudges and /steer rows when the session is persisted.
@@ -399,7 +399,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_runs_duration.py; image-patches/test_runs_duration.py
 - config: none
 - keywords: runs, sse, duration, tool.completed, api server
-- decision: fork patch (no upstream equivalent known)
+- decision: fork patch (no upstream equivalent known; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Goal-loop patch: /v1/runs multimodal input
 - purpose: Accept a multimodal user message on /v1/runs.
@@ -408,7 +408,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_runs_multimodal.py; image-patches/test_runs_multimodal.py
 - config: none
 - keywords: runs, multimodal, image, user message, api server
-- decision: fork patch (no upstream equivalent known)
+- decision: fork patch (no upstream equivalent known; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Goal-loop patch: compression task replay anchor
 - purpose: Keep the in-flight task replay anchor through compression.
@@ -453,7 +453,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: none
 - config: none
 - keywords: ci, upstream, rebase, merge check, workflow
-- decision: fork (no upstream equivalent known)
+- decision: fork (no upstream equivalent; merge v1.0.3: workflow rule kept the fork version, other workflows equal to upstream)
 
 ## Known upstream test failures
 Tests that fail the same way on the pure upstream release. They do not make a sync run red.
@@ -524,7 +524,7 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - tests: local-tests/test_goal_done_sticky.py
 - config: goals.multi
 - keywords: goal loop, done goal, sticky, resume, judge confirmed, reopen
-- decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
+- decision: fork (upstream /goal has no equivalent; merge v1.0.3: upstream package hermes_cli/goals/ kept, fork code kept in manager.py next to the upstream needs_user / blocker re-check code; the judge prompts stay in hermes_cli/goal_prompts.py with the upstream needs_user text ported there)
 - switch: only with goals.multi: true. Resume and a new session goal never reopen a judge-confirmed item. Adding a done id again is refused.
 
 ## Goal verifier: fail-closed
@@ -546,7 +546,7 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - tests: local-tests/test_goal_tools.py local-tests/test_goal_claim_tool.py local-tests/test_goal_decision_block_tools.py local-tests/test_goal_tools_every_platform.py
 - config: goals.agent_tools goals.multi
 - keywords: goal tools, toolset goals, goal_set, goal_status, goal_progress, goal_claim, goal_decision, goal_block, platform toolsets, every platform
-- decision: fork (merge v0.23.6: upstream moved toolsets.py to tools/toolsets.py; the goals toolset and the goals.agent_tools gate were re-applied in tools/toolsets.py, and the hermes_cli/tools_config.py conflict took the upstream version)
+- decision: fork (merge v1.0.3: upstream gives no goal tools; the fork names that tools/goal_tools.py imports are re-exported from hermes_cli/goals/__init__.py; `dont_ask_user_input` and goal items also map the new upstream needs_user verdict like blocked)
 - switch: goals.agent_tools (default false, needs goals.multi: true). It turns on the toolset goals with goal_set, goal_status, goal_progress, goal_claim, goal_decision and goal_block. A blocked or owner item gets no judge call; the other open items get a continuation.
 - switch: goals.agent_tools also adds the toolset goals to the resolved toolsets of EVERY platform. The toolset is in no platform default, so before this the key alone gave the model nothing: the user also had to add goals to platform_toolsets.<platform> by hand, and each goal loop ran with a model that could not touch its own items. The fold-in is in the 1 place every caller resolves its toolsets through, tools_config._get_platform_tools, so all 4 goal loop callers get it: the CLI and the webapp (platform key cli), the gateway (the chat platform) and the API server (api_server). It is the opt-in path only. The key false or absent changes nothing, an explicitly saved empty platform_toolsets list still means no toolset, and agent.disabled_toolsets still overrides it. The key is read with the same truthiness as goals.agent_tools_enabled, so the 2 reads cannot disagree.
 
@@ -620,7 +620,7 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - tests: local-tests/test_merge_guard_compressed_summary.py
 - config: none
 - keywords: compressed summary, merge, user rows, compression
-- decision: fork (port of fork-mining finding 13e67eb236fe, round 2; no upstream equivalent known)
+- decision: fork (port of fork-mining finding 13e67eb236fe, round 2; no upstream equivalent known; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Stream-unsupported word match
 - purpose: The provider error 'stream not supported' is matched as whole words before the non-stream fallback, so other errors do not trigger it.
@@ -640,7 +640,7 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - tests: local-tests/test_cron_agent_reported_timeout.py
 - config: none
 - keywords: cron, timeout, unreachable, re-run, retry
-- decision: fork (port of fork-mining finding 9b3bb1bb815b, round 2; no upstream equivalent known)
+- decision: fork (port of fork-mining finding 9b3bb1bb815b, round 2; no upstream equivalent known; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Native-vision claim persistence
 - purpose: The native-vision claim text of vision_analyze stays in the persisted session, so a resumed session keeps it.
@@ -710,7 +710,7 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - tests: local-tests/test_kanban_show_slim.py
 - config: kanban.slim_show
 - keywords: kanban_show, slim, payload, tokens
-- decision: fork (port of fork-mining finding 2ee50741fb55, round 2; no upstream equivalent known)
+- decision: fork (port of fork-mining finding 2ee50741fb55, round 2; no upstream equivalent known; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Concise-output guidance and inference timer
 - purpose: Opt-in system-prompt guidance for concise output, and an opt-in inference timer in the CLI status bar.
@@ -730,7 +730,7 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - tests: local-tests/test_turn_end_compaction.py
 - config: compression.turn_end
 - keywords: compaction, compression, turn end, context
-- decision: fork (port of fork-mining finding b64d33113e77, round 2; no upstream equivalent known)
+- decision: fork (port of fork-mining finding b64d33113e77, round 2; no upstream equivalent known; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## API-server data-URL export in streams
 - purpose: Opt-in: the API server streams generated data-URL exports to the client; goal flags for no-ask runs.
@@ -760,7 +760,7 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - tests: local-tests/test_ws_peer_gone.py
 - config: none
 - keywords: tui gateway, websocket, disconnect, peer gone, rpc
-- decision: fork (port of fork-mining finding 18418fad64c6, round 2; no upstream equivalent known)
+- decision: fork (port of fork-mining finding 18418fad64c6, round 2; no upstream equivalent known; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Chain-of-Note hint and relevant-turns session search
 - purpose: Opt-in Chain-of-Note hint for memory context and an opt-in relevant-turns read mode for session_search.
@@ -770,7 +770,7 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - tests: local-tests/test_chain_of_note_and_turn_search.py
 - config: memory.chain_of_note_hint, memory.session_search_relevant_turns
 - keywords: chain of note, memory, session_search, relevant turns
-- decision: fork (port of fork-mining finding 07e8dfe527ed, round 2; no upstream equivalent known)
+- decision: fork (port of fork-mining finding 07e8dfe527ed, round 2; no upstream equivalent known; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Widget intent limit
 - purpose: Configurable prompt length cap for a desktop widget intent (hermes.send()); over-length intents are rejected, never truncated.
@@ -833,7 +833,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: M session_rules/turns.py; M agent/micro_compaction.py
 - tests: local-tests/test_merged_user_api_content.py
 - keywords: api_content, sidecar, merge, user turns, replay
-- decision: fork (port of fork-mining finding d22996c61afa; bug fix, no config key)
+- decision: fork (port of fork-mining finding d22996c61afa; bug fix, no config key; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Context-fill warning before auto-compression
 - purpose: With the opt-in key, 1 warn status per compression cycle when the prompt tokens reach the warning threshold of the context window; a compaction re-arms it. No message enters the history.
@@ -843,7 +843,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_context_fill_warning.py
 - config: compression.warning_enabled, compression.warning_threshold, compression.warning_message
 - keywords: context fill, warning, compression threshold, status
-- decision: fork (port of fork-mining finding 1782f79fc848; behind an opt-in key, default off; emitted through _emit_warning)
+- decision: fork (port of fork-mining finding 1782f79fc848; behind an opt-in key, default off; emitted through _emit_warning; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## /usage line with the served model and its window
 - purpose: /usage shows 1 line with the model that served the session (routing-proxy header) and the context window. No line without a served model. The fork re-budgets the window in agent/served_model.py; agent/adaptive_context.py is not ported.
@@ -938,7 +938,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: M cron/scheduler_script.py; M website/docs/user-guide/features/cron.md
 - tests: local-tests/test_cron_occurrence_env.py
 - keywords: cron, script, environment, HERMES_CRON_JOB_ID, HERMES_CRON_OCCURRENCE_AT, idempotency
-- decision: fork (port of fork-mining finding 61eaa4173270; no config key: it only adds two variables to the script environment)
+- decision: fork (port of fork-mining finding 61eaa4173270; no config key: it only adds two variables to the script environment; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Kanban complete is idempotent for a finished task
 - purpose: `kanban_complete` returns success (`already_complete: true`, no summary needed) when the task is already done or archived and the calling worker's run (`HERMES_KANBAN_RUN_ID`) is the latest run of the card. The early-out runs after `_worker_guard`. A stale run still gets the normal error. Reduced port: the source probed any caller; this one answers only the owning run.
@@ -956,7 +956,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: M hermes_cli/kanban_db_dispatch.py; M hermes_cli/kanban_db_dispatch_result.py; M hermes_cli/kanban_db.py; M hermes_cli/kanban_ops.py; A local-tests/test_kanban_interrupted_worker.py
 - tests: local-tests/test_kanban_interrupted_worker.py
 - keywords: kanban, dispatcher, SIGTERM, SIGINT, restart, interrupted, circuit breaker
-- decision: fork (reduced port of fork-mining finding 535c7edcc886; no config key: a signal kill by SIGTERM/SIGINT is a restart, never a task failure)
+- decision: fork (reduced port of fork-mining finding 535c7edcc886; no config key: a signal kill by SIGTERM/SIGINT is a restart, never a task failure; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Kanban managed worker adaptive hello deadline
 - purpose: The owner waits for a managed worker's hello for `max(60 s, 2 x slowest of the last 8 successful handshakes of this authority)`, capped at 600 s, instead of a fixed `HELLO_SECONDS = 60`. A busy host that boots a worker in 90 s no longer has it declared wedged. With no observation the wait is the old 60 s. Reduced port: the source's infrastructure booking of a hello timeout, `kanban_owner_recovery` changes, and the `pm/worker.py` quiet exit are not ported; `_DeadWorker` stays in `kanban_db_dispatch.py`.
@@ -984,7 +984,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: M tools/mcp/schema.py; A local-tests/test_mcp_base64_strict_decode.py
 - tests: local-tests/test_mcp_base64_strict_decode.py
 - keywords: mcp, base64, image, audio, media cache
-- decision: fork (port of fork-mining finding 515cfe8c7e97; no config key: only data that was not valid base64 is now refused)
+- decision: fork (port of fork-mining finding 515cfe8c7e97; no config key: only data that was not valid base64 is now refused; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## MCP interrupt drains the cancelled call
 - purpose: When the user interrupts a running MCP call, `_run_on_mcp_loop` cancels the call and waits up to 5 s for the cancelled coroutine to finish its cleanup before it raises `InterruptedError`. A side-effecting request no longer keeps using the shared session while the next turn starts. After 5 s it logs a warning and raises anyway.
@@ -993,7 +993,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: M tools/mcp/runtime.py; A local-tests/test_mcp_interrupt_drain.py
 - tests: local-tests/test_mcp_interrupt_drain.py
 - keywords: mcp, interrupt, cancel, run_on_mcp_loop, session
-- decision: fork (port of fork-mining finding 5b463ffa9fdc; no config key: the wait is bounded at 5 s and only runs after an interrupt)
+- decision: fork (port of fork-mining finding 5b463ffa9fdc; no config key: the wait is bounded at 5 s and only runs after an interrupt; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## MCP stdio child ownership by launch nonce
 - purpose: Each stdio MCP launch puts a random nonce in the child env (`HERMES_MCP_SPAWN_ID`). `_filter_mcp_children` adopts a new child PID only if its env holds this nonce, so a concurrent cron, terminal or other MCP child is never owned (and never killed at teardown). If `psutil` is missing or the child env cannot be read, the child is not owned (fails closed). Callers without a nonce keep the old behaviour.
@@ -1002,7 +1002,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: M tools/mcp/runtime.py; M tools/mcp/connection.py; M tests/hermes_cli/test_process_identity_supervisor.py; A local-tests/test_mcp_stdio_child_ownership.py
 - tests: local-tests/test_mcp_stdio_child_ownership.py
 - keywords: mcp, stdio, child pid, nonce, spawn id, psutil
-- decision: fork (port of fork-mining finding 13a2ee740bf0; no config key: the nonce only narrows which children are tracked for cleanup)
+- decision: fork (port of fork-mining finding 13a2ee740bf0; no config key: the nonce only narrows which children are tracked for cleanup; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Skill index text sanitizing
 - purpose: `_label_visible_entries` cleans each skill name, description and category before it enters the `<available_skills>` block. It removes `<` and `>`, folds invisible characters and line breaks to spaces, drops text that matches a context injection pattern, and clips to `skills.index_desc_limit` (`SKILL_PROMPT_DESC_LIMIT` by default) for descriptions and 80 characters for names. A skill text can no longer close the block or add instructions.
@@ -1020,7 +1020,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: M agent/client_lifecycle.py; M agent/completion_notices/rendering.py; M terminal_backends/process_registry_checkpoint.py; M terminal_backends/process_registry_results.py; A terminal_backends/process_registry_stopped.py; M tui_gateway/session_lifecycle.py; M tui_gateway/session_notifications.py; A local-tests/test_stopped_notice_replay.py
 - tests: local-tests/test_stopped_notice_replay.py
 - keywords: background process, notify_on_complete, agent close, restart, receipt, replay, stopped
-- decision: fork (port of fork-mining finding 671d9122cd41, core only; no config key: only jobs Hermes itself stopped are reported, and the notice was lost before)
+- decision: fork (port of fork-mining finding 671d9122cd41, core only; no config key: only jobs Hermes itself stopped are reported, and the notice was lost before; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Secure input broker (local terminal, backend only)
 - purpose: With `security.secure_input.enabled` the tool `request_secure_input` (toolset `secure_input`) asks the user for a secret through the existing server request `secret` (metadata `mode: session_ref`). The value goes only to an in-memory broker (`agent/secure_input_broker.py`); the model gets an opaque `secret_ref`. The terminal tool takes `stdin_secret_ref` and `env_secret_refs` (foreground, local backend only): the value is piped to stdin or set in that command's child env, and its name stays out of the shell snapshot. A ref is single use, bound to the session that asked, and ends with its TTL (default 600 s, max 3600 s); all refs of a call are checked before any is spent, and after approval and workdir checks. The exact value is redacted from model-facing text until the TTL ends (`agent.redact`). Reserved env names (`PATH`, `LD_*`, `HERMES_*`, ...) are refused. No desktop or TUI client change.
@@ -1047,7 +1047,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: M gateway/run_startup.py; A local-tests/test_startup_drain_marker.py
 - tests: local-tests/test_startup_drain_marker.py
 - keywords: gateway, drain, marker, startup, restore, draining
-- decision: fork (port of fork-mining finding 5f37a6147f1b; no config key: a drain marker is an explicit operator request)
+- decision: fork (port of fork-mining finding 5f37a6147f1b; no config key: a drain marker is an explicit operator request; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Settlement recovery retries storage reads
 - purpose: After a failed settlement write, `settle_and_deliver` re-reads the admission row and its stored result. A transient storage error (`sqlite3.Error`, `OSError`, or a store failure) on those reads is now retried through `read_with_retry`, off the event loop. The loop stops after 30 tries or when the authority is stopping, and then raises as before. The committed reply is delivered and not lost.
@@ -1065,7 +1065,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: M tui_gateway/session_lifecycle.py; M tui_gateway/session_auto_continue.py; A local-tests/test_stop_retires_queued_rows.py
 - tests: local-tests/test_stop_retires_queued_rows.py
 - keywords: tui, stop, interrupt, queued prompt, row, deactivate, compaction
-- decision: fork (port of fork-mining finding 7e531e482230; no config key: a discarded prompt must not stay active)
+- decision: fork (port of fork-mining finding 7e531e482230; no config key: a discarded prompt must not stay active; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## TUI model switch persists without a live agent
 - purpose: A composer pick (`model --provider X`) skips the agent pre-build, so the durable commit was skipped. `_apply_model_switch` now calls `_commit_agentless_switch` when there is no agent. It writes the route into the session row through `_persist_agentless_session_route` (top level and `gateway_runtime`, no api key) and appends the model switch marker row. `--once`, an internal adopt (`pin_session_override=False`), and a draft without a session key persist nothing.
@@ -1074,7 +1074,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: M tui_gateway/model_switch.py; M tui_gateway/agent_factory.py; A local-tests/test_agentless_model_switch_persist.py
 - tests: local-tests/test_agentless_model_switch_persist.py
 - keywords: tui, model switch, composer, provider, agentless, resume, marker
-- decision: fork (port of fork-mining finding 61c893a1c02d; no config key: an explicit user pick must survive resume)
+- decision: fork (port of fork-mining finding 61c893a1c02d; no config key: an explicit user pick must survive resume; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Durable /goal task snapshot and gateway stall check
 - purpose: Each goal save also writes a small durable snapshot (`goal-task:<session>` in state_meta: objective, status, last verified progress time, last reason), through `hermes_cli.goals.update_goal_task_snapshot`. It survives a restart. With `gateway.goal_stall_timeout_minutes` above 0, the gateway continuation hook checks the snapshot before it judges a turn. If the goal had no verified progress for that many minutes, the hook pauses the goal, marks the snapshot `stalled`, and sends one notice. With the default 0 the check does nothing.
@@ -1083,7 +1083,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: M hermes_cli/goals.py; M gateway/run_goals.py; M hermes_cli/config_defaults.py; M local-tests/fork_surface.json; A local-tests/test_goal_task_snapshot_stall.py
 - tests: local-tests/test_goal_task_snapshot_stall.py
 - keywords: goal, snapshot, stall, gateway, state_meta, timeout
-- decision: fork (reduced port of fork-mining finding b6180d386f4b: snapshot and stall check only; key `gateway.goal_stall_timeout_minutes`, default 0 = off)
+- decision: fork (reduced port of fork-mining finding b6180d386f4b: snapshot and stall check only; key `gateway.goal_stall_timeout_minutes`; merge v1.0.3: upstream moved hermes_cli/goals.py to the hermes_cli/goals/ package and added needs_user blocker re-checks, which is a different function; fork code kept in hermes_cli/goals/manager.py, both config keys kept, the fork names are re-exported from hermes_cli/goals/__init__.py)
 
 ## Memory governance hooks and the memory-audit plugin
 - purpose: Three hooks on the built-in memory tool: `transform_memory_context` (only while the session snapshot is built, so the prompt cache stays valid), `pre_memory_write` (may allow, block, skip or transform a write), and `post_memory_write` (observer, after the durable write). Once a governor is registered, abstention or a failing callback fails closed. With no governor registered, a write is unchanged. The bundled plugin `plugins/memory-audit/` is disabled by default. It registers only `post_memory_write` and appends one JSON line per write (action, target, sha256 of the content, timestamp, never the content) to `$HERMES_HOME/logs/memory-audit.jsonl`. It never blocks a write.
@@ -1092,7 +1092,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: A tools/memory_governance.py; M tools/memory_tool.py; M tools/memory_tool_store.py; M hermes_cli/plugins.py; M hermes_cli/plugins_dispatch.py; A plugins/memory-audit/__init__.py; A plugins/memory-audit/plugin.yaml; A local-tests/test_memory_governance_hooks.py
 - tests: local-tests/test_memory_governance_hooks.py
 - keywords: memory, governance, hook, pre_memory_write, post_memory_write, transform_memory_context, audit, plugin
-- decision: fork (port of fork-mining finding 7973f0c629bb; no config key: the plugin is opt-in through `plugins.enabled`; hooks `transform_memory_context`, `pre_memory_write`, `post_memory_write`; plugin `memory-audit` is in fork_surface.json; the surface file has no hook list)
+- decision: fork (port of fork-mining finding 7973f0c629bb; no config key: the plugin is opt-in through `plugins.enabled`; hooks `transform_memory_context`, `pre_memory_write`, `post_memory_write`; plugin `memory-audit` is in fork_surface.json; the surface file has no hook list; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Tiered hot/warm/cold memory index
 - purpose: With `memory.tiered.enabled` (default false), `tools/memory_index.py` keeps a SQLite index of the MEMORY.md and USER.md entries with a tier per entry (hot, warm, cold). `MemoryStore.load_from_disk` orders the frozen session snapshot hot, then warm, then cold. It does this only at session start, so the prompt cache stays valid. Sensitive entries are never indexed. `hermes memory index|rebuild|dream [--apply]` shows the status, syncs the index, and proposes or stores tiers by entry age. The memory files are never rewritten. With the key off, no index file exists and the snapshot is the same as before.
@@ -1102,7 +1102,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_memory_tiered_index.py
 - config: memory.tiered.enabled
 - keywords: memory, tiered, hot, warm, cold, sqlite, index, snapshot, dream
-- decision: fork (reduced port of fork-mining finding d3214073705c: tier index and CLI only, no vector search, cross-profile access or RFC doc; key `memory.tiered.enabled`, default off; CLI `hermes memory index|rebuild|dream` has no list in fork_surface.json)
+- decision: fork (reduced port of fork-mining finding d3214073705c: tier index and CLI only, no vector search, cross-profile access or RFC doc; key `memory.tiered.enabled`, default off; CLI `hermes memory index|rebuild|dream` has no list in fork_surface.json; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## MCP per-generation RPC admission and suspect recycle
 - purpose: A reconnect, shutdown, recycle or dropped transport closes RPC admission (`_admission_open`) before the retiring session is unpublished, also with 0 active calls. An RPC that arrives in that window is refused with a retryable error and is not sent. `_track_inflight_rpc` binds each RPC to the session generation it was admitted to: if the generation moved on, a late cancel becomes the retryable teardown error and a payload the SDK returned after it suppressed the cancel is discarded. A tool call that times out marks the connection suspect (`mark_suspect`); the next call recycles the transport once (`ensure_healthy`) and waits up to 5 s for the new session. `_discover_tools` bounds the `tools/list` drain with the `mcp.tool_call` timeout so a hung drain cannot hold the RPC lock for good.
@@ -1111,7 +1111,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: M tools/mcp/connection.py; M tools/mcp/handlers.py; A local-tests/test_mcp_generation_fencing.py
 - tests: local-tests/test_mcp_generation_fencing.py
 - keywords: mcp, generation, admission, fencing, in-flight rpc, suspect, ensure_healthy, reconnect
-- decision: fork (port of fork-mining finding d2f7c23afbc0; no config key: the tools/list bound reuses `timeouts.mcp.tool_call`)
+- decision: fork (port of fork-mining finding d2f7c23afbc0; merge v1.0.3: upstream added SEP-2322 input-required rounds in tools/mcp/handlers.py and a ping fallback check in connection.py, different functions; both sides kept)
 
 ## Configurable desktop transcript timestamp format
 - purpose: `display.desktop_timestamp_format` sets the format of the desktop transcript timeline stamps. The default `""` keeps the locale clock with milliseconds. Else the value is a strftime pattern in local time (`formatStrftime` in `apps/desktop/src/lib/strftime.ts`: `%Y %y %m %d %e %H %I %M %S %p %L %f %z %:z %Z %a %A %b %B %j %s %F %T %R %%`; an unknown token stays text) or a case-insensitive preset: `iso`/`iso8601`, `iso-ms`, `iso-utc`, `rfc3339`, `time`, `time-ms`. Examples: `"%H:%M:%S"`, `"%F %T.%L %:z"`, `"iso-utc"`. The hover title is not changed. Display-only, so the prompt cache stays valid.
@@ -1120,7 +1120,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: apps/desktop/src/lib/strftime.test.ts apps/desktop/src/components/assistant-ui/thread/timestamp.test.ts
 - config: display.desktop_timestamp_format
 - keywords: desktop, timestamp, strftime, transcript, timeline, format
-- decision: fork (no upstream equivalent known; key `display.desktop_timestamp_format`, default "" = unchanged output)
+- decision: fork (no upstream equivalent known; key `display.desktop_timestamp_format`, default "" = unchanged output; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Desktop tool call rows without timestamps
 - purpose: `display.desktop_tool_timestamps` controls the start/end stamps on desktop tool call rows. The default `true` keeps the upstream output. `false` (also `"false"` or `0`) hides the stamps on tool rows only (`ToolTimelineTimestamp` in `apps/desktop/src/components/assistant-ui/thread/timeline-timestamp.tsx`, used in `tool/fallback.tsx` and the tool parts of `thread/message-parts.tsx`); message stamps stay. `display.timestamps` still gates all stamps. Display-only, so the prompt cache stays valid.
@@ -1129,7 +1129,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: apps/desktop/src/components/assistant-ui/thread/tool-timeline-timestamp.test.tsx
 - config: display.desktop_tool_timestamps
 - keywords: desktop, timestamp, tool call, tool row, transcript, timeline
-- decision: fork (owner request 2026-12-12; no upstream equivalent known; key `display.desktop_tool_timestamps`, default true = unchanged output)
+- decision: fork (owner request 2026-12-12; no upstream equivalent known; key `display.desktop_tool_timestamps`, default true = unchanged output; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Desktop plugin routes wait for the first plugin scan
 - purpose: Until the first disk plugin scan ends (`$diskPluginsScanPending`), `routeSessionId` does not read an unknown one-segment path (for example `/first-mate`) as a session, so the desktop starts no session load and sends no `GET /api/sessions/<path>`. A known session stays routable. When the scan ends, a contributed route shows the plugin page (`appViewForPath` = `extension`); any other path keeps the old session behavior. The chat view and the wiring read the route through `useRoutedSessionId` (`apps/desktop/src/app/use-routed-session-id.ts`) and re-render when the scan ends; the cold-start restore waits for every pending route that reads as chat. The atom is in the leaf module `contrib/disk-plugins-scan.ts` (re-exported by `runtime-loader`) to keep `routes.ts` free of an import cycle.
@@ -1137,7 +1137,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: A apps/desktop/src/contrib/disk-plugins-scan.ts; A apps/desktop/src/app/use-routed-session-id.ts; M apps/desktop/src/contrib/runtime-loader.ts; M apps/desktop/src/app/routes.ts; M apps/desktop/src/app/routes.test.ts; M apps/desktop/src/app/chat/index.tsx; M apps/desktop/src/app/contrib/wiring.tsx; M apps/desktop/src/app/contrib/hooks/use-desktop-integrations.ts; M FORK_FEATURES.md
 - tests: apps/desktop/src/app/routes.test.ts
 - keywords: desktop, plugin route, routeSessionId, disk plugin scan, first-mate, session 404
-- decision: fork (owner decision D2 = A, 2026-12-11; no fixed list of plugin names)
+- decision: fork (owner decision D2 = A, 2026-12-11; no fixed list of plugin names; merge v1.0.3: upstream moved the cold-start restore from use-desktop-integrations.ts to use-remembered-navigation.ts and has no equivalent wait, so the one fork line (wait for every pending route that reads as chat) moved into use-remembered-navigation.ts)
 
 ## Desktop plugin decisions follow the person
 - purpose: The plugin on/off decisions (`hermes.desktop.pluginDecisions.v2`, `apps/desktop/src/contrib/plugins-store.ts`) are in `SHARED_KEYS` of `apps/desktop/src/lib/ui-preferences/keys.ts`, so they go to the shared preference store of the machine (in plan M-A each person has an own Hermes instance, thus the store of the person) and not only to the browser `localStorage`. Plugin preview-script grants and embed permissions stay local to the browser.
@@ -1145,7 +1145,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: M apps/desktop/src/lib/ui-preferences/keys.ts; M apps/desktop/src/lib/ui-preferences/sync.test.ts; M FORK_FEATURES.md
 - tests: apps/desktop/src/lib/ui-preferences/sync.test.ts
 - keywords: desktop, plugin decisions, shared preferences, SHARED_KEYS, ui-preferences
-- decision: fork (owner decision F1 = A, 2026-12-11)
+- decision: fork (owner decision F1 = A, 2026-12-11; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Desktop external runs in the Subagents frame
 - purpose: The plugin SDK host object (`apps/desktop/src/sdk/index.ts`, code in `sdk/subagents.ts`) has `host.subagents.upsertExternal(storedSessionId, payload)` and `host.subagents.removeExternal(storedSessionId, id)`. They map the stored session id to the runtime id of each open tile and call `upsertSubagent` (or remove the entry) in `$subagentsBySession`, so a plugin can show an external run in the Subagents frame above the composer. `payload`: `id` (prefix `ext:` is added when missing), `goal`, `status` (`running`, `completed`, `failed`), `startedAt`, `updatedAt`, optional `summary` and `model`. A stored session with no open tile is a no-op. The handling of the normal `subagent.*` events is not changed. The functions are recorded in `local-tests/fork_surface.json` key `desktop_sdk_host` (not read by `scripts/fork_surface.py --compare`).
@@ -1153,7 +1153,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: M apps/desktop/src/sdk/index.ts; A apps/desktop/src/sdk/subagents.ts; A apps/desktop/src/sdk/subagents-external.test.ts; M local-tests/fork_surface.json; M FORK_FEATURES.md
 - tests: apps/desktop/src/sdk/subagents-external.test.ts
 - keywords: desktop, plugin sdk, subagents, external run, upsertExternal, removeExternal, crew
-- decision: fork (plan 1b.4; the Crew plugin uses it in a later job)
+- decision: fork (plan 1b.4; the Crew plugin uses it in a later job; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Desktop kept chat routes follow late plugin routes
 - purpose: `KeptChatRoutes` (`apps/desktop/src/app/contrib/route-cover.tsx`) subscribes to the `routes` area with `useContributions(ROUTES_AREA)` and gives that snapshot to `appViewForPath(pathname, routeContributions)`. Before, it did not subscribe: on a reload of a plugin page path (for example `/#/first-mate`) the path read as `chat` until the disk plugin scan registered the route, and no re-render came after the registration, so the page layer never mounted. `appViewForPath` and `isContributedPath` (`apps/desktop/src/app/routes.ts`) take an optional route snapshot; without it they read the registry as before.
@@ -1161,7 +1161,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: M apps/desktop/src/app/contrib/route-cover.tsx; M apps/desktop/src/app/contrib/route-cover.test.tsx; M apps/desktop/src/app/routes.ts; M FORK_FEATURES.md
 - tests: apps/desktop/src/app/contrib/route-cover.test.tsx
 - keywords: desktop, plugin route, KeptChatRoutes, appViewForPath, late registration, first-mate, reload
-- decision: fork (fix of the live fault F1 of g5, job 20261212-001248-g5-fix2)
+- decision: fork (fix of the live fault F1 of g5, job 20261212-001248-g5-fix2; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Desktop upsertExternal reports delivered tiles
 - purpose: `host.subagents.upsertExternal(storedSessionId, payload)` (`apps/desktop/src/sdk/subagents.ts`) returns the count of open tiles of that stored session that got the run. 0 means that no tile was open and nothing was shown, so a plugin (the Crew plugin) must keep the run and send it again on a later poll instead of marking it as sent. The behavior of the call does not change; only the return value is new. The SDK name list in `local-tests/fork_surface.json` does not change.
@@ -1170,5 +1170,5 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - files: M apps/desktop/src/sdk/subagents.ts; M apps/desktop/src/sdk/subagents-external.test.ts; M FORK_FEATURES.md
 - tests: apps/desktop/src/sdk/subagents-external.test.ts
 - keywords: desktop, plugin sdk, subagents, external run, upsertExternal, delivered, crew
-- decision: fork (fix of the live fault F2 of g5, job 20261212-001248-g5-fix2; the Crew plugin must use the return value)
+- decision: fork (fix of the live fault F2 of g5, job 20261212-001248-g5-fix2; the Crew plugin must use the return value; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
