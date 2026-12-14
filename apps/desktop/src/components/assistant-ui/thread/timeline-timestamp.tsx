@@ -4,6 +4,7 @@ import type { FC } from 'react'
 
 import { cn } from '@/lib/utils'
 import { $displayTimestamps } from '@/store/display-timestamps'
+import { $interimTimestamps } from '@/store/interim-timestamps'
 import { $toolTimestamps } from '@/store/tool-timestamps'
 
 import { formatTimelineRange } from './timestamp'
@@ -88,11 +89,24 @@ export const ToolTimelineTimestamp: FC<{
   return enabled ? <TimelineTimestamp {...props} /> : null
 }
 
+/** Interim text row and thinking disclosure stamp, additionally gated by `display.desktop_interim_timestamps`. */
+export const InterimTimelineTimestamp: FC<{
+  className?: string
+  completedAt?: number
+  timestamp?: number
+}> = props => {
+  const enabled = useStore($interimTimestamps)
+
+  return enabled ? <TimelineTimestamp {...props} /> : null
+}
+
 /** Timestamp for the current assistant-ui message lifecycle. */
 export const MessageTimelineTimestamp: FC<{
   className?: string
   suppressIfDuplicatePart?: boolean
 }> = ({ className, suppressIfDuplicatePart = false }) => {
+  const interimStamps = useStore($interimTimestamps)
+
   const timestamp = useAuiState(s => {
     const value = (s.message.metadata?.custom as { timelineTimestamp?: unknown } | undefined)?.timelineTimestamp
 
@@ -122,7 +136,7 @@ export const MessageTimelineTimestamp: FC<{
     )
   })
 
-  if (suppressIfDuplicatePart && duplicatePart) {
+  if (suppressIfDuplicatePart && interimStamps && duplicatePart) {
     return null
   }
 

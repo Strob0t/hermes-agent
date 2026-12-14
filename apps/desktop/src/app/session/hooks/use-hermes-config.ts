@@ -9,6 +9,7 @@ import { normalize } from '@/lib/text'
 import { noteLiveGrantConfig } from '@/lib/voice-live-grant'
 import { $busyInputConfig, busyInputOwnerKey, normalizeBusyInputMode } from '@/store/busy-input-mode'
 import { setDisplayTimestampsFromConfig } from '@/store/display-timestamps'
+import { setInterimTimestampsFromConfig } from '@/store/interim-timestamps'
 import { $activeGatewayProfile } from '@/store/profile'
 import { localShowReasoning, setShowReasoningFromConfig } from '@/store/reasoning-disclosure'
 import { $connection } from '@/store/session'
@@ -168,6 +169,9 @@ export function useHermesConfig({ activeSessionIdRef }: HermesConfigOptions) {
         )
         setToolTimestampsFromConfig(
           (config.display as { desktop_tool_timestamps?: unknown } | undefined)?.desktop_tool_timestamps
+        )
+        setInterimTimestampsFromConfig(
+          (config.display as { desktop_interim_timestamps?: unknown } | undefined)?.desktop_interim_timestamps
         )
         setShowReasoningFromConfig(localShowReasoning(config.display))
         setShowToolActivityFromConfig(config.display?.tool_progress)
