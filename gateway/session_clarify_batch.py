@@ -28,7 +28,7 @@ def ask_clarify_batch(turn, questions) -> dict:
     # ``qids``: the viewer's batch panel locks each answer with ``clarify.lock`` (#140400).
     result = ask_viewer_result(live.event_stream, session_id, "clarify", {"questions": wire},
                                cancelled=interrupted, timeout=timeout if timeout > 0 else None,
-                               qids=[entry["qid"] for entry in questions])
+                               qids=[entry["qid"] for entry in questions], wait_for_viewer=True)
     if result is None:
         return {"answers": {}, "outcome": "cancelled" if interrupted() else "timed_out"}
     answers = result.get("answers")
@@ -38,5 +38,7 @@ def ask_clarify_batch(turn, questions) -> dict:
     clean = {qid: (value if isinstance(value, str) else None) for qid, value in answers.items() if qid in known}
     # ``session_server_requests`` settles a batch with its terminal outcome (an absent outcome on a frame
     # that carried answers is ``submitted``; a cancel-all or error is ``cancelled``).
+    if result.get("outcome") == "undelivered":
+        return {"answers": clean, "outcome": "undelivered", "notice": "no desktop viewer attached"}
     outcome = result.get("outcome") if result.get("outcome") in ("submitted", "timed_out", "cancelled") else "cancelled"
     return {"answers": clean, "outcome": outcome}

@@ -31,8 +31,8 @@ _POLL_S = 0.25
 
 
 class _Pending:
-    __slots__ = ("declined", "error", "event", "events", "locked", "method", "params", "qids", "recipients", "replay",
-                 "result", "session_id", "target", "value")
+    __slots__ = ("declined", "delivered", "error", "event", "events", "locked", "method", "params", "qids", "recipients",
+                 "replay", "result", "session_id", "target", "value")
 
     def __init__(self, session_id, qids=None, events=None, method=None, params=None, replay=True, target=None):
         self.event = threading.Event()
@@ -59,6 +59,8 @@ class _Pending:
         # received it, so it is no recipient.
         self.recipients = frozenset()
         self.declined = set()
+        # Whether any viewer was attached while it waited (a parked request goes out by ``open_requests``).
+        self.delivered = False
 
 
 _lock = threading.Lock()
@@ -97,8 +99,9 @@ def _all_declined(pending) -> bool:
     """Every viewer the request was written to has declined it, or disconnected (call under
     ``_lock``). A disconnect counts only for a request no reconnecting viewer gets again: a replayable
     prompt (sudo, secret, clarify) survives a reload of its only window, whose replay answers it."""
-    return all(t in pending.declined or (not pending.replay and getattr(t, "closed", False))
-               for t in pending.recipients)
+    # No recipients: a request parked for a reconnecting viewer, which only an answer settles.
+    return bool(pending.recipients) and all(
+        t in pending.declined or (not pending.replay and getattr(t, "closed", False)) for t in pending.recipients)
 
 
 def is_response_frame(frame) -> bool:
@@ -164,14 +167,15 @@ def ask_viewer(events, session_id, method, params, *, cancelled=lambda: False, t
 
 
 def ask_viewer_result(events, session_id, method, params, *, cancelled=lambda: False, timeout=REQUEST_TIMEOUT_S,
-                      qids=None, replay=True):
+                      qids=None, replay=True, wait_for_viewer=False):
     """The same round trip for a structured answer (``clarify``: ``ClarifyResult``): the viewer's
     ``result`` dict, or None on interrupt, timeout, an error response or no attached viewer.
     ``qids`` makes it a batch, which always ends with ``{answers: <locked so far>, outcome}`` once
     asked: ``lock_answer`` (the ``clarify.lock`` verb) answers it per question. ``replay`` as for
-    :func:`ask_viewer`."""
+    :func:`ask_viewer`. ``wait_for_viewer`` (with ``replay``): with no viewer attached the request stays
+    open for the next viewer to attach (``open_requests``); a batch no viewer ever got ends ``undelivered``."""
     pending = _ask(events, session_id, method, params, cancelled=cancelled, timeout=timeout, qids=qids,
-                   replay=replay)
+                   replay=replay, wait_for_viewer=wait_for_viewer)
     return pending.result if pending is not None else None
 
 
@@ -239,8 +243,9 @@ def lock_answer(request_id, question_id, answer, *, session_ok=lambda session_id
     return remaining
 
 
-def _ask(events, session_id, method, params, *, cancelled, timeout, qids=None, replay=True, target=None):
-    if target is None and not events.fanout.transports():
+def _ask(events, session_id, method, params, *, cancelled, timeout, qids=None, replay=True, target=None,
+         wait_for_viewer=False):
+    if target is None and not events.fanout.transports() and not (wait_for_viewer and replay):
         return None
     if target is not None and getattr(target, "closed", False):
         return None
@@ -257,6 +262,7 @@ def _ask(events, session_id, method, params, *, cancelled, timeout, qids=None, r
     else:
         with _lock:
             pending.recipients = frozenset(events.fanout.transports())
+            pending.delivered = pending.delivered or bool(pending.recipients)
         events.fanout.write(frame)
     from gateway import session_prompt_hooks
     hooked = session_prompt_hooks.request_opened(events, session_id, request_id, method, pending.params, replay)
@@ -264,6 +270,8 @@ def _ask(events, session_id, method, params, *, cancelled, timeout, qids=None, r
     reason = "timeout"
     while not pending.event.wait(_POLL_S):
         waited += _POLL_S
+        if not pending.delivered and target is None and events.fanout.transports():
+            pending.delivered = True
         if cancelled():
             reason = "interrupted"
             break
@@ -285,6 +293,8 @@ def _ask(events, session_id, method, params, *, cancelled, timeout, qids=None, r
             # answers survive a timeout"); sudo/secret have no question ids and stay unanswered.
             pending.result = settle_batch(pending.locked,
                                           ended="cancelled" if reason == "interrupted" else "timed_out")
+            if reason == "timeout" and not pending.delivered:
+                pending.result["outcome"] = "undelivered"
     if still_open:
         # The same teardown main's renderers key on (``request.cancel``): the card closes and a
         # timed-out password prompt says so.
