@@ -46,7 +46,7 @@ class VerifierPinCase(unittest.TestCase):
         (self.hermes_home / "config.yaml").write_text(config_text, encoding="utf-8")
         service = _FakeService()
         out = goal_verifier.run_verifier("create /tmp/x", "I created it.", service=service)
-        self.assertIsNotNone(out)
+        assert out is not None
         self.assertEqual(out[0], "done")
         self.assertEqual(len(service.requests), 1)
         return service.requests[0]

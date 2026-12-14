@@ -198,7 +198,8 @@ def run_verifier(
         # patch. The dispatch whitelist is what actually keeps the verifier from touching the state
         # it is meant to observe.
         read_only_tools=tuple(sorted(VERIFIER_READ_TOOLS)),
-        **({"provider": pin_provider, "model": pin_model} if pin_provider else {}),
+        provider=pin_provider,
+        model=pin_model if pin_provider else None,
     )
 
     try:
