@@ -69,6 +69,7 @@ htmlcov/
 *.md
 !skills/**/*.md
 !optional-skills/**/*.md
+!FORK_FEATURES.md
 
 # Runtime data (bind-mounted at /opt/data; must not leak into build context)
 data/
