@@ -30,6 +30,7 @@ from gateway.run_inbound_media import record_vision_note, rehome_inbound_media
 from gateway.run_inbound_reaped import evict_if_reaped, evict_reaped_agent_off_loop, reaped_session_id
 from gateway.run_inbound_hooks import GatewayInboundHooksMixin
 from gateway.run_inbound_moa import GatewayInboundMoaMixin
+from gateway.run_post_turn import await_previous_post_turn, run_post_turn_hooks
 from gateway.run_inbound_transcription import GatewayInboundTranscriptionMixin
 from gateway.run_plugin_injection import GatewayPluginInjectionMixin
 from gateway.run_turn_setup_guard import cancel_preagent_setup, pending_setup_busy_notice
@@ -1429,6 +1430,8 @@ class GatewayInboundMixin(
                 logger.info("Refusing new turn for session %s — external drain active.", _quick_key)
                 return t("gateway.busy.draining_maintenance")
 
+        await await_previous_post_turn(self, _quick_key)
+
         # Claim this session before any await: many awaits sit between here and _run_agent
         # registering the real AIAgent; without this sentinel a second message during any of them
         # passes the "already running" guard and spins up a duplicate agent for the same session.
@@ -1464,6 +1467,7 @@ class GatewayInboundMixin(
             await asyncio.to_thread(
                 note_goal_turn_start, _goal_turn_sid, getattr(source.platform, "value", source.platform))
             _agent_result = None
+            _goal_marker_handed = False
             try:
                 # Filled by the turn with its agent: the running-agent slot is released before the
                 # post-turn hooks below run, so they cannot look the agent up any more.
@@ -1482,17 +1486,18 @@ class GatewayInboundMixin(
                     )
                     return t("gateway.busy.another_turn_running")
                 _delivered, _agent_result = _agent_result, getattr(event, "_turn_agent_result", _agent_result)
-                try:
-                    await self._run_post_turn_hooks(
-                        agent_result=_agent_result, source=source, is_internal=is_internal, event=event,
-                        turn_agent=_turn_agent_ref[0],
-                    )
-                except Exception as _goal_exc:
-                    logger.debug("post-turn hook failed: %s", _goal_exc)
+                # The answer goes out first: the hooks (goal verifier, minutes) run after its delivery.
+                _goal_marker_handed = await run_post_turn_hooks(
+                    self, goal_turn_sid=_goal_turn_sid, turn_result=_agent_result,
+                    agent_result=_agent_result, source=source, is_internal=is_internal, event=event,
+                    turn_agent=_turn_agent_ref[0],
+                )
                 return _delivered
             finally:
                 # Also on an exception after the turn; a drain-interrupted turn keeps its marker.
-                await asyncio.to_thread(note_goal_turn_end, _goal_turn_sid, getattr(event, "_turn_agent_result", _agent_result))
+                # The deferred hooks clear it themselves once the verdict is in.
+                if not _goal_marker_handed:
+                    await asyncio.to_thread(note_goal_turn_end, _goal_turn_sid, getattr(event, "_turn_agent_result", _agent_result))
         finally:
             # One-shot restore (/moa, /model --once) must run on EVERY exit path (success,
             # exception, interrupt); the generation guard makes a displaced turn's finalizer a no-op.

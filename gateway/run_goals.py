@@ -355,6 +355,7 @@ class GatewayGoalsMixin:
         adapter = self._goal_notice_adapter(source)
         if not adapter:
             return
+        from gateway.run_post_turn import after_delivery
 
         async def _deliver() -> None:
             try:
@@ -365,7 +366,8 @@ class GatewayGoalsMixin:
         session_key = None
         with suppress(Exception):
             session_key = self._session_key_for_source(source)
-        if session_key and hasattr(adapter, "register_post_delivery_callback"):
+        # After delivery (the deferred hooks) the slot already fired: send now, the answer is out.
+        if session_key and not after_delivery.get() and hasattr(adapter, "register_post_delivery_callback"):
             try:
                 # Authority-run busy follow-ups have no per-turn adapter guard. Their own
                 # event's generation must win over the shared guard (or lack of one), or this
@@ -491,7 +493,9 @@ class GatewayGoalsMixin:
             adapter = self._delivery_adapter_for(source)
             _quick_key = self._session_key_for_source(source)
             if adapter and _quick_key:
-                self._enqueue_fifo(_quick_key, self._synthetic_prompt_event(source, prompt), adapter)
+                from gateway.run_post_turn import queue_goal_continuation
+                queue_goal_continuation(
+                    self, adapter, _quick_key, self._synthetic_prompt_event(source, prompt), run_generation)
         except Exception as exc:
             logger.debug("goal continuation: enqueue failed: %s", exc)
 
