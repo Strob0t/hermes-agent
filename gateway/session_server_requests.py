@@ -32,7 +32,7 @@ _POLL_S = 0.25
 
 class _Pending:
     __slots__ = ("declined", "delivered", "error", "event", "events", "locked", "method", "params", "qids", "recipients",
-                 "replay", "result", "session_id", "target", "value")
+                 "replay", "replayed", "result", "session_id", "target", "value")
 
     def __init__(self, session_id, qids=None, events=None, method=None, params=None, replay=True, target=None):
         self.event = threading.Event()
@@ -42,6 +42,7 @@ class _Pending:
         # for an automatic window request (a preview click), which a second delivery would run twice.
         self.params = params or {}
         self.replay = replay
+        self.replayed = False
         # The live session's own event stream the request went out on: one per authority (profile) and
         # session mount, so a viewer of another profile's same-named session can never settle it.
         self.events = events
@@ -104,6 +105,19 @@ def _all_declined(pending) -> bool:
         t in pending.declined or (not pending.replay and getattr(t, "closed", False)) for t in pending.recipients)
 
 
+def _frame_kind(frame) -> str:
+    """What a response frame carries, for the log: never its values."""
+    error = frame.get("error")
+    if "error" in frame:
+        return f"error {error.get('code')}" if isinstance(error, dict) else "error"
+    result = frame.get("result")
+    if isinstance(result, dict) and isinstance(result.get("answers"), dict):
+        return "answers"
+    if isinstance(result, dict) and result.get("cancelled") is True:
+        return "cancel"
+    return "empty" if not result else "result"
+
+
 def is_response_frame(frame) -> bool:
     """A viewer's answer to one of the owner's requests: a string ``srq-`` id, a result/error, no method."""
     return (isinstance(frame, dict) and "method" not in frame and isinstance(frame.get("id"), str)
@@ -132,12 +146,18 @@ def resolve(frame, *, session_ok=lambda session_id, events: True, answered=None,
             return False
         if not session_ok(pending.session_id, pending.events):
             return False
+        kind = _frame_kind(frame)
         if pending.target is None and _is_decline(frame):
             if transport is None:
-                return True  # a decline no connection can be counted for: the wait goes on
+                return _log_resolve(frame["id"], kind, pending, settled=False)  # uncounted decline: wait goes on
             pending.declined.add(transport)
             if not _all_declined(pending):
-                return True
+                return _log_resolve(frame["id"], kind, pending, settled=False)
+        if pending.qids is not None and pending.replayed and kind not in ("answers", "cancel"):
+            # A replayed batch ends only on answers or an explicit {"cancelled": true}: an empty or error
+            # frame (a replayed card a viewer could not render) leaves it open for the next viewer. A batch
+            # never replayed still cancels on {} (clients without the marker).
+            return _log_resolve(frame["id"], kind, pending, settled=False)
         _open.pop(frame["id"], None)
         locked = dict(pending.locked) if pending.qids is not None else None
     result = frame.get("result") if "error" not in frame else None
@@ -154,6 +174,12 @@ def resolve(frame, *, session_ok=lambda session_id, events: True, answered=None,
         except Exception:  # health: allow BLE001 -- observing an answer never changes its settlement
             logger.debug("answered() failed for %s", frame["id"], exc_info=True)
     pending.event.set()
+    return _log_resolve(frame["id"], kind, pending, settled=True)
+
+
+def _log_resolve(request_id, kind, pending, *, settled) -> bool:
+    logger.info("server request %s (%s): frame=%s replayed=%s settled=%s",
+                request_id, pending.method, kind, pending.replayed, settled)
     return True
 
 
@@ -204,6 +230,8 @@ def open_requests(events, session_id) -> list[dict]:
     with _lock:
         waiting_now = [(rid, p) for rid, p in _open.items()
                        if p.session_id == session_id and p.events is events and p.replay]
+        for _rid, p in waiting_now:
+            p.replayed = True
         return [{"id": rid, "method": p.method,
                  "params": {**p.params, "answers": dict(p.locked)} if p.locked else dict(p.params)}
                 for rid, p in waiting_now]

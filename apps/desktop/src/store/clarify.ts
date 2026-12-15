@@ -233,7 +233,7 @@ export function skipClarify(request: ClarifyRequest): void {
   // leave a live card the user can answer a second time.
   clearClarifyRequest(request.requestId, request.sessionId)
 
-  respondToServerRequest(request.requestId, {})
+  respondToServerRequest(request.requestId, { cancelled: true })
 
   settleClarify(request, {
     outcome: 'cancelled',

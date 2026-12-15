@@ -873,7 +873,7 @@ export function useMainApp(gw: GatewayClient) {
       return
     }
 
-    if (!respondToServerRequest(clarify.requestId, {})) {
+    if (!respondToServerRequest(clarify.requestId, { cancelled: true })) {
       // The request already expired (request.cancel raced the keystroke): nothing to answer.
       patchOverlayState({ clarify: null })
 

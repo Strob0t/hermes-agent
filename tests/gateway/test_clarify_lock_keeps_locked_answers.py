@@ -1,7 +1,7 @@
 """A batch answer already locked with ``clarify.lock`` survives every way the wait can end, as on main's
 sidecar (``tui_gateway/server_requests.py``: "locked answers survive a timeout"): a timeout returns
 ``{answers: <locked so far>, outcome: timed_out}``, an interrupt returns them with ``cancelled``, and a
-cancel-all closing frame (Ink Esc / Desktop Skip: no ``answers``) keeps them and reports ``cancelled``,
+cancel-all closing frame (Ink Esc / Desktop Skip: ``{cancelled: true}``, no ``answers``) keeps them and reports ``cancelled``,
 never ``submitted``. Driven through the real dispatcher against a real ``ask_clarify_batch`` wait.
 """
 import asyncio
@@ -62,7 +62,7 @@ async def test_an_interrupt_keeps_the_answer_already_locked(tmp_path, monkeypatc
 @pytest.mark.asyncio
 async def test_a_cancel_all_after_a_lock_keeps_the_answer_and_reports_cancelled(tmp_path, monkeypatch):
     def skip(connection, rid, worker):
-        connection._resolve_response({'jsonrpc': '2.0', 'id': rid, 'result': {}})
+        connection._resolve_response({'jsonrpc': '2.0', 'id': rid, 'result': {'cancelled': True}})
     out, _peer = await _locked_then(tmp_path, monkeypatch, skip)
     assert out == {'answers': {'q0': 'blue'}, 'outcome': 'cancelled'}, out
 
@@ -77,6 +77,7 @@ async def test_a_partial_closing_frame_after_a_lock_is_submitted_with_both(tmp_p
 
 @pytest.mark.asyncio
 async def test_an_error_frame_after_a_lock_keeps_the_answer(tmp_path, monkeypatch):
+    # The request was never replayed (session.resume ran before it opened): an error frame still ends it.
     def fail(connection, rid, worker):
         connection._resolve_response({'jsonrpc': '2.0', 'id': rid, 'error': {'code': -32603, 'message': 'x'}})
     out, _peer = await _locked_then(tmp_path, monkeypatch, fail)

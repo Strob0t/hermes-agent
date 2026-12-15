@@ -143,7 +143,7 @@ async def test_a_viewer_without_the_session_cannot_lock_its_answers(tmp_path, mo
         rid = next(f['id'] for f in peer.frames if f.get('method') == 'clarify')
         refused = await _lock(outsider, rid, 'q0', 'red', 2)
         assert refused.get('result') == {'status': 'expired'}, refused
-        resolve({'jsonrpc': '2.0', 'id': rid, 'result': {}})  # the session's own viewer cancels
+        resolve({'jsonrpc': '2.0', 'id': rid, 'result': {'cancelled': True}})  # the session's own viewer cancels
         await asyncio.to_thread(worker.join, 5)
         assert out['answers'] == {}
     finally:
