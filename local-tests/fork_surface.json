@@ -51,6 +51,8 @@
   "goals.relay_judge_feedback",
   "goals.requeue_during_compress",
   "goals.resume_on_start",
+  "goals.wait.job_log",
+  "goals.wait.poll_seconds",
   "kanban.attach_file_tool",
   "kanban.attach_path_heuristic",
   "kanban.shared_write_lock",
@@ -91,6 +93,7 @@
   "goal_progress",
   "goal_set",
   "goal_status",
+  "goal_wait",
   "kanban_attach_file",
   "request_secure_input",
   "session_summary"

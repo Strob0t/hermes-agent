@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import re
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 from hermes_cli.goal_contract import GoalContract
-from hermes_cli.goal_settings import owner_gate_enabled
-from hermes_cli.goal_subgoals import ITEM_STATUSES, Subgoal
+from hermes_cli.goal_settings import _goal_setting, owner_gate_enabled
+from hermes_cli.goal_subgoals import ITEM_STATUSES, WAIT_TRIGGERS, Subgoal
 from hermes_cli.goal_text import _decision, _relayable_reason, _truncate
 from hermes_time import safe_strftime
 
@@ -20,6 +22,72 @@ GoalItem = Subgoal
 # goals.agent_tools: cap on one stored goal_progress field, so a verbose worker report cannot
 # grow state_meta without bound.
 _ITEM_PROGRESS_FIELD_CHARS = 500
+# waiting_reason prefix of the barrier that parks the loop while only waiting items are left.
+ITEM_WAIT_PREFIX = "goal items waiting: "
+_WAIT_READ_BYTES = 1 << 20
+
+
+def _wait_poll_seconds() -> int:
+    """``goals.wait.poll_seconds``: recheck interval of waiting items without an ``at`` trigger."""
+    return max(1, _goal_setting("wait", "poll_seconds", 300, int) or 300)
+
+
+def _read_tail(path: str) -> str:
+    with open(path, "rb") as fh:
+        fh.seek(0, 2)
+        fh.seek(max(0, fh.tell() - _WAIT_READ_BYTES))
+        return fh.read().decode("utf-8", "replace")
+
+
+def _wait_fired(wait: dict[str, Any], items: dict[str, GoalItem]) -> bool:
+    """True when the one trigger of a waiting item fired; an unreadable source has not fired."""
+    try:
+        if "at" in wait:
+            return time.time() >= float(wait["at"])
+        if "file" in wait:
+            path = str(wait["file"])
+            if not Path(path).exists():
+                return False
+            regex = str(wait.get("regex") or "")
+            return not regex or re.search(regex, _read_tail(path), re.MULTILINE) is not None
+        if "job" in wait:
+            log = str(_goal_setting("wait", "job_log", "", str) or "").strip()
+            if not log or not Path(log).is_file():
+                return False
+            line = re.compile(rf"\tEND\ttask={re.escape(str(wait['job']))}(?:\s|$)", re.MULTILINE)
+            return line.search(_read_tail(log)) is not None
+        if "item" in wait:
+            other = items.get(str(wait["item"]))
+            return other is not None and other.status == "done"
+    except (OSError, ValueError, TypeError, re.error):
+        return False
+    return False
+
+
+def _normalize_trigger(trigger: Any, own_id: str, known: set[str]) -> dict[str, Any]:
+    """Validate a goal_wait trigger: exactly one of at | file | job | item (file may add regex)."""
+    if not isinstance(trigger, dict):
+        raise ValueError("goal wait trigger must be an object with one of: " + ", ".join(WAIT_TRIGGERS))
+    keys = [k for k in WAIT_TRIGGERS if trigger.get(k) not in (None, "")]
+    if len(keys) != 1:
+        raise ValueError("goal wait trigger needs exactly one of: " + ", ".join(WAIT_TRIGGERS))
+    key = keys[0]
+    if key == "at":
+        try:
+            return {"at": float(trigger["at"])}
+        except (TypeError, ValueError):
+            raise ValueError("goal wait trigger at must be an epoch time in seconds") from None
+    value = str(trigger[key]).strip()
+    if key == "item" and (value == own_id or value not in known):
+        raise ValueError(f"goal wait trigger item {value!r} must be another goal item")
+    out: dict[str, Any] = {key: value}
+    if key == "file" and (regex := str(trigger.get("regex") or "")):
+        try:
+            re.compile(regex)
+        except re.error as exc:
+            raise ValueError(f"goal wait trigger regex is not valid: {exc}") from None
+        out["regex"] = regex
+    return out
 
 
 class GoalItemsMixin:
@@ -29,7 +97,8 @@ class GoalItemsMixin:
         _budget_pause: Any
         _judge_failure_pause: Any
         _judge_target: Any
-        _limit_pause: Any
+        _limit_hit: Any
+        _park: Any
         _park_on_background: Any
         _pause_decision: Any
         _record_judge_failures: Any
@@ -100,6 +169,7 @@ class GoalItemsMixin:
         if status == "done":
             item.last_verdict = "done"
             item.done_at = item.done_at or time.time()
+            self._wake_waiting_items(self._state)
         self._save()
         return item
 
@@ -202,6 +272,102 @@ class GoalItemsMixin:
         self._save()
         return item
 
+    def set_item_waiting(self, item_id: str, reason: str, trigger: Any) -> GoalItem:
+        """Park an item until its one trigger fires (goal_wait); the loop goes on with the others."""
+        state = self._require_goal()
+        item = self.item(item_id)
+        if item is None:
+            raise KeyError(f"no goal item {str(item_id).strip()}")
+        if item.status == "done":
+            raise ValueError(f"goal item {item.id} is already done (judge-confirmed)")
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValueError("goal item wait reason is empty")
+        wait = _normalize_trigger(trigger, item.id, {i.id for i in state.checked_subgoals()})
+        item.status = "waiting"
+        item.last_reason = reason
+        item.wait = {"reason": reason, **wait}
+        self._save()
+        return item
+
+    def _wake_waiting_items(self, state: GoalState) -> list[GoalItem]:
+        """Set every waiting item whose trigger fired back to ``open``. The caller saves."""
+        items = {i.id: i for i in state.checked_subgoals()}
+        woke = [i for i in state.waiting_items() if _wait_fired(i.wait, items)]
+        for item in woke:
+            trigger = " ".join(f"{k}={item.wait[k]}" for k in WAIT_TRIGGERS if k in item.wait)
+            item.status = "open"
+            item.last_reason = f"wait over ({trigger}): {item.wait.get('reason', '')}".strip()
+            item.wait = {}
+        return woke
+
+    def _wake_before_turn(self, state: GoalState) -> None:
+        """A fired wake trigger opens its item, which lifts a waiting-items park at once."""
+        if not self._wake_waiting_items(state):
+            return
+        if (state.waiting_reason or "").startswith(ITEM_WAIT_PREFIX):
+            state.clear_wait()
+        self._save()
+
+    def _item_wait_deadline(self, state: GoalState) -> float:
+        """Earliest ``at`` when every waiting item has one; else that, capped at one poll interval."""
+        now = time.time()
+        waiting = state.waiting_items()
+        ats = [float(i.wait["at"]) for i in waiting if "at" in i.wait]
+        poll = now + _wait_poll_seconds()
+        if ats and len(ats) == len(waiting):
+            return max(now + 1, min(ats))
+        return min([poll, *ats]) if ats else poll
+
+    def _item_wait_holds(self, state: GoalState) -> bool:
+        """The waiting-items barrier: at its deadline, wake fired triggers; none fired = park again."""
+        if time.time() < state.waiting_until:
+            return True
+        if self._wake_waiting_items(state) or not state.waiting_items():
+            state.clear_wait()
+            self._save()
+            return False
+        state.waiting_until = self._item_wait_deadline(state)
+        self._save()
+        return True
+
+    def _park_items(self, state: GoalState, reason: str) -> dict[str, Any]:
+        ids = ", ".join(i.id for i in state.waiting_items())
+        state.last_verdict = "wait"
+        self._park(f"{ITEM_WAIT_PREFIX}{ids}", waiting_until=self._item_wait_deadline(state))
+        left = max(0, int(state.waiting_until - time.time()))
+        return _decision("active", False, None, "wait", reason,
+                         f"⏳ Goal parked — item(s) {ids} wait; next check in {left}s: {reason}")
+
+    def _settle_items(self, state: GoalState, last_reason: str) -> Optional[dict[str, Any]]:
+        """No item open: park on waiting items, else pause for the owner, else the goal is done."""
+        if state.open_items():
+            return None
+        if state.waiting_items():
+            return self._park_items(state, last_reason)
+        if owner_items := state.owner_items():
+            ids = ", ".join(i.id for i in owner_items)
+            state.last_verdict = "blocked"
+            return self._pause_decision(
+                f"goal items need the owner: {ids}", "blocked", last_reason,
+                f"🚫 Goal paused — item(s) {ids} need the owner: {last_reason} "
+                "Re-scope with /goal item, or override with /goal resume.",
+            )
+        state.last_verdict = "done"
+        state.status = "done"
+        self._save()
+        done_ids = ", ".join(i.id for i in state.checked_subgoals())
+        return _decision("done", False, None, "done", last_reason,
+                         f"✓ Goal achieved — every item done ({done_ids}): {last_reason}")
+
+    def _stall_to_owner(self, item: GoalItem, state: GoalState, reason: str, why: str) -> None:
+        """goals.limits on items: the stalled item becomes an owner question; the loop goes on."""
+        question = reason or why
+        item.status = "owner"
+        item.last_reason = question
+        item.decision = {"question": question, "options": [], "recommendation": "", "source": why}
+        state.idle_turns, state.similar_rejects, state.last_reject = 0, 0, ""
+
     def _evaluate_items(
         self, state: GoalState, last_response: str, *,
         background_processes: Optional[list[dict[str, Any]]] = None,
@@ -214,8 +380,10 @@ class GoalItemsMixin:
         The session goal completes only when no item is open and none needs the owner. The one turn
         of budget was already counted by the caller; several items do not cost several turns.
         """
+        self._wake_waiting_items(state)
         open_before = state.open_items()
         last_reason = ""
+        last_item: Optional[GoalItem] = None
         parse_failed = transport_failed = False
         for item in open_before:
             # goal_decision / goal_block items are not the agent's to work on: they wait for the owner
@@ -241,28 +409,17 @@ class GoalItemsMixin:
             elif verdict in ("blocked", "needs_user"):
                 item.status = "blocked"
             last_reason = reason or last_reason
+            if item.status == "open":
+                last_item = item
             parse_failed = parse_failed or item_parse_failed
             transport_failed = transport_failed or item_transport_failed
 
         self._record_judge_failures(state, parse_failed, transport_failed)
-        open_items, owner_items = state.open_items(), state.owner_items()
+        self._wake_waiting_items(state)
         state.last_reason = last_reason
 
-        if not open_items:
-            if owner_items:
-                ids = ", ".join(i.id for i in owner_items)
-                state.last_verdict = "blocked"
-                return self._pause_decision(
-                    f"goal items need the owner: {ids}", "blocked", last_reason,
-                    f"🚫 Goal paused — item(s) {ids} need the owner: {last_reason} "
-                    "Re-scope with /goal item, or override with /goal resume.",
-                )
-            state.last_verdict = "done"
-            state.status = "done"
-            self._save()
-            done_ids = ", ".join(i.id for i in state.checked_subgoals())
-            return _decision("done", False, None, "done", last_reason,
-                             f"✓ Goal achieved — every item done ({done_ids}): {last_reason}")
+        if (settled := self._settle_items(state, last_reason)) is not None:
+            return settled
 
         state.last_verdict = "continue"
         if (failure_pause := self._judge_failure_pause(state, last_reason)) is not None:
@@ -271,14 +428,18 @@ class GoalItemsMixin:
             return parked
         if state.turns_used >= state.max_turns:
             return self._budget_pause(state, "continue", last_reason)
-        # goals.limits: the item reason is this turn's rejection, so one stalled item list pauses
-        # the session the same way a stalled single goal does.
-        if (limit_pause := self._limit_pause(state, "continue", last_reason, tool_calls)) is not None:
-            return limit_pause
+        # goals.limits: a stalled or idle item becomes an owner question and the loop goes on with
+        # the other items; the session pauses only when no item can move.
+        if (hit := self._limit_hit(state, last_reason, tool_calls)) is not None:
+            target = last_item or state.open_items()[0]
+            self._stall_to_owner(target, state, last_reason, hit[0])
+            if (settled := self._settle_items(state, last_reason)) is not None:
+                return settled
 
         state.last_judge_reason = _relayable_reason(
             last_reason, parse_failed=parse_failed, transport_failed=transport_failed)
         self._save()
+        open_items = state.open_items()
         open_ids = ", ".join(i.id for i in open_items)
         return _decision(
             "active", True, self.next_continuation_prompt(), "continue", last_reason,
@@ -319,6 +480,7 @@ class GoalItemsMixin:
             item.status = "done"
             item.done_at = time.time()
             state.last_judge_reason = ""
+            self._wake_waiting_items(state)
         else:
             self._record_judge_failures(state, parse_failed, transport_failed)
             state.last_reason = reason

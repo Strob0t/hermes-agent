@@ -271,9 +271,10 @@ GOAL_DECISION_SCHEMA = {
 GOAL_BLOCK_SCHEMA = {
     "name": "goal_block",
     "description": (
-        "Mark a goal blocked by an obstacle that stays: the reason and what you tried. Accepted only "
-        "when the same obstacle stays for several rounds; hard work is no blocker. A blocked goal is "
-        "not judged and is listed as waiting, so the loop keeps going with the others."
+        "Mark a goal blocked by a hard wall that stays: the reason and what you tried. Accepted only "
+        "when the same obstacle stays for several rounds; hard work is no blocker. For a wait on a "
+        "time, a file, a job or another goal use goal_wait. A blocked goal needs the owner; the loop "
+        "keeps going with the others."
     ),
     "parameters": {
         "type": "object",
@@ -283,6 +284,37 @@ GOAL_BLOCK_SCHEMA = {
                        "description": "the obstacle and what you tried (required)"},
         },
         "required": ["goal_id", "reason"],
+    },
+}
+
+
+GOAL_WAIT_SCHEMA = {
+    "name": "goal_wait",
+    "description": (
+        "Park a goal until one wake trigger fires, so the loop keeps going with the other goals. "
+        "The goal opens again by itself when the trigger fires; it does not need the owner. Give "
+        "exactly one trigger: at (epoch seconds), file (the path exists; optional regex the file "
+        "must match), job (a job id whose END line is in the job log) or item (another goal id "
+        "that must be done)."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "goal_id": {"type": "string", "description": "the item id from goal_set that waits"},
+            "reason": {"type": "string", "description": "what the goal waits for (required)"},
+            "trigger": {
+                "type": "object",
+                "description": "exactly one of at, file, job, item",
+                "properties": {
+                    "at": {"type": "number", "description": "epoch time in seconds"},
+                    "file": {"type": "string", "description": "path that must exist"},
+                    "regex": {"type": "string", "description": "with file: a regex the file must match"},
+                    "job": {"type": "string", "description": "job id: line \\tEND\\ttask=<id> in the job log"},
+                    "item": {"type": "string", "description": "another goal id that must be done"},
+                },
+            },
+        },
+        "required": ["goal_id", "reason", "trigger"],
     },
 }
 
@@ -319,6 +351,20 @@ def goal_block(goal_id: str, reason: str, session_id: Optional[str] = None) -> s
     return tool_result(
         message=(f"Goal {item.id} marked blocked: {reason}. It is listed as waiting and the loop keeps "
                  "going with the other goals."))
+
+
+def goal_wait(goal_id: str, reason: str, trigger: Any, session_id: Optional[str] = None) -> str:
+    mgr, refusal = _manager(session_id)
+    if refusal is not None:
+        return tool_error(refusal)
+    try:
+        item = mgr.set_item_waiting(goal_id, reason, trigger)
+    except (KeyError, ValueError, RuntimeError) as exc:
+        return tool_error(str(exc))
+    trig = ", ".join(f"{k}={v}" for k, v in item.wait.items() if k != "reason")
+    return tool_result(
+        message=(f"Goal {item.id} waits ({trig}): {item.wait.get('reason', '')}. It opens again when "
+                 "the trigger fires; the loop keeps going with the other goals."))
 
 
 def goal_claim(goal_id: str, claim: Any, session_id: Optional[str] = None,
@@ -393,3 +439,11 @@ registry.register(
         str(args.get("goal_id") or ""), str(args.get("reason") or ""),
         session_id=kw.get("session_id")),
     emoji="🚧")
+
+registry.register(
+    name="goal_wait", toolset="goals", schema=GOAL_WAIT_SCHEMA,
+    check_fn=check_goal_tools_enabled,
+    handler=lambda args, **kw: goal_wait(
+        str(args.get("goal_id") or ""), str(args.get("reason") or ""), args.get("trigger"),
+        session_id=kw.get("session_id")),
+    emoji="⏳")

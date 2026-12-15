@@ -9,12 +9,13 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any, Optional
 
-ITEM_STATUSES = ("open", "done", "blocked", "owner")
+ITEM_STATUSES = ("open", "done", "blocked", "owner", "waiting")
+WAIT_TRIGGERS = ("at", "file", "job", "item")
 
 
 @dataclass
 class Subgoal:
-    """One subgoal. ``status`` is open | done | blocked | owner; only the judge sets ``done``."""
+    """One subgoal. ``status`` is open | done | blocked | owner | waiting; only the judge sets ``done``."""
     text: str
     id: str = ""
     check: str = ""
@@ -26,6 +27,8 @@ class Subgoal:
     last_progress: dict[str, str] = field(default_factory=dict)
     # A decision the owner must make (goal_decision); the loop goes on with the other items.
     decision: dict[str, Any] = field(default_factory=dict)
+    # goal_wait: the reason and the one wake trigger of a ``waiting`` item.
+    wait: dict[str, Any] = field(default_factory=dict)
 
     def is_checked(self) -> bool:
         return bool(self.check)
@@ -57,6 +60,7 @@ class Subgoal:
         status = str(data.get("status") or "open").strip().lower()
         raw_progress = data.get("last_progress")
         raw_decision = data.get("decision")
+        raw_wait = data.get("wait")
         return cls(
             text=text,
             id=str(data.get("id") or "").strip(),
@@ -68,6 +72,7 @@ class Subgoal:
             last_progress=({str(k): str(v) for k, v in raw_progress.items()}
                            if isinstance(raw_progress, dict) else {}),
             decision=(raw_decision if isinstance(raw_decision, dict) else {}),
+            wait=(raw_wait if isinstance(raw_wait, dict) else {}),
         )
 
     def render_line(self) -> str:
@@ -81,6 +86,9 @@ class Subgoal:
                         + (f" recommendation: {self.decision.get('recommendation', '')}"
                            if self.decision.get("recommendation") else "")
                         + "]")
+        if self.wait and self.status == "waiting":
+            trigger = " ".join(f"{k}={self.wait[k]}" for k in (*WAIT_TRIGGERS, "regex") if k in self.wait)
+            decision = f" [wait: {trigger}]"
         return f"- [{self.status}] {self.id}: {self.text}{check}{reason}{decision}"
 
 

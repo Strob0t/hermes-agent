@@ -1491,6 +1491,14 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "park_on_background": False,
         # Opt-in: a goal continuation that meets a manual /compress is queued, not dropped.
         "requeue_during_compress": False,
+        # goal_wait items (goals.multi): a waiting item is neither open nor an owner item. When only
+        # waiting items are left, the loop parks until the earliest "at" trigger, else it rechecks
+        # the triggers every poll_seconds. job_log is the file whose "\tEND\ttask=<id>" line fires a
+        # "job" trigger; empty turns the job trigger off.
+        "wait": {
+            "poll_seconds": 300,
+            "job_log": "",
+        },
     },
     # Loops — /loop re-runs a prompt or slash command on a cadence in-session. Fixed interval fires
     # on the user's clock; self-paced (no interval) starts at the floor and backs off exponentially

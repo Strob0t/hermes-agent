@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from hermes_cli._subprocess_compat import noninteractive_git_env
 from hermes_cli.goal_contract import (
     GoalContract, _CONTRACT_FIELDS, _numbered, _render_extra_criteria, parse_contract)
-from hermes_cli.goal_items import GoalItemsMixin
+from hermes_cli.goal_items import ITEM_WAIT_PREFIX, GoalItemsMixin
 from hermes_cli.goal_prompts import (
     CONTINUATION_PROMPT_GATE_FAILED_TEMPLATE, CONTINUATION_PROMPT_TEMPLATE,
     CONTINUATION_PROMPT_WITH_CONTRACT_TEMPLATE, CONTINUATION_PROMPT_WITH_ITEMS_TEMPLATE,
@@ -394,6 +394,9 @@ class GoalState:
 
     def owner_items(self) -> list[Subgoal]:
         return [s for s in self.checked_subgoals() if s.status in ITEM_OWNER_STATUSES]
+
+    def waiting_items(self) -> list[Subgoal]:
+        return [s for s in self.checked_subgoals() if s.status == "waiting"]
 
     def render_items_block(self) -> str:
         """One line per checked subgoal; empty string when there are none."""
@@ -1266,20 +1269,21 @@ class GoalManager(GoalItemsMixin):
         settles the goal normally and is never counted. Both keys default to 0 (off): the counters
         still move, nothing pauses on them.
         """
+        hit = self._limit_hit(state, reason, tool_calls)
+        return self._pause_decision(hit[0], verdict, reason, hit[1]) if hit is not None else None
+
+    def _limit_hit(self, state: GoalState, reason: str, tool_calls: Optional[int]) -> Optional[tuple[str, str]]:
+        """Count this loop turn; ``(paused_reason, message)`` when the idle or stall limit is hit."""
         self._count_idle_turn(state, tool_calls)
         self._count_reject(state, reason)
         if (idle_limit := _goal_limit("idle_pause_after")) and state.idle_turns >= idle_limit:
-            return self._pause_decision(
-                f"idle: {state.idle_turns} continuations without a tool call", verdict, reason,
-                f"⏸ Goal paused — {state.idle_turns} continuation(s) in a row made no tool call: "
-                f"{reason} Re-scope with /goal set, or override with /goal resume.",
-            )
+            return (f"idle: {state.idle_turns} continuations without a tool call",
+                    f"⏸ Goal paused — {state.idle_turns} continuation(s) in a row made no tool call: "
+                    f"{reason} Re-scope with /goal set, or override with /goal resume.")
         if (stall_limit := _goal_limit("stall_pause_after")) and state.similar_rejects >= stall_limit:
-            return self._pause_decision(
-                f"stall: same judge reason {state.similar_rejects} times", verdict, reason,
-                f"⏸ Goal paused — the judge gave the same reason {state.similar_rejects} times in a "
-                f"row: {reason} Re-scope with /goal set, or override with /goal resume.",
-            )
+            return (f"stall: same judge reason {state.similar_rejects} times",
+                    f"⏸ Goal paused — the judge gave the same reason {state.similar_rejects} times in a "
+                    f"row: {reason} Re-scope with /goal set, or override with /goal resume.")
         return None
 
     def set(
@@ -1651,6 +1655,8 @@ class GoalManager(GoalItemsMixin):
         s = self._state
         if s is None:
             return False
+        if (s.waiting_reason or "").startswith(ITEM_WAIT_PREFIX):
+            return self._item_wait_holds(s)
         if s.waiting_on_session is not None:
             still = _session_waiting(s.waiting_on_session)
         elif s.waiting_on_pid is not None:
@@ -1929,6 +1935,8 @@ class GoalManager(GoalItemsMixin):
         if state is None or state.status != "active":
             return _decision(state.status if state else None, False, None, "inactive", "no active goal", "")
 
+        if multi_enabled():
+            self._wake_before_turn(state)
         # Parked on a live process or an unexpired deadline: quiesce without burning a turn.
         if self.is_waiting():
             return self._waiting_decision(state)

@@ -45,7 +45,9 @@ _ITEMS_BLOCKED_SENTENCE = (
     "If you are blocked on an item and need input from the user, say so clearly and stop.")
 _ITEMS_DECISION_SENTENCE = (
     "If an item needs a decision from the user, record it with goal_decision and continue "
-    "with the other items. Stop only when no item can move.")
+    "with the other items. If an item must wait for a time, a file, a job or another item, "
+    "record it with goal_wait and continue with the other items. Use goal_block only for an "
+    "obstacle that stays. Stop only when no item can move.")
 
 # With /goal add criteria: surfaced verbatim to the agent and to the judge.
 CONTINUATION_PROMPT_WITH_SUBGOALS_TEMPLATE = (
