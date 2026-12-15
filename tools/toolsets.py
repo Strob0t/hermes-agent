@@ -154,7 +154,7 @@ TOOLSETS = {
         "Model-facing goal loop: record goals with their own checks, report progress, submit a "
         "judged completion claim (opt-in goals.agent_tools, not in any default toolset)",
         ["goal_set", "goal_status", "goal_progress", "goal_claim",
-         "goal_decision", "goal_block"],
+         "goal_decision", "goal_block", "goal_wait"],
     ),
     "connections": _ts("Remote connector discovery, execution, and account authorization", ["manage_connections"]),
     "project": _ts("Desktop Projects — create/switch named workspaces (GUI sessions only)", ["desktop_project"]),

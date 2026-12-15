@@ -301,6 +301,8 @@ Every goal key in `~/.hermes/config.yaml`, with its default. With all defaults t
 | `goals.max_restart_resumes` | `3` | integer > 0 | Restart resumes of one goal before it is paused instead (read only with `resume_on_start: true`). |
 | `goals.requeue_during_compress` | `false` | `true`, `false` | A goal continuation that meets a manual `/compress` on the TUI path is queued and runs when the compress ends. Off = it is dropped. |
 | `goals.park_on_background` | `false` | `true`, `false` | With `goals.multi`: a continue verdict while the session owns a running background process parks the goal on that process (verdict `wait`). Off = the loop continues. |
+| `goals.wait.poll_seconds` | `300` | integer > 0 | With `goals.multi`: recheck interval of `goal_wait` items without an `at` trigger, when only waiting items are left. |
+| `goals.wait.job_log` | `""` | file path, or empty | File whose `\tEND\ttask=<id>` line fires a `job` trigger of a `goal_wait` item. Empty = the job trigger is off. |
 
 Webhook routes: a webhook turn has only the `hermes-webhook` toolset, with no `file` and no `terminal`.
 With `goals.judge.mode: verifier` and `goals.judge.verifier_fallback: none`, the fail-closed verifier must read files to give a `done` verdict.
