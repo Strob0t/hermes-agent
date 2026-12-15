@@ -24,7 +24,7 @@ from unittest.mock import patch
 DONE = ("done", "the check passed", False, None, False)
 
 GOAL_TOOL_NAMES = ("goal_set", "goal_status", "goal_progress", "goal_claim",
-                   "goal_decision", "goal_block")
+                   "goal_decision", "goal_block", "goal_wait")
 
 
 class HomeCase(unittest.TestCase):

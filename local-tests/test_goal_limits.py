@@ -244,7 +244,8 @@ class TestItems(_HomeCase):
 
         assert first["should_continue"] is True
         assert second["should_continue"] is False
-        assert mgr.state.paused_reason == "idle: 2 continuations without a tool call"
+        assert mgr.state.paused_reason == "goal items need the owner: a"
+        assert mgr.item("a").decision["source"] == "idle: 2 continuations without a tool call"
 
     def test_the_same_item_reason_pauses_the_item_loop(self):
         mgr = self._multi_manager(self.home, stall_pause_after=2)
@@ -253,7 +254,8 @@ class TestItems(_HomeCase):
             second = mgr.evaluate_after_turn("two", tool_calls=1)
 
         assert second["should_continue"] is False
-        assert mgr.state.paused_reason == "stall: same judge reason 2 times"
+        assert mgr.state.paused_reason == "goal items need the owner: a"
+        assert mgr.item("a").decision["source"] == "stall: same judge reason 2 times"
 
     def test_the_item_path_is_unchanged_without_the_keys(self):
         mgr = self._multi_manager(self.home)
