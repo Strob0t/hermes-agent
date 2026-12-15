@@ -34,7 +34,7 @@ export type SessionControlWaitBarrier =
   | { reason: string; target: string; type: 'session' }
   | { reason: string; target: number; type: 'pid' }
 
-export type SessionControlSubgoalStatus = 'blocked' | 'done' | 'open' | 'owner'
+export type SessionControlSubgoalStatus = 'blocked' | 'done' | 'open' | 'owner' | 'waiting'
 
 export interface SessionControlSubgoalDecision {
   options?: string[]
@@ -287,7 +287,7 @@ function parseWaitBarrier(value: unknown): SessionControlWaitBarrier | null {
   return null
 }
 
-const SUBGOAL_STATUSES = new Set<SessionControlSubgoalStatus>(['blocked', 'done', 'open', 'owner'])
+const SUBGOAL_STATUSES = new Set<SessionControlSubgoalStatus>(['blocked', 'done', 'open', 'owner', 'waiting'])
 
 function parseSubgoalDecision(value: unknown): SessionControlSubgoalDecision | null | undefined {
   if (value === null) {

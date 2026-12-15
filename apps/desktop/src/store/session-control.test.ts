@@ -112,6 +112,18 @@ describe('session-control store', () => {
     expect(parsed!.goal!.wait_barrier).toEqual({ reason: 'waiting for deploy', type: 'until', until_at: 1_700_000_200 })
   })
 
+  it('keeps a goal whose subgoal items include the backend status waiting', () => {
+    const items = [
+      { check: 'deploy is live', decision: null, id: 'a1', status: 'waiting', text: 'wait for deploy' },
+      { check: 'tests pass', decision: null, id: 'a2', status: 'done', text: 'write tests' }
+    ]
+
+    const parsed = parseSessionControlSnapshot({ ...FULL_SNAPSHOT, goal: { ...FULL_SNAPSHOT.goal, subgoal_items: items } })
+
+    expect(parsed?.goal).not.toBeNull()
+    expect(parsed!.goal!.subgoal_items).toEqual(items)
+  })
+
   it('parses a goal paused waiting on the user, as the backend sends it, into the waiting-on-you badge', () => {
     // `tui_gateway/methods_session_control.py::_safe_goal_snapshot`: a needs-user pause goes out as a
     // block (older parsers reject unknown verdicts); its state rides in paused_reason.

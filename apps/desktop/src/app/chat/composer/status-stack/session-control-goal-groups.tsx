@@ -126,7 +126,11 @@ export function GoalCriteriaGroups({ isBusy, items, onCopy, onRemove }: GoalCrit
       label: ctrl.criteriaGroupOwner,
       rows: indexed.filter(({ item }) => item.status === 'owner' || item.status === 'blocked')
     },
-    { key: 'open', label: ctrl.criteriaGroupOpen, rows: indexed.filter(({ item }) => item.status === 'open') },
+    {
+      key: 'open',
+      label: ctrl.criteriaGroupOpen,
+      rows: indexed.filter(({ item }) => item.status === 'open' || item.status === 'waiting')
+    },
     { key: 'done', label: ctrl.criteriaGroupDone, rows: indexed.filter(({ item }) => item.status === 'done') }
   ].filter(group => group.rows.length > 0)
 
