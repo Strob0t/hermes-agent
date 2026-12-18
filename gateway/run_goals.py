@@ -471,13 +471,7 @@ class GatewayGoalsMixin:
         if not decision.get("should_continue") or not prompt or source is None:
             return
         if getattr(source, "platform", None) == Platform.LOCAL:
-            # A local session's adapter FIFO has no reader: its turns are authority admissions.
-            # Commit the continuation there, as main's TUI chained it after the turn.
-            from gateway.session_automation import admit_route_wake
-            try:
-                await admit_route_wake(self, self._delivery_adapter_for(source), source, prompt, "goal-continuation")
-            except Exception:  # health: allow BLE001 -- best-effort like the FIFO enqueue below; traceback logged
-                logger.debug("goal continuation: local admission failed", exc_info=True)
+            await self._admit_local_goal_continuation(source, prompt, run_generation)
             return
         if getattr(source, "platform", None) == Platform.WEBHOOK:
             # A webhook turn is an authority admission and nothing reads its adapter FIFO, so a queued
@@ -498,6 +492,19 @@ class GatewayGoalsMixin:
                     self, adapter, _quick_key, self._synthetic_prompt_event(source, prompt), run_generation)
         except Exception as exc:
             logger.debug("goal continuation: enqueue failed: %s", exc)
+
+    async def _admit_local_goal_continuation(self, source: Any, prompt: str, run_generation: int | None) -> None:
+        """A local session's adapter FIFO has no reader: its turns are authority admissions. Commit the
+        continuation there, as main's TUI chained it after the turn. The verdict comes after the
+        answer was sent, so an input committed meanwhile is ahead of it in the FIFO."""
+        from gateway.run_post_turn import continuation_superseded
+        from gateway.session_automation import admit_route_wake
+        if continuation_superseded(self, self._session_key_for_source(source), run_generation):
+            return
+        try:
+            await admit_route_wake(self, self._delivery_adapter_for(source), source, prompt, "goal-continuation")
+        except Exception:  # health: allow BLE001 -- best-effort like the FIFO enqueue below; traceback logged
+            logger.debug("goal continuation: local admission failed", exc_info=True)
 
     # ── goals.resume_on_start — restart-interrupted goal turns ─────────
     async def _goal_turn_session_id(self, event: Any, source: Any) -> str:

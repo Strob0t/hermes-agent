@@ -9,8 +9,11 @@ next turn and the continuation queues behind it, as before. The callback slot is
 (``_POST_DELIVERY_CALLBACK_TIMEOUT_SECONDS``); a longer verifier outlives it and finds the session idle,
 see ``queue_goal_continuation``.
 
-Authority-admitted routes (local, webhook) and adapters that cannot push keep the inline hooks: their
-continuation is an admission the turn's settlement must see.
+A local (desktop) turn is an authority admission: the drain takes the slot off the local adapter
+(``session_ingress._take_post_delivery``) and fires it once the answer is published and sent
+(``fire_post_delivery``). Its continuation is an authority admission (``admit_route_wake``), queued
+behind any input committed meanwhile. Webhook routes and adapters that cannot push keep the inline
+hooks: a webhook finalizer waits for the continuation admission the turn's settlement must see.
 """
 from __future__ import annotations
 
@@ -35,7 +38,7 @@ DELIVERY_WAIT_SECONDS = 120.0
 
 
 def _deferring_adapter(runner: Any, source: Any) -> Any:
-    if getattr(source, "platform", None) in (Platform.LOCAL, Platform.WEBHOOK):
+    if getattr(source, "platform", None) == Platform.WEBHOOK:
         return None
     from gateway.wake import adapter_supports_push
     adapter = runner._delivery_adapter_for(source)
@@ -118,6 +121,16 @@ async def await_previous_post_turn(runner: Any, session_key: str) -> None:
             await _wait_hook_task(task)
 
 
+def continuation_superseded(runner: Any, session_key: str, run_generation: int | None) -> bool:
+    """After delivery a /stop or /new may have moved the session on: a newer turn then judges the
+    goal itself, so this verdict's continuation is dropped."""
+    if after_delivery.get() and run_generation is not None and not runner._is_session_run_current(
+            session_key, run_generation):
+        logger.info("goal continuation: a newer turn of %s owns the goal; dropping this one", session_key)
+        return True
+    return False
+
+
 def queue_goal_continuation(
     runner: Any, adapter: Any, session_key: str, event: Any, run_generation: int | None = None,
 ) -> None:
@@ -125,9 +138,7 @@ def queue_goal_continuation(
     released the session already (a verifier longer than the callback bound): a newer turn then
     judges the goal itself, so this verdict's continuation is dropped; an idle session starts it as
     its next turn, since nothing would drain the FIFO."""
-    if after_delivery.get() and run_generation is not None and not runner._is_session_run_current(
-            session_key, run_generation):
-        logger.info("goal continuation: a newer turn of %s owns the goal; dropping this one", session_key)
+    if continuation_superseded(runner, session_key, run_generation):
         return
     idle = (after_delivery.get() and session_key not in getattr(adapter, "_active_sessions", {session_key: None})
             and not runner._is_session_running(session_key))
