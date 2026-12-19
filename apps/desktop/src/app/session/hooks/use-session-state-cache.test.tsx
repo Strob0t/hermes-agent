@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { group } from '@/components/pane-shell/tree/model'
 import { $layoutTree, noteActiveTreeGroup } from '@/components/pane-shell/tree/store'
 import type { ChatMessage } from '@/lib/chat-messages'
+import { restorePendingClarifyToolCall } from '@/lib/chat-messages'
 import { purgeInFlightTurnJournals, resetInFlightTurnJournalStateForTests } from '@/lib/inflight-turn-journal'
+import { $clarifyRequests, clearClarifyRequest, setClarifyRequest } from '@/store/clarify'
 import { $activeGatewayProfile } from '@/store/profile'
 import {
   $activeSessionStoredIdRotation,
@@ -46,6 +48,7 @@ import {
 import { clearTranscriptTails, loadTranscriptTail } from '@/store/transcript-tail-cache'
 
 import { useSessionActions } from './use-session-actions'
+import { pendingClarifyToolPayload } from './use-session-actions/restore-pending-clarify'
 import { cachedSessionRow } from './use-session-actions/utils'
 import { useSessionStateCache } from './use-session-state-cache'
 
@@ -1496,6 +1499,49 @@ describe('useSessionStateCache — live publish provenance', () => {
     setActiveSessionId(null)
     setSelectedStoredSessionId(null)
     $sessionStates.set({})
+  })
+
+  it('re-arms a clarify parked before the view state when a reload paint drops its row', () => {
+    let cache!: Cache
+    setActiveSessionId('runtime-A')
+    setSelectedStoredSessionId('stored-A')
+    render(<PublishingHarness onReady={value => (cache = value)} />)
+
+    const request = {
+      questions: [{ choices: ['red', 'blue'], multiSelect: false, qid: 'q0', question: 'Which color?' }],
+      receivedAt: Date.now() / 1000,
+      requestId: 'srq-reload',
+      sessionId: 'runtime-A'
+    }
+
+    const user: ChatMessage = { id: 'u1', parts: [{ type: 'text', text: 'ask me' }], role: 'user' }
+
+    try {
+      act(() => {
+        setClarifyRequest(request)
+        cache.updateSessionState('runtime-A', state => {
+          const projection = restorePendingClarifyToolCall(state.messages, pendingClarifyToolPayload(request))
+
+          return { ...state, messages: projection.messages, streamId: projection.streamId, needsInput: true }
+        })
+        cache.updateSessionState(
+          'runtime-A',
+          state => ({ ...state, busy: false, messages: [user], streamId: null }),
+          'stored-A'
+        )
+      })
+
+      const pending = $messages
+        .get()
+        .flatMap(message => message.parts)
+        .filter(part => part.type === 'tool-call' && part.toolName === 'clarify' && part.result === undefined)
+
+      expect($clarifyRequests.get()['runtime-A']?.requestId).toBe('srq-reload')
+      expect(pending).toHaveLength(1)
+      expect(pending[0]).toMatchObject({ clarifyRequestId: 'srq-reload' })
+    } finally {
+      clearClarifyRequest('srq-reload', 'runtime-A')
+    }
   })
 
   it('does not repaint an equal-content resume even when the state carries a streamId', () => {

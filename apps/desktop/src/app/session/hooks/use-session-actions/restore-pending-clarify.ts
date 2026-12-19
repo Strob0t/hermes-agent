@@ -1,6 +1,13 @@
-import { type ChatMessage, type GatewayEventPayload, QUESTION_CARD_TOOLS } from '@/lib/chat-messages'
+import {
+  type ChatMessage,
+  type GatewayEventPayload,
+  QUESTION_CARD_TOOLS,
+  restorePendingClarifyToolCall
+} from '@/lib/chat-messages'
 import { $clarifyRequests, type ClarifyRequest, clearClarifyRequest } from '@/store/clarify'
 import type { SessionResumeResult } from '@/types/hermes'
+
+import type { ClientSessionState } from '../../../types'
 
 export interface PendingClarifyResumeState {
   authoritativeAbsent: boolean
@@ -63,6 +70,36 @@ export function pendingClarifyToolPayload(request: ClarifyRequest): GatewayEvent
     },
     tool_id: request.requestId
   }
+}
+
+/**
+ * Put the parked clarify back on a transcript paint that dropped its row. A replayed request can park
+ * before the session has a view state (page reload); the paint that follows replaces the row it seeded,
+ * and nothing else re-arms it, so the request stays parked with no card.
+ */
+export function rearmParkedClarify(sessionId: string, state: ClientSessionState): ClientSessionState {
+  const request = $clarifyRequests.get()[sessionId]
+
+  if (!request) {
+    return state
+  }
+
+  const hasRow = state.messages.some(message =>
+    message.parts.some(
+      part =>
+        part.type === 'tool-call' &&
+        QUESTION_CARD_TOOLS.has(part.toolName) &&
+        (part.result === undefined || part.clarifyRequestId === request.requestId)
+    )
+  )
+
+  if (hasRow) {
+    return state
+  }
+
+  const projection = restorePendingClarifyToolCall(state.messages, pendingClarifyToolPayload(request))
+
+  return { ...state, messages: projection.messages, needsInput: true, streamId: state.streamId ?? projection.streamId }
 }
 
 /** Drop the pre-hydration request-id row without copying the other messages.

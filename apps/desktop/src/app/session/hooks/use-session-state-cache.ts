@@ -45,6 +45,7 @@ import { migrateVoiceSpokenLines } from '@/store/voice-spoken-lines'
 import type { ClientSessionState } from '../../types'
 import { SessionStateCache } from '../session-state-cache'
 
+import { rearmParkedClarify } from './use-session-actions/restore-pending-clarify'
 import {
   invalidatePersistedDisplayTranscriptAuthority,
   suppressTranscriptForView,
@@ -545,7 +546,8 @@ export function useSessionStateCache({
       // the param was always a fresh spread, so every call looked like a
       // change — including periodic ~1/s session.info heartbeats that churn
       // $sessionStates and its computed atoms on every tick.
-      const next = updater(previous)
+      const updated = updater(previous)
+      const next = updated.messages === previous.messages ? updated : rearmParkedClarify(sessionId, updated)
 
       // If the updater returned the same reference, nothing changed for this
       // session — skip the store write, publishSessionState, and view sync.
