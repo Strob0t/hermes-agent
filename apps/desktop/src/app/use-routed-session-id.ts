@@ -8,7 +8,13 @@ import { routeSessionId } from './routes'
  *  (`routeSessionId` reads that state). A tile passes its own session: a tile
  *  IS its session, no route involved. */
 export function useRoutedSessionId(pathname: string, tileSessionId?: null | string): null | string {
-  useStore($diskPluginsScanPending)
+  const scanPending = useStore($diskPluginsScanPending)
 
-  return tileSessionId === undefined ? routeSessionId(pathname) : tileSessionId
+  return tileSessionId === undefined ? readRoutedSessionId(pathname, scanPending) : tileSessionId
+}
+
+/** `scanPending` is an argument only so the React Compiler keys its memo on it:
+ *  `routeSessionId` reads the scan state from the store, out of the compiler's view. */
+function readRoutedSessionId(pathname: string, _scanPending: boolean): null | string {
+  return routeSessionId(pathname)
 }
