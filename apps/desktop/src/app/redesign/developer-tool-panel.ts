@@ -670,11 +670,13 @@ export function toggleDeveloperToolPanel(): boolean {
   return true
 }
 
-/** Whether the Portal Overview tab is currently visible in the right side panel (or narrow sheet). */
+/** Whether the Portal Overview tab is currently on screen in the right side panel (or narrow sheet):
+ *  visible, or the tab its zone paints in place of an active tab that can't show (HADESK-447), as
+ *  `$developerToolShown` reads it. `$developerToolShown` is listed only to re-run on the same inputs. */
 export const $overviewPaneVisible = computed(
-  [$portalShell, $paneVisible(OVERVIEW_PANE_ID), $narrowViewport, $narrowOverlayPaneIds],
-  (portal, dockedVisible, narrow, overlays) =>
-    portal && (narrow ? overlays.has(OVERVIEW_PANE_ID) : dockedVisible)
+  [$portalShell, $paneVisible(OVERVIEW_PANE_ID), $developerToolShown, $narrowViewport, $narrowOverlayPaneIds],
+  (portal, _docked, _shown, narrow, overlays) =>
+    portal && (narrow ? overlays.has(OVERVIEW_PANE_ID) : painted(OVERVIEW_PANE_ID))
 )
 
 /** Key of the contribution currently displayed in the open Overview pane, or null when Overview is
@@ -727,7 +729,8 @@ export function toggleOverviewPane(targetPaneId?: string): boolean {
     return true
   }
 
-  if (isPaneVisible(OVERVIEW_PANE_ID) && !switchingTarget) {
+  // On screen as a stand-in counts as shown: the first press hides it (HADESK-447).
+  if (painted(OVERVIEW_PANE_ID) && !switchingTarget) {
     if (!hideDeveloperToolPanel(OVERVIEW_PANE_ID)) {
       closeOverviewPane()
       setTreePaneHidden(OVERVIEW_PANE_ID, true)
