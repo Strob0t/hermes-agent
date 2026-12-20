@@ -137,8 +137,8 @@ export interface SessionStatusDotProps {
 export function SessionStatusDot({ storedSessionId, session, branchStem, className }: SessionStatusDotProps) {
   // Subscribe to the shared color map for reactivity; sessionColorFor falls
   // back to the resolver for a session outside the recents page.
-  useStore($sessionColorById)
-  const color = sessionColorFor(session) ?? null
+  const colorById = useStore($sessionColorById)
+  const color = readSessionColor(session, colorById)
 
   // Selector, not a plain useStore: the map is rebuilt whenever any session's
   // status changes, but a given dot only repaints when ITS OWN state flips.
@@ -147,6 +147,12 @@ export function SessionStatusDot({ storedSessionId, session, branchStem, classNa
   )
 
   return <SessionStatusDotView branchStem={branchStem} className={className} color={color} state={dotState} />
+}
+
+/** `colorById` is an argument only so the React Compiler keys its memo on it:
+ *  `sessionColorFor` reads the color stores, out of the compiler's view. */
+function readSessionColor(session: SessionStatusDotProps['session'], _colorById: Record<string, string>): null | string {
+  return sessionColorFor(session) ?? null
 }
 
 export interface SessionStatusDotViewProps extends Pick<SessionStatusDotProps, 'branchStem' | 'className'> {

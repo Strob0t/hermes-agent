@@ -30,17 +30,22 @@ export const routingQueryKey = (scope: ProfileScope) =>
     getApiRequestConnection() ?? 'local'
   ] as const
 
+/** The profile and connection are arguments only so the React Compiler keys its memo on them:
+ *  `routingQueryKey` reads the request scope from the store, out of the compiler's view. */
+const liveRoutingQueryKey = (scope: ProfileScope, _profile: string, _connectionId: null | string) =>
+  routingQueryKey(scope)
+
 // A backend older than the routing endpoint answers 404: a missing capability, not a failure to retry.
 const isMissingEndpoint = (error: unknown) => /\b404\b/.test(error instanceof Error ? error.message : String(error))
 
 /** The owner's delegation routing (backend, route blocks, registered backends), shared by every row of the page.
  *  `null` data = the backend has no routing endpoint, so the page keeps its pre-routing shape. */
 export function useDelegationRouting(scope: ProfileScope) {
-  useStore($activeProfile)
-  useStore($activeConnectionId)
+  const activeProfile = useStore($activeProfile)
+  const activeConnectionId = useStore($activeConnectionId)
 
   return useQuery({
-    queryKey: routingQueryKey(scope),
+    queryKey: liveRoutingQueryKey(scope, activeProfile, activeConnectionId),
     queryFn: async (): Promise<DelegationRouting | null> => {
       try {
         return await getDelegationRouting(scope)

@@ -46,6 +46,7 @@ export function AgentOrb({
   size
 }: AgentOrbProps) {
   const storedAvatars = useStore($portalAgentAvatars)
+  // usestore-stale-allow: the compiler bails out on AgentOrb (sp1 audit); resolvePortalAgentAvatar runs each render
   useStore($portalAgentPhotos)
   const profileColors = useStore($profileColors)
   const resolved = resolvePortalAgentAvatar(

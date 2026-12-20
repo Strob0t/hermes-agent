@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { $widgetIntentMaxChars, DEFAULT_WIDGET_INTENT_MAX_CHARS, setWidgetIntentMaxCharsFromConfig } from '@/store/widget-intent'
+
 import {
   collectThemeBridge,
   directiveFrameHeight,
@@ -13,8 +15,6 @@ import {
   themePrelude,
   withInlineChrome
 } from './inline-preview-directive'
-
-import { $widgetIntentMaxChars, DEFAULT_WIDGET_INTENT_MAX_CHARS, setWidgetIntentMaxCharsFromConfig } from '@/store/widget-intent'
 
 describe('directiveFrameHeight', () => {
   it('returns null (auto-size) when absent or garbage', () => {

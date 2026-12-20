@@ -3,7 +3,6 @@ import { memo, useCallback, useState } from 'react'
 import { queueKickoffIfSessionBusy } from '@/app/session/hooks/use-prompt-actions/queue-if-busy'
 import type { SubmitTextOptions } from '@/app/session/hooks/use-prompt-actions/utils'
 import { StatusControlRow } from '@/components/chat/status-control-row'
-import { StatusRow } from '@/components/chat/status-row'
 import { StatusSection } from '@/components/chat/status-section'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
@@ -39,8 +38,8 @@ import {
   type SessionControlGoal
 } from '@/store/session-control'
 
-import { GoalCriteriaHeader, GoalCriteriaList } from './session-control-goal-groups'
 import { GOAL_STATE_ICON_CLASS, GOAL_STATE_LABEL_KEY, goalActionState, goalDisplayState } from './goal-display-state'
+import { GoalCriteriaHeader, GoalCriteriaList } from './session-control-goal-groups'
 import type { ConfirmState } from './session-control-utils'
 
 interface GoalSectionProps {
