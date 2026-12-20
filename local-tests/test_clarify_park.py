@@ -7,6 +7,7 @@ Real gateway runtime, authority, local adapter and SQLite; only the model call i
 real clarify tool through the turn's real ``TurnRunner`` callback.
 """
 import asyncio
+import inspect
 import json
 import time
 from dataclasses import replace
@@ -16,6 +17,25 @@ import pytest
 import pytest_asyncio
 
 from gateway.run import GatewayRunner
+
+
+# Copied from tests/waiting.py: the image does not ship the tests package.
+def _timed_out(what, timeout):
+    return AssertionError(f"timed out after {timeout}s waiting for {what or 'the condition'}")
+
+
+async def async_wait_until(predicate, timeout=10.0, interval=0.01, what=None):
+    deadline = time.monotonic() + timeout
+    while True:
+        value = predicate()
+        if inspect.isawaitable(value):
+            value = await value
+        if value:
+            return value
+        if time.monotonic() >= deadline:
+            raise _timed_out(what, timeout)
+        await asyncio.sleep(interval)
+
 
 ASK = 'ASK '
 PRODUCER = 'park-test'
@@ -130,7 +150,6 @@ class _Gateway:
         return [row for row in self.rows(sid) if 'clarify-answer' in row.request_id]
 
     async def settled(self, sid, count):
-        from tests.waiting import async_wait_until
         def done():
             rows = self.rows(sid)
             return len(rows) >= count and all(row.status == 'terminal' for row in rows)
@@ -273,7 +292,6 @@ async def test_viewer_attached_at_ask_time_keeps_old_path(gateway):
     await gateway.watch(sid)
     route = gateway.authority.sessions[sid].route
     task = asyncio.ensure_future(gateway.produce(sid, 'Pick a colour', 'p1'))
-    from tests.waiting import async_wait_until
     await async_wait_until(lambda: clarify_mod.get_pending_for_session(route, include_choice_prompts=True),
                            timeout=30, what='the blocking clarify card')
     assert gateway.parked(sid) == ()
