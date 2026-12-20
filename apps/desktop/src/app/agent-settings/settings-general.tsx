@@ -420,6 +420,7 @@ export function PortalAvatarRow({ owner, label }: PortalAppearanceProps) {
   const { t } = useI18n()
   const { connectionId, profile } = owner
   const storedAvatars = useStore($portalAgentAvatars)
+  // usestore-stale-allow: the compiler bails out on this component (sp1 audit); resolvePortalAgentAvatar runs each render
   useStore($portalAgentPhotos)
   const colors = useStore($profileColors)
   const [picker, setPicker] = useState<'artwork' | 'pet' | null>(null)

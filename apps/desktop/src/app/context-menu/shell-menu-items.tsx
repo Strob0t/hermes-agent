@@ -56,9 +56,9 @@ function useTabStripToggleAction(primaryOnly: boolean): (() => void) | null {
   const narrow = useStore($narrowViewport)
   const revealsHidden = useStore($layoutEditRevealsHidden)
   const routeCollapsed = useStore($routeCollapsedPanes)
-  useStore($activeTreeGroup)
-  useStore($hoveredTreeGroup)
-  useStore($registryVersion)
+  const activeGroup = useStore($activeTreeGroup)
+  const hoveredGroup = useStore($hoveredTreeGroup)
+  const registryVersion = useStore($registryVersion)
 
   if (primaryOnly) {
     return null
@@ -74,13 +74,13 @@ function useTabStripToggleAction(primaryOnly: boolean): (() => void) | null {
     return null
   }
 
-  const target = tabStripTargetGroup()
+  const target = readTabStripTarget(activeGroup, hoveredGroup)
 
   if (!target) {
     return null
   }
 
-  const registered = registry.getArea('panes')
+  const registered = readRegisteredPanes(registryVersion)
   const paneFor = (id: string) => registered.find(c => c.id === id)
   const memoryKey = workspaceScopeKey(workspaceMode, workspaceOwnerKey)
   const { activeId: active, shown } = resolveDisplayedGroupPanes(target, {
@@ -110,6 +110,18 @@ function useTabStripToggleAction(primaryOnly: boolean): (() => void) | null {
   }
 
   return () => void toggleGroupTabStrip(target, { active, paneFor, shown })
+}
+
+/** The group ids are arguments only so the React Compiler keys its memo on them:
+ *  `tabStripTargetGroup` reads the active and hovered group from the store, out of the compiler's view. */
+function readTabStripTarget(_activeGroup: null | string, _hoveredGroup: null | string) {
+  return tabStripTargetGroup()
+}
+
+/** `registryVersion` is an argument only so the React Compiler keys its memo on it:
+ *  the registry is read imperatively, out of the compiler's view. */
+function readRegisteredPanes(_registryVersion: number) {
+  return registry.getArea('panes')
 }
 
 /** Bare right-click on app chrome: the window verbs (the old shell fallback). */

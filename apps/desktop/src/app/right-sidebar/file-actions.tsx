@@ -65,13 +65,11 @@ export function FileEntryContextMenu({ children, isDirectory, name, path, relati
   const m = t.fileMenu
   // Subscribe reactively so menu items update when switching connections/profiles
   // or when `/api/status` confirms remote `fs_rename` support.
-  useStore($connection)
+  const connection = useStore($connection)
   const remoteRenameMap = useStore($remoteFsRenameByKey)
   // Reveal and Delete (OS Trash) stay local-only; Rename is enabled locally and
   // in remote/browser mode once the active gateway advertises `fs_rename: true`.
-  const localFs = !isDesktopFsRemoteMode()
-  const canRename = canRenameDesktopFiles(remoteRenameMap)
-  const remoteDownload = shouldOfferRemoteFileDownload(isDirectory)
+  const { canRename, localFs, remoteDownload } = fileMenuModes(isDirectory, remoteRenameMap, connection)
   const target: FileActionTarget = { isDirectory, name, path }
   const revealLabel = pickRevealLabel(m.revealFinder, m.revealExplorer, m.revealFileManager)
 
@@ -113,6 +111,20 @@ export function FileEntryContextMenu({ children, isDirectory, name, path, relati
       </ContextMenuContent>
     </ContextMenu>
   )
+}
+
+/** `connection` is an argument only so the React Compiler keys its memo on it:
+ *  the desktop-fs helpers read the connection from the store, out of the compiler's view. */
+function fileMenuModes(
+  isDirectory: boolean,
+  remoteRenameMap: ReturnType<typeof $remoteFsRenameByKey.get>,
+  _connection: ReturnType<typeof $connection.get>
+) {
+  return {
+    canRename: canRenameDesktopFiles(remoteRenameMap),
+    localFs: !isDesktopFsRemoteMode(),
+    remoteDownload: shouldOfferRemoteFileDownload(isDirectory)
+  }
 }
 
 /** Mounted once near the app root: the delete confirm dialog for shared file

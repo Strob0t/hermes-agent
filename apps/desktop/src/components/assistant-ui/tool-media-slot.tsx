@@ -18,7 +18,8 @@ import {
   type ToolCallLike,
   type ToolMediaFile,
   type ToolMediaRendererContribution,
-  type ToolMediaRendererProps
+  type ToolMediaRendererProps,
+  type ToolOwnership
 } from '@/lib/tool-media-renderers'
 import { $gateway } from '@/store/gateway'
 import { $connection } from '@/store/session'
@@ -97,7 +98,7 @@ const ClaimedToolMediaSlot: FC<{ children: ReactNode; claims: readonly Contribut
   const gateway = useStore($gateway)
   const entry = entries[toolMediaOwnerKey(sessionId)]
   // Re-resolve when a plugin record (enable state, package) changes.
-  useStore($pluginRecords)
+  const pluginRecords = useStore($pluginRecords)
 
   useEffect(() => {
     if (producer) {
@@ -118,13 +119,7 @@ const ClaimedToolMediaSlot: FC<{ children: ReactNode; claims: readonly Contribut
   }, [claims, ready])
 
   const claim =
-    producer?.toolName && ready
-      ? resolveToolMediaClaim(claims, producer.toolName, {
-          onRefused: warnRefused,
-          owners: ready,
-          packageOf: packageOfContributionSource
-        })
-      : null
+    producer?.toolName && ready ? resolveClaim(claims, producer.toolName, ready, pluginRecords) : null
 
   // A claimed tool nobody owns yet may belong to an MCP server that has not
   // connected: re-read ownership on a bounded backoff, keeping this answer.
@@ -199,6 +194,21 @@ const ToolMediaLeaf: FC<{
       toolName={producer.toolName ?? ''}
     />
   )
+}
+
+/** `pluginRecords` is an argument only so the React Compiler keys its memo on it:
+ *  `packageOfContributionSource` reads the plugin records, out of the compiler's view. */
+function resolveClaim(
+  claims: readonly Contribution[],
+  toolName: string,
+  owners: ReadonlyMap<string, ToolOwnership>,
+  _pluginRecords: unknown
+): Contribution | null {
+  return resolveToolMediaClaim(claims, toolName, {
+    onRefused: warnRefused,
+    owners,
+    packageOf: packageOfContributionSource
+  })
 }
 
 function claimsTool(claims: readonly Contribution[], toolName: string): boolean {

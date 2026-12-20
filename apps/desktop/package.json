@@ -61,7 +61,7 @@
     "test:desktop:fresh": "node scripts/test-desktop.mjs fresh",
     "test:desktop:lifecycle": "node scripts/test-desktop.mjs lifecycle",
     "typecheck": "node scripts/typecheck.mjs",
-    "lint": "node ../../scripts/ci/oxlint-check.mjs src/ electron/ e2e/",
+    "lint": "node ../../scripts/ci/oxlint-check.mjs src/ electron/ e2e/ && node ../../scripts/ci/usestore-stale-check.mjs",
     "lint:fix": "oxlint --fix src/ electron/ e2e/",
     "fmt": "oxfmt --write 'src/**/*.{ts,tsx}' 'electron/**/*.ts' 'vite.config.ts'",
     "fix": "pnpm run lint:fix && pnpm run fmt",

@@ -294,13 +294,21 @@ function ReviewPinnedChat() {
 /** A chat's title from every slice the sidebar has loaded (recents, cron, messaging, unlisted rows,
  *  and the project tree, where an older tile's row often lives), re-read when any of them lands. */
 function useLoadedSessionTitle(storedSessionId: null | string): null | string {
-  useStore($sessions)
-  useStore($cronSessions)
-  useStore($messagingSessions)
-  useStore($unlistedSessionOwnerRows)
-  useStore($projectTree)
+  const sessions = useStore($sessions)
+  const cronSessions = useStore($cronSessions)
+  const messagingSessions = useStore($messagingSessions)
+  const unlistedRows = useStore($unlistedSessionOwnerRows)
+  const projectTree = useStore($projectTree)
 
-  const row = storedSessionId ? loadedSessionRow(storedSessionId) : undefined
+  return storedSessionId
+    ? loadedTitle(storedSessionId, [sessions, cronSessions, messagingSessions, unlistedRows, projectTree])
+    : null
+}
+
+/** `slices` is an argument only so the React Compiler keys its memo on them:
+ *  `loadedSessionRow` reads the session lists from the stores, out of the compiler's view. */
+function loadedTitle(storedSessionId: string, _slices: readonly unknown[]): null | string {
+  const row = loadedSessionRow(storedSessionId)
 
   return row ? sessionTitle(row) : null
 }

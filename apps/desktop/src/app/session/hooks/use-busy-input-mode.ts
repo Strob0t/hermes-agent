@@ -29,6 +29,7 @@ export function useBusyInputMode({
   const profile = useStore($activeGatewayProfile)
   const gatewayState = useStore($gatewayState)
   // A public connection's wire is known only at its gateway.ready; re-read ownership then.
+  // usestore-stale-allow: serverOwnsComposerQueue is read un-memoized each render (sp1 audit)
   useStore($connectionWires)
 
   const route = storedSessionId

@@ -407,6 +407,7 @@ export function useProjectTree(cwd: string): UseProjectTreeResult {
   const connectionKey = desktopFsCacheKey(connection)
   // Subscribed so a toggle re-renders the header; the roots list itself is read
   // through showsIgnoredFiles so every caller shares one resolver.
+  // usestore-stale-allow: the compiler bails out on this hook (sp1 audit); showsIgnoredFiles runs each render
   useStore($showIgnoredRoots)
 
   const effectiveCwd = state.cwd === cwd && state.resolvedCwd ? state.resolvedCwd : cwd

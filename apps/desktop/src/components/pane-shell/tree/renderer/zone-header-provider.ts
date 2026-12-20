@@ -34,6 +34,7 @@ export interface ZoneHeaderChrome {
 export type ZoneHeaderHook = (node: GroupNode, zone: ZoneStripInput) => ZoneHeaderChrome
 
 const useSharedStrip: ZoneHeaderHook = (node, zone) => {
+  // usestore-stale-allow: memo keys on the zone literal that the uncompiled TreeGroup makes each render (sp1 audit)
   useStore($tabStripDefault)
 
   return {

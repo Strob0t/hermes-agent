@@ -213,6 +213,7 @@ export function DesktopOnboardingOverlay({
   const { t } = useI18n()
   const onboarding = useStore($desktopOnboarding)
   const boot = useStore($desktopBoot)
+  // usestore-stale-allow: the compiler bails out on this component (sp1 audit); the read runs each render
   useStore($onboardingSurfaces)
   const guidePhase = useStore($setupGuidePhase)
   const guideSuspended = useStore($guideSuspended)
@@ -220,6 +221,7 @@ export function DesktopOnboardingOverlay({
   const setupGuide = useStore($setupGuideOnboarding)
   const onCompletedRef = useRef(onCompleted)
   onCompletedRef.current = onCompleted
+  // usestore-stale-allow: the compiler bails out on this component (sp1 audit); the id is a useMemo dep
   useStore($gateway)
   const connectionId = activeGatewayConnectionId()
 
@@ -605,7 +607,7 @@ const NOUS_FALLBACK: OAuthProvider = {
   status: { logged_in: false }
 }
 
-const SHOW_ALL_KEY = 'hermes-onboarding-show-all-v1'
+const SHOW_ALL_KEY = 'hermes-onboarding-show-all-v1' // secret-scan: ignore
 
 const readShowAll = () => {
   try {

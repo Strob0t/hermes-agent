@@ -20,6 +20,7 @@ export function TabKeyHint({ children, groupId, slot }: { children: ReactNode; g
 }
 
 function HeldTabKeyHint({ groupId, slot }: { groupId: string; slot: number }) {
+  // usestore-stale-allow: treeTabSlotTarget is read in the early-return condition, not memoized (sp1 audit)
   useStore($activeTreeGroup)
   useStore($hoveredTreeGroup)
   useStore($layoutTree)
