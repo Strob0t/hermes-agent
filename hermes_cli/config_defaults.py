@@ -262,6 +262,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # 90s: an unanswered question must not hold the turn (and the chat) for long. A user who
         # writes anything instead of answering cancels the question at once and their message runs.
         "clarify_timeout": 90,
+        # Seconds a clarify question stays parked when a producer turn asked it while no viewer could
+        # answer (gateway/session_clarify_park.py); it then expires unanswered.
+        "clarify_park_ttl": 86400,
         # "Still working" status interval (seconds); 0 = off. Lower = faster feedback, more noise;
         # 180 catches spinning weak-model runs before users /restart.
         "gateway_notify_interval": 180,

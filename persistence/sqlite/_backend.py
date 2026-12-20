@@ -74,6 +74,7 @@ CAPABILITY_ATTRIBUTES: tuple[str, ...] = (
     "hosted_room_policy",
     "hosted_room_attachments",
     "health",
+    "parked_clarify",
 )
 
 # Facts of a per-file SQLite store, which offers the physical admin capability; every flag a repository earns by its

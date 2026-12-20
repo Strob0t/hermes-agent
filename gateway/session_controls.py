@@ -840,7 +840,9 @@ class AuthorityConnection:
                 opening.release()
         from gateway.session_connections import pending_connection
         from gateway.session_queue_hold import queue_held
+        from gateway.session_clarify_park import rehydrate_parked
         from gateway.session_server_requests import open_requests
+        rehydrate_parked(self.authority, snapshot.handle.ref.session_id)
         history, display = list(snapshot.history), {}
         if params.get('display_projection'):
             # A micro-compaction merge stays in ``messages`` (an undo target); its originals are what shows.
@@ -904,7 +906,9 @@ class AuthorityConnection:
         epoch = params.get('replay_epoch')
         if type(sequence) is not int or sequence < 0 or (epoch is not None and not isinstance(epoch, str)):
             raise AuthorityRefusal('invalid_params')
+        from gateway.session_clarify_park import rehydrate_parked
         from gateway.session_server_requests import open_requests
+        rehydrate_parked(self.authority, ref.session_id)
         stream = self.authority.sessions[ref.session_id].event_stream
         replay = stream.since(epoch, sequence)
         # A read by a viewer holding the session (clarify recovery), or one this connection itself

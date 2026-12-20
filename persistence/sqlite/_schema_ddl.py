@@ -492,6 +492,19 @@ CREATE TABLE IF NOT EXISTS resumable_subagents (
     expires_at REAL
 );
 
+-- Clarify questions parked while no viewer could answer (persistence.conversation.parked_clarify). The answer is
+-- never stored here: it is admitted into the transcript as a user message.
+CREATE TABLE IF NOT EXISTS parked_clarify (
+    request_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    params_json TEXT NOT NULL,
+    qids_json TEXT NOT NULL,
+    asked_at REAL NOT NULL,
+    expires_at REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    settled_at REAL
+);
+
 CREATE INDEX IF NOT EXISTS idx_sessions_source ON sessions(source);
 CREATE INDEX IF NOT EXISTS idx_sessions_source_id ON sessions(source, id);
 CREATE INDEX IF NOT EXISTS idx_sessions_parent ON sessions(parent_session_id);
@@ -512,6 +525,7 @@ CREATE INDEX IF NOT EXISTS idx_session_model_usage_session ON session_model_usag
 CREATE INDEX IF NOT EXISTS idx_session_model_usage_model ON session_model_usage(model);
 CREATE INDEX IF NOT EXISTS idx_async_delegations_delivery
     ON async_delegations(delivery_state, completed_at);
+CREATE INDEX IF NOT EXISTS idx_parked_clarify_open ON parked_clarify(status, session_id, asked_at);
 """
 
 # These state_meta indexes read ``value``; create_state_meta_value_indexes builds them after _reconcile_columns.

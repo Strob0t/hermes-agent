@@ -31,8 +31,8 @@ _POLL_S = 0.25
 
 
 class _Pending:
-    __slots__ = ("declined", "delivered", "error", "event", "events", "locked", "method", "params", "qids", "recipients",
-                 "replay", "replayed", "result", "session_id", "target", "value")
+    __slots__ = ("declined", "delivered", "error", "event", "events", "locked", "method", "on_settle", "params", "qids",
+                 "recipients", "replay", "replayed", "result", "session_id", "target", "value")
 
     def __init__(self, session_id, qids=None, events=None, method=None, params=None, replay=True, target=None):
         self.event = threading.Event()
@@ -62,6 +62,8 @@ class _Pending:
         self.declined = set()
         # Whether any viewer was attached while it waited (a parked request goes out by ``open_requests``).
         self.delivered = False
+        # A parked request (:func:`park`) has no waiting thread: its settlement is handed to this callback.
+        self.on_settle = None
 
 
 _lock = threading.Lock()
@@ -174,6 +176,7 @@ def resolve(frame, *, session_ok=lambda session_id, events: True, answered=None,
         except Exception:  # health: allow BLE001 -- observing an answer never changes its settlement
             logger.debug("answered() failed for %s", frame["id"], exc_info=True)
     pending.event.set()
+    _settle_parked(frame["id"], pending)
     return _log_resolve(frame["id"], kind, pending, settled=True)
 
 
@@ -268,7 +271,53 @@ def lock_answer(request_id, question_id, answer, *, session_ok=lambda session_id
             pending.result = settle_batch(pending.locked, ended="submitted")
     if not remaining:
         pending.event.set()
+        _settle_parked(request_id, pending)
     return remaining
+
+
+def park(events, session_id, method, params, *, qids, on_settle, request_id=None):
+    """Open a replayable batch request no thread waits on: it goes out to the viewers attached now and
+    replays to the next one (``open_requests``) until a viewer settles it, which calls
+    ``on_settle(request_id, result)`` and withdraws it everywhere (``request.cancel reason: resolved``),
+    or :func:`drop_parked` removes it. ``request_id`` re-opens a stored request under its own id (a
+    restart); an id already open is kept. Returns the request id."""
+    request_id = request_id or f"srq-{uuid.uuid4().hex[:12]}"
+    pending = _Pending(session_id, qids, events, method, {"session_id": session_id, **params}, True)
+    pending.on_settle = on_settle
+    # Only answers or an explicit cancel end it (the replayed-batch rule in :func:`resolve`); with no
+    # recipients a decline never counts, so a viewer that cannot render it leaves it for the next.
+    pending.replayed = True
+    with _lock:
+        if request_id in _open:
+            return request_id
+        _open[request_id] = pending
+    events.fanout.write({"jsonrpc": "2.0", "id": request_id, "method": method, "params": pending.params})
+    return request_id
+
+
+def drop_parked(request_id, reason="timeout") -> bool:
+    """Remove a parked request without an answer and tell its renderers (``request.cancel``)."""
+    with _lock:
+        pending = _open.get(request_id)
+        if pending is None or pending.on_settle is None or pending.events is None:
+            return False
+        del _open[request_id]
+    with contextlib.suppress(Exception):
+        pending.events.publish(pending.session_id, {"id": request_id, "method": pending.method, "reason": reason},
+                               event_type="request.cancel")
+    return True
+
+
+def _settle_parked(request_id, pending) -> None:
+    if pending.on_settle is None:
+        return
+    with contextlib.suppress(Exception):
+        pending.events.publish(pending.session_id, {"id": request_id, "method": pending.method, "reason": "resolved"},
+                               event_type="request.cancel")
+    try:
+        pending.on_settle(request_id, pending.result)
+    except Exception:  # health: allow BLE001 -- the viewer's answer frame gets no reply; the failure is logged
+        logger.exception("parked request %s: settle failed", request_id)
 
 
 def _ask(events, session_id, method, params, *, cancelled, timeout, qids=None, replay=True, target=None,

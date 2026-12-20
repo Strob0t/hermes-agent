@@ -14,6 +14,7 @@ from ..authority.coordination import CoordinationRepository
 from ..authority.runtime import SessionRuntimeRepository
 from ..conversation.lineage import LineageRepository
 from ..conversation.messages import MessageRepository
+from ..conversation.parked_clarify import ParkedClarifyRepository
 from ..conversation.search import SessionSearch
 from ..conversation.sessions import SessionRepository
 from ..conversation.usage import UsageAnalytics, UsageRepository
@@ -69,6 +70,7 @@ class PersistenceStore(Protocol):
     maintenance: SessionMaintenance
     state_meta: StateMetaRepository
     profile_identity: ProfileIdentityRepository
+    parked_clarify: ParkedClarifyRepository
 
     def serves_same_store(self, other: PersistenceStore) -> bool:
         """Whether ``other`` serves the same store as this handle, the same generation of it included: a write through

@@ -48,6 +48,10 @@ class ClarifyRequestParams(ServerRequestParams):
     # A plugin command's ``ctx.ask_choice``: the ``ask_owner`` its ``slash.exec`` carried, so the viewer
     # that ran it answers it on the command's waiter, not in the turn's clarify (absent: the turn's own).
     owner: str | None = None
+    # A question a producer turn asked while no viewer could answer (gateway/session_clarify_park.py): its
+    # answer arrives as a new user message, since the turn that asked it has ended.
+    parked: bool | None = None
+    asked_at: float | None = None
 
 
 class ClarifyResult(Result):

@@ -12723,6 +12723,30 @@
             ],
             "default": null,
             "title": "Owner"
+          },
+          "parked": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Parked"
+          },
+          "asked_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Asked At"
           }
         },
         "required": [

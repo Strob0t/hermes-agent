@@ -113,21 +113,31 @@ class LocalSessionAdapter(BasePlatformAdapter):
         return await super().send_clarify(chat_id, question, choices, clarify_id, session_key, metadata)
 
     def _unanswerable_clarify(self, chat_id):
-        """Why no one can answer a question asked in this chat now, or None to ask it.
+        """Why no one can answer a question asked in this chat now, or None to ask it."""
+        kind = self._clarify_blocker(chat_id)
+        return None if kind is None else _CLARIFY_BLOCKERS[kind]
+
+    def parkable_clarify(self, chat_id):
+        """A producer turn's question no viewer can answer now: parked for the next viewer
+        (gateway/session_clarify_park.py) instead of declined. Rooms and forwards still decline."""
+        return self._clarify_blocker(chat_id) == 'no_viewer'
+
+    def _clarify_blocker(self, chat_id):
+        """The kind of reason no one can answer a question asked in this chat now, or None.
 
         Hosted rooms (controls expose approvals only) and forwarded A2A conversations (the
         author is a remote peer with no prompt surface) never have an answering viewer. Any
         other chat can be answered by an attached viewer holding ``session:respond``; with none
-        attached, a producer turn (Bot Chat DM, plugin/heartbeat injection) declines, while a
-        viewer's own turn keeps waiting so its author can re-attach and answer."""
+        attached, a producer turn (Bot Chat DM, plugin/heartbeat injection) has no one to ask,
+        while a viewer's own turn keeps waiting so its author can re-attach and answer."""
         policy = self.policies.get(chat_id)
         if policy is None:
             return None
         from gateway.session_a2a import is_forward_policy
         if policy.source == 'bot_room':
-            return 'Clarification is unavailable in hosted rooms'
+            return 'room'
         if is_forward_policy(policy):
-            return 'Clarification is unavailable to a forwarded peer'
+            return 'forward'
         live = self.authority.sessions.get(chat_id)
         if live is None:
             return None
@@ -137,13 +147,22 @@ class LocalSessionAdapter(BasePlatformAdapter):
         started = next((row for row in authority_persistence(self.authority).admissions.list(session_id=chat_id)
                         if row.status == 'started'), None)
         if started is not None and 'local_automation_v1' in started.payload:
-            return 'Clarification is unavailable: no viewer can answer this chat'
+            return 'no_viewer'
         return None
+
+
+_CLARIFY_BLOCKERS = {
+    'room': 'Clarification is unavailable in hosted rooms',
+    'forward': 'Clarification is unavailable to a forwarded peer',
+    'no_viewer': 'Clarification is unavailable: no viewer can answer this chat',
+}
 
 
 def forget_live_session(authority, session_id, live):
     """What the local adapter and the authority keyed by a deleted live session."""
     authority.launch_sources.pop(session_id, None)
+    from gateway.session_clarify_park import forget_parked
+    forget_parked(authority, session_id)
     if live.source is None or live.source.platform != Platform.LOCAL:
         return
     from gateway.session_local_recovery import local_adapter_map

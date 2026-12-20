@@ -14,6 +14,7 @@ from functools import partial
 import sqlite3
 import threading
 from types import SimpleNamespace
+import time
 import uuid
 
 from gateway.session_contract import (
@@ -1924,6 +1925,7 @@ async def initialize_session_authority(runner, *, profile_id, instance_id, persi
     await asyncio.to_thread(release_handed_off_receipts, persistence, epoch=epoch)
     from gateway.session_bot import release_superseded_bot_chat_at_boot
     await asyncio.to_thread(release_superseded_bot_chat_at_boot, persistence, runner.session_store)
+    await asyncio.to_thread(persistence.parked_clarify.expire, before=time.time())
     authority = SessionAuthority(runner, profile_id=profile_id, instance_id=instance_id, epoch=epoch,
                                  persistence=persistence)
     authority._loop = asyncio.get_running_loop()

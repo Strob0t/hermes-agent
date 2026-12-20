@@ -5990,6 +5990,8 @@ export interface ClarifyRequestParams {
   questions: ClarifyQuestion[]
   answers?: Record<string, string | null> | null
   owner?: string | null
+  parked?: boolean | null
+  asked_at?: number | null
 }
 export interface ClarifyQuestion {
   qid: string
