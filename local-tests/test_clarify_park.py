@@ -16,6 +16,7 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
+from agent import secret_scope
 from gateway.run import GatewayRunner
 
 
@@ -170,6 +171,8 @@ async def gateway(tmp_path, monkeypatch):
         yield gateway
     finally:
         await gateway.stop()
+        # Process-global latch; local-tests has no conftest reset.
+        secret_scope.set_multiplex_active(False)
 
 
 async def _park(gateway, question='Pick a colour', request_id='p1'):
