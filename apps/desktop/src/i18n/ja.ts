@@ -2960,6 +2960,7 @@ export const jaOverrides = {
       criteriaCheck: 'チェック',
       criteriaDecision: '決定',
       criteriaRecommendation: '推奨',
+      criteriaWaiting: 'waiting',
       goalDetailsTitle: 'ゴールの詳細',
       objectiveLabel: '目標',
       contractOutcome: '成果',

@@ -43,6 +43,7 @@ const item = (
 const ITEMS: SessionControlSubgoalItem[] = [
   item('f1', 'done', 'Done criterion', { check: 'check of f1' }),
   item('f2', 'open', 'Open criterion', { check: 'check of f2' }),
+  item('f4', 'waiting', 'Waiting criterion', { check: 'check of f4' }),
   item('s6c', 'owner', 'Owner criterion', {
     check: 'check of s6c',
     decision: { options: ['A: fix all', 'B: fix some'], question: 'How to continue?', recommendation: 'A' }
@@ -141,5 +142,19 @@ describe('goal subgoal groups', () => {
     expect(screen.getByText('B: fix some')).toBeTruthy()
     expect(screen.getByText('Empfehlung')).toBeTruthy()
     expect(screen.getByText('A', { selector: '[data-slot="goal-recommendation"]' })).toBeTruthy()
+  })
+
+  it('marks a waiting criterion with a watch glyph and label', () => {
+    renderOpenGoal()
+
+    expect(screen.getByText(/^Offen · 2$/)).toBeTruthy()
+
+    const waitingRow = screen.getByText('Waiting criterion').closest('[data-slot="status-row"]')!
+    const openRow = screen.getByText('Open criterion').closest('[data-slot="status-row"]')!
+
+    expect(waitingRow.querySelector('.codicon-watch')).not.toBeNull()
+    expect(waitingRow.querySelector('[data-slot="goal-waiting"]')?.textContent).toBe('wartet')
+    expect(openRow.querySelector('.codicon-watch')).toBeNull()
+    expect(openRow.querySelector('[data-slot="goal-waiting"]')).toBeNull()
   })
 })

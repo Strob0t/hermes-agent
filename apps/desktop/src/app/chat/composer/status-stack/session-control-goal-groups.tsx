@@ -110,6 +110,10 @@ function itemGlyph(status: SessionControlSubgoalItem['status']) {
     return <Codicon aria-hidden className="text-amber-500" name="account" size="0.7rem" />
   }
 
+  if (status === 'waiting') {
+    return <Codicon aria-hidden className="text-muted-foreground/75" name="watch" size="0.7rem" />
+  }
+
   return <StatusPendingIcon />
 }
 
@@ -193,6 +197,11 @@ export function GoalCriteriaGroups({ isBusy, items, onCopy, onRemove }: GoalCrit
                       <span className={item.status === 'done' ? 'break-words text-muted-foreground' : 'break-words'}>
                         {item.text}
                       </span>
+                      {item.status === 'waiting' && (
+                        <span className="shrink-0 text-[0.68rem] text-muted-foreground/75" data-slot="goal-waiting">
+                          {ctrl.criteriaWaiting}
+                        </span>
+                      )}
                     </StatusRow>
                     {isOpen && (
                       <div className="pl-7 pr-2">

@@ -3811,6 +3811,7 @@ export const zhOverrides = {
       criteriaCheck: '检查',
       criteriaDecision: '决定',
       criteriaRecommendation: '建议',
+      criteriaWaiting: 'waiting',
       goalDetailsTitle: '目标详情',
       objectiveLabel: '目标内容',
       contractOutcome: '预期结果',

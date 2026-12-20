@@ -282,6 +282,7 @@ export const arChat = {
       criteriaCheck: 'فحص',
       criteriaDecision: 'قرار',
       criteriaRecommendation: 'توصية',
+      criteriaWaiting: 'waiting',
       goalDetailsTitle: 'تفاصيل الهدف',
       objectiveLabel: 'الهدف',
       contractOutcome: 'النتيجة',

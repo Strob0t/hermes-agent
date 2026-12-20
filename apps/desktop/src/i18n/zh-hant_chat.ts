@@ -299,6 +299,7 @@ export const zhHantChat = {
       criteriaCheck: '檢查',
       criteriaDecision: '決定',
       criteriaRecommendation: '建議',
+      criteriaWaiting: 'waiting',
       goalDetailsTitle: '目標詳細資訊',
       objectiveLabel: '目標內容',
       contractOutcome: '預期成果',

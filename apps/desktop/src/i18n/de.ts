@@ -4364,6 +4364,7 @@ export const deOverrides = {
       criteriaCheck: 'Prüfung',
       criteriaDecision: 'Entscheidung',
       criteriaRecommendation: 'Empfehlung',
+      criteriaWaiting: 'wartet',
       goalDetailsTitle: 'Ziel-Details',
       objectiveLabel: 'Zielvorgabe',
       contractOutcome: 'Ergebnis',
