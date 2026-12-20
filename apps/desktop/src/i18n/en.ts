@@ -3878,6 +3878,7 @@ export const en: Translations = {
       criteriaCheck: 'Check',
       criteriaDecision: 'Decision',
       criteriaRecommendation: 'Recommendation',
+      criteriaWaiting: 'waiting',
       goalDetailsTitle: 'Goal details',
       objectiveLabel: 'Objective',
       contractOutcome: 'Outcome',

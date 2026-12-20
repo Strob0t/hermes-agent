@@ -3324,6 +3324,7 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
       criteriaCheck: string
       criteriaDecision: string
       criteriaRecommendation: string
+      criteriaWaiting: string
       goalDetailsTitle: string
       objectiveLabel: string
       contractOutcome: string

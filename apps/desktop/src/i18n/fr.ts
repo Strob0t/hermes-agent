@@ -4372,6 +4372,7 @@ export const frOverrides = {
       criteriaCheck: 'Vérification',
       criteriaDecision: 'Décision',
       criteriaRecommendation: 'Recommandation',
+      criteriaWaiting: 'waiting',
       goalDetailsTitle: "Détails de l'objectif",
       objectiveLabel: 'Objectif',
       contractOutcome: 'Résultat attendu',

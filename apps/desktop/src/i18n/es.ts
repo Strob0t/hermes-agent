@@ -4355,6 +4355,7 @@ export const esOverrides = {
       criteriaCheck: 'Comprobación',
       criteriaDecision: 'Decisión',
       criteriaRecommendation: 'Recomendación',
+      criteriaWaiting: 'waiting',
       goalDetailsTitle: 'Detalles del objetivo',
       objectiveLabel: 'Objetivo',
       contractOutcome: 'Resultado',

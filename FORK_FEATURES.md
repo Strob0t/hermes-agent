@@ -1190,3 +1190,11 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - keywords: auxiliary, aux_aliases, main model, alias, virtual model, bifrost, side question, compression
 - decision: fork (no DEFAULT_CONFIG entry: `model` defaults to a string there, so the key is read from config.yaml only); no config_keys entry in local-tests/fork_surface.json: DEFAULT_CONFIG["model"] is a string, so fork_surface.py cannot list model.aux_aliases; the helper treats a missing key as {}
 
+
+## Desktop goal list marks waiting goals
+- purpose: in the desktop goal list (`GoalCriteriaGroups` in `apps/desktop/src/app/chat/composer/status-stack/session-control-goal-groups.tsx`), a criterion with status `waiting` gets the Codicon `watch` (muted, 0.7rem, `aria-hidden`) in place of the pending glyph, and a label after its text (`statusStack.control.criteriaWaiting`: en `waiting`, de `wartet`, other locales the en value; `data-slot="goal-waiting"`). It stays in group "Offen"/"Open"; `open` rows, the group order and the group counts do not change. Display-only.
+- commits: this commit ("fork(desktop): goal list marks waiting goals (g40-A)")
+- files: M apps/desktop/src/app/chat/composer/status-stack/session-control-goal-groups.tsx; M apps/desktop/src/app/chat/composer/status-stack/session-control-goal-groups.test.tsx; M apps/desktop/src/i18n/types.ts; M apps/desktop/src/i18n/en.ts; M apps/desktop/src/i18n/de.ts; M apps/desktop/src/i18n/ar_chat.ts; M apps/desktop/src/i18n/es.ts; M apps/desktop/src/i18n/fr.ts; M apps/desktop/src/i18n/ja.ts; M apps/desktop/src/i18n/ru.ts; M apps/desktop/src/i18n/zh.ts; M apps/desktop/src/i18n/zh-hant_chat.ts; M FORK_FEATURES.md
+- tests: apps/desktop/src/app/chat/composer/status-stack/session-control-goal-groups.test.tsx
+- keywords: desktop, goal, goal list, criteria, subgoal, waiting, wartet, watch, status stack
+- decision: fork (owner E10 = A, job 20261220-153839-g40-wait-it107)

@@ -3165,6 +3165,7 @@ export const ruOverrides = {
       criteriaCheck: 'Проверка',
       criteriaDecision: 'Решение',
       criteriaRecommendation: 'Рекомендация',
+      criteriaWaiting: 'waiting',
       goalDetailsTitle: 'Детали цели',
       objectiveLabel: 'Задача',
       contractOutcome: 'Результат',
