@@ -17,7 +17,9 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
-from hermes_cli.plugins_state import _plugin_relative_segments, _plugin_settings_entry, save_plugin_setting
+from hermes_cli.plugins_state import (
+    _nested_plugin_value, _plugin_relative_segments, _plugin_settings_entry, save_plugin_setting,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +104,7 @@ def plugin_settings_fields(plugin_id: str, plugin_dir: Optional[Path]) -> list[d
     fields: list[dict[str, Any]] = []
     for key, spec in schema.items():
         try:
-            _plugin_relative_segments(key)
+            segments = _plugin_relative_segments(key)
         except ValueError:
             continue  # a key the plugin could never read through ctx.get_config
         kind = _field_type(spec)
@@ -121,7 +123,7 @@ def plugin_settings_fields(plugin_id: str, plugin_dir: Optional[Path]) -> list[d
                 field["choices"] = [str(c) for c in choices]
             if "default" in spec:
                 field["default"] = spec["default"]
-            field["value"] = current.get(key, spec.get("default"))
+            field["value"] = _nested_plugin_value(current, segments, spec.get("default"))
         fields.append(field)
     return fields
 

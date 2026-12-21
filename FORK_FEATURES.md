@@ -1198,3 +1198,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: apps/desktop/src/app/chat/composer/status-stack/session-control-goal-groups.test.tsx
 - keywords: desktop, goal, goal list, criteria, subgoal, waiting, wartet, watch, status stack
 - decision: fork (owner E10 = A, job 20261220-153839-g40-wait-it107)
+
+
+## Plugin settings form reads nested dotted values
+- purpose: `plugin_settings_fields()` in `hermes_cli/plugins_settings/fields.py` reads the current value of a dotted schema key (for example `retry.policy`) through `_nested_plugin_value` with the segments of `_plugin_relative_segments`, as `ctx.get_config` and the save path do. Before, it read the whole dotted key from the flat `settings` mapping, so the form showed the default after a save. A stored `None` or `""` stays; a missing or flat dotted key gives the default. Carry of upstream PR #129864 (issue #129861).
+- commits: this commit ("fork(plugins): settings form reads nested dotted values (upstream #129864)")
+- files: M hermes_cli/plugins_settings/fields.py; M tests/tui_gateway/test_plugins_manage_settings.py; A local-tests/test_plugin_settings_nested.py; M FORK_FEATURES.md
+- tests: tests/tui_gateway/test_plugins_manage_settings.py; local-tests/test_plugin_settings_nested.py
+- keywords: plugin, plugins.manage, settings, settings form, config_schema, dotted key, nested, retry.policy, get_config
+- decision: fork, carry until upstream #129864 merges (owner A 2026-12-21)

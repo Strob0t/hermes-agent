@@ -99,3 +99,52 @@ def test_portable_plugin_json_schema_lists_and_saves_like_a_native_one(plugins_h
     assert load_config_readonly()["plugins"]["entries"]["portable-demo"]["settings"] == {"show_chip": False}
     assert sent == [("plugin.portable-demo.settings.changed", {"written": ["show_chip"]})]
     assert _manage(action="settings", key="portable-demo", values={"api_key": "leak"})["error"]["code"] == 4021
+
+
+NESTED_MANIFEST = """\
+name: nested-demo
+version: 1.0.0
+config_schema:
+  retry.policy: {type: str, choices: [standard, careful], default: standard}
+  retry.label: {type: str, default: "fallback"}
+  retry.limit: {type: int, default: 5}
+"""
+
+
+def _nested_plugin(plugins_home, settings_yaml=""):
+    (plugins_home / "plugins" / "nested-demo").mkdir()
+    (plugins_home / "plugins" / "nested-demo" / "plugin.yaml").write_text(NESTED_MANIFEST, encoding="utf-8")
+    if settings_yaml:
+        (plugins_home / "config.yaml").write_text(
+            "plugins:\n  entries:\n    nested-demo:\n      settings:\n" + settings_yaml, encoding="utf-8")
+
+
+def _nested_values(rows):
+    row = next(r for r in rows if r["key"] == "nested-demo")
+    return {f["key"]: f["value"] for f in row["settings_schema"]}
+
+
+def test_dotted_setting_round_trip_matches_plugin_reader(plugins_home):
+    _nested_plugin(plugins_home)
+
+    resp = _manage(action="settings", key="nested-demo", values={"retry.policy": "careful"})
+
+    assert resp["result"]["written"] == ["retry.policy"]
+    assert _nested_values([resp["result"]["plugin"]])["retry.policy"] == "careful"
+    assert _nested_values(_manage(action="list")["result"]["plugins"])["retry.policy"] == "careful"
+    from hermes_cli.plugins import PluginContext, PluginManager, PluginManifest
+    ctx = PluginContext(PluginManifest(name="nested-demo"), PluginManager())
+    assert ctx.get_config("retry.policy") == "careful"
+
+
+def test_dotted_setting_read_preserves_values_and_defaults(plugins_home):
+    _nested_plugin(plugins_home, "        retry:\n          label: ''\n          limit: null\n")
+
+    values = _nested_values(_manage(action="list")["result"]["plugins"])
+    assert values["retry.label"] == ""
+    assert values["retry.limit"] is None
+    assert values["retry.policy"] == "standard"
+
+    (plugins_home / "config.yaml").write_text(
+        "plugins:\n  entries:\n    nested-demo:\n      settings:\n        retry.policy: careful\n", encoding="utf-8")
+    assert _nested_values(_manage(action="list")["result"]["plugins"])["retry.policy"] == "standard"
