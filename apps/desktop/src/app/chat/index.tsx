@@ -6,7 +6,6 @@ import { memo, Suspense, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { useLocation } from 'react-router'
 
 import type { SubmitTextOptions } from '@/app/session/hooks/use-prompt-actions/utils'
-import { sessionShouldHaveTranscript } from '@/app/session/hooks/use-session-actions/utils'
 import { Thread } from '@/components/assistant-ui/thread'
 import { BranchTipProvider } from '@/components/assistant-ui/thread/branch-tip'
 import { TranscriptWindowProvider } from '@/components/assistant-ui/thread/transcript-window'
@@ -40,8 +39,7 @@ import {
   $resumeExhaustedSessionId,
   $sessions,
   getSessionOwnerHint,
-  resolveComposerSessionKey,
-  sessionMatchesStoredId
+  resolveComposerSessionKey
 } from '@/store/session'
 import { $focusedStoredSessionId } from '@/store/session-focus'
 import { $sessionStates, sessionTileDelegate } from '@/store/session-states'
@@ -52,11 +50,11 @@ import { isAuxiliaryWindow } from '@/store/windows'
 import { ChatDiscovery } from '../discovery/chat-discovery'
 import { useIntroUnlessHeld } from '../discovery/held-exchange'
 import { primaryRouteSelectedSessionId } from '../routes'
-import { useRoutedSessionId } from '../use-routed-session-id'
+import { useRoutedSessionId, useRoutePendingPluginScan } from '../use-routed-session-id'
 
 import { ChatDropOverlay } from './chat-drop-overlay'
 import { ChatHeader } from './chat-header'
-import { dropOverlayKind, useShowChatBar } from './chat-surface-state'
+import { dropOverlayKind, routeIsLoading, useShowChatBar } from './chat-surface-state'
 import { ChatSwitchIndicator } from './chat-switch-indicator'
 import { ChatBar, ChatBarFallback } from './composer'
 import { ComposerHeartField } from './composer/chat-bar-parts'
@@ -79,7 +77,7 @@ import { isRouteSessionMismatch, routeOwnerForPrimarySession } from './route-ses
 import { useRuntimeMessageRepository } from './runtime-repository'
 import { ScrollToBottomButton } from './scroll-to-bottom-button'
 import { useSessionView } from './session-view'
-import { routedSessionIsLoading, threadLoadingState } from './thread-loading'
+import { threadLoadingState } from './thread-loading'
 import {
   backfillOlderTranscriptPage,
   mergeOlderTranscriptPage,
@@ -593,6 +591,8 @@ const ChatViewContent = memo(function ChatViewContent({
   // A tile IS its session — no route involved, never "mismatched".
   const routedSessionId = useRoutedSessionId(location.pathname, isPrimary ? undefined : selectedSessionId)
   const isRoutedSessionView = Boolean(routedSessionId)
+  const routePendingPluginScan = useRoutePendingPluginScan(location.pathname, isPrimary)
+  const routeOwnsView = isRoutedSessionView || routePendingPluginScan
 
   // The URL points at a session the store hasn't loaded yet (sidebar / cmd-K /
   // direct nav). Derived in render so the swap reads instantly: the same frame
@@ -617,12 +617,12 @@ const ChatViewContent = memo(function ChatViewContent({
     freshDraftReady,
     messagesEmpty,
     primary: isPrimary,
-    routedSessionView: isRoutedSessionView,
+    routedSessionView: routeOwnsView,
     selectedSessionId
   })
 
   // A visitor's message held until sign up takes the new chat's landing (held-exchange.tsx).
-  const introShown = useIntroUnlessHeld(showIntro, { primary: isPrimary, routed: isRoutedSessionView })
+  const introShown = useIntroUnlessHeld(showIntro, { primary: isPrimary, routed: routeOwnsView })
   const landing = useChatLanding(introShown, introHoldsThread, setupChat, introPersonality, introSeed)
   const composerLanding = useComposerLanding(landing.centered, isPrimary, composerScope.target, gatewayOpen)
 
@@ -640,23 +640,19 @@ const ChatViewContent = memo(function ChatViewContent({
   // session can't blank the current one.
   const resumeExhausted = isPrimary && isRoutedSessionView && resumeExhaustedSessionId === routedSessionId
 
-  const routedHasHistory = Boolean(
-    routedSessionId &&
-    sessions.some(session => sessionMatchesStoredId(session, routedSessionId) && sessionShouldHaveTranscript(session))
-  )
-
-  const loadingSession = routedSessionIsLoading({
+  const loadingSession = routeIsLoading({
     activeSessionId,
-    knownHistory: routedHasHistory,
     messagesEmpty,
     resumeExhausted,
+    routedSessionId,
+    routePendingPluginScan,
     routeSessionMismatch,
-    routedSessionView: isRoutedSessionView
+    sessions
   })
 
   const threadLoading = threadLoadingState(loadingSession, busy, awaitingResponse, lastVisibleIsUser)
 
-  const showChatBar = useShowChatBar({ resumeExhausted })
+  const showChatBar = useShowChatBar({ resumeExhausted, routePendingPluginScan })
 
   const threadKey = selectedSessionId || activeSessionId || (isRoutedSessionView ? location.pathname : 'new')
 

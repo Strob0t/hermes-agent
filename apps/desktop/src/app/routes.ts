@@ -211,10 +211,11 @@ export function isNewChatRoute(pathname: string): boolean {
   return routePathname(pathname) === NEW_CHAT_ROUTE
 }
 
-export function routeSessionId(pathname: string): string | null {
+/** The session id `pathname` names if no page owns the path, known or not. */
+function routeSessionCandidate(pathname: string, contributions?: readonly Contribution[]): string | null {
   const path = routePathname(pathname)
 
-  if (!path.startsWith(SESSION_ROUTE_PREFIX) || RESERVED_PATHS.has(path) || isContributedPath(path)) {
+  if (!path.startsWith(SESSION_ROUTE_PREFIX) || RESERVED_PATHS.has(path) || isContributedPath(path, contributions)) {
     return null
   }
 
@@ -224,16 +225,34 @@ export function routeSessionId(pathname: string): string | null {
     return null
   }
 
-  const id = decodeURIComponent(raw)
+  return decodeURIComponent(raw)
+}
 
+/**
+ * True while `pathname` may still become a plugin route: an unknown one-segment
+ * path before the first disk plugin scan ends. React consumers must pass their
+ * subscribed snapshots in (see `contributedRoutes`).
+ */
+export function isRoutePendingPluginScan(
+  pathname: string,
+  routeContributions?: readonly Contribution[],
+  scanPending: boolean = $diskPluginsScanPending.get(),
+  sessions: ReturnType<typeof $sessions.get> = $sessions.get()
+): boolean {
+  if (!scanPending) {
+    return false
+  }
+
+  const id = routeSessionCandidate(pathname, routeContributions)
+
+  return id !== null && !sessions.some(session => session.id === id)
+}
+
+export function routeSessionId(pathname: string): string | null {
   // Until the first disk plugin scan ends, an unknown one-segment path may
   // still become a plugin route: do not read it as a session (no session load,
   // no GET /api/sessions/<path>). A known session stays routable.
-  if ($diskPluginsScanPending.get() && !$sessions.get().some(session => session.id === id)) {
-    return null
-  }
-
-  return id
+  return isRoutePendingPluginScan(pathname) ? null : routeSessionCandidate(pathname)
 }
 
 /**

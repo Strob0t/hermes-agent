@@ -1,12 +1,18 @@
 import { useStore } from '@nanostores/react'
 
+import { sessionShouldHaveTranscript } from '@/app/session/hooks/use-session-actions/utils'
 import { $webappSignedOut } from '@/store/boot'
+import { sessionMatchesStoredId } from '@/store/session'
 import { isWatchWindow } from '@/store/windows'
+import type { SessionInfo } from '@/types/hermes'
 
 import type { DragKind } from './hooks/use-file-drop-zone'
+import { routedSessionIsLoading } from './thread-loading'
 
 interface ShowChatBarOptions {
   resumeExhausted: boolean
+  /** The route may still become a plugin page (first disk plugin scan). */
+  routePendingPluginScan?: boolean
 }
 
 // Hide the composer only in the exhausted error state (no live runtime to send
@@ -15,11 +21,41 @@ interface ShowChatBarOptions {
 // view covers the page and nothing it typed could reach the gateway; the thread
 // drops its messages there too). A chat switch keeps it: the docked bar must
 // not unmount and pop back in while the next transcript loads — that was the
-// HADESK-620 flicker.
-export function useShowChatBar({ resumeExhausted }: ShowChatBarOptions): boolean {
+// HADESK-620 flicker. A route that waits for the first plugin scan is no chat
+// yet, so it has no composer.
+export function useShowChatBar({ resumeExhausted, routePendingPluginScan = false }: ShowChatBarOptions): boolean {
   const signedOut = useStore($webappSignedOut)
 
-  return !(resumeExhausted || signedOut || isWatchWindow())
+  return !(resumeExhausted || routePendingPluginScan || signedOut || isWatchWindow())
+}
+
+interface RouteLoadingOptions {
+  activeSessionId: null | string
+  messagesEmpty: boolean
+  resumeExhausted: boolean
+  routedSessionId: null | string
+  routePendingPluginScan: boolean
+  routeSessionMismatch: boolean
+  sessions: readonly SessionInfo[]
+}
+
+/** Whether the surface shows the session loader: the route waits for the first
+ *  plugin scan, or it names a session that has not arrived yet. */
+export function routeIsLoading({
+  routedSessionId,
+  routePendingPluginScan,
+  sessions,
+  ...view
+}: RouteLoadingOptions): boolean {
+  const knownHistory = sessions.some(
+    session =>
+      routedSessionId && sessionMatchesStoredId(session, routedSessionId) && sessionShouldHaveTranscript(session)
+  )
+
+  return (
+    routePendingPluginScan ||
+    routedSessionIsLoading({ ...view, knownHistory, routedSessionView: Boolean(routedSessionId) })
+  )
 }
 
 // While a session drag targets one of the surface's EDGES or a tab strip, the

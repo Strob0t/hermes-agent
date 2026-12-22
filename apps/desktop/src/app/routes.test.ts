@@ -8,6 +8,7 @@ import { makeSessionInfo } from '../test/session-info'
 
 import {
   appViewForPath,
+  isRoutePendingPluginScan,
   NEW_CHAT_ROUTE,
   primaryRouteSelectedSessionId,
   ROUTES_AREA,
@@ -71,6 +72,36 @@ describe('one-segment paths while the first disk plugin scan is pending', () => 
 
     expect(routeSessionId(sessionRoute(SESS_A))).toBe(SESS_A)
     expect(appViewForPath(sessionRoute(SESS_A))).toBe('chat')
+  })
+
+  it.each(['/first-mate', '/local-hidden'])('reports %s as pending until the scan ends', path => {
+    $diskPluginsScanPending.set(true)
+
+    expect(isRoutePendingPluginScan(path)).toBe(true)
+
+    $diskPluginsScanPending.set(false)
+
+    expect(isRoutePendingPluginScan(path)).toBe(false)
+  })
+
+  it.each([NEW_CHAT_ROUTE, SETTINGS_ROUTE, '/two/segments'])('never reports %s as pending', path => {
+    $diskPluginsScanPending.set(true)
+
+    expect(isRoutePendingPluginScan(path)).toBe(false)
+  })
+
+  it('does not report a registered plugin route as pending', () => {
+    $diskPluginsScanPending.set(true)
+    registerPluginRoute('/first-mate')
+
+    expect(isRoutePendingPluginScan('/first-mate')).toBe(false)
+  })
+
+  it('does not report a listed session as pending', () => {
+    $sessions.set([makeSessionInfo({ id: SESS_A })])
+    $diskPluginsScanPending.set(true)
+
+    expect(isRoutePendingPluginScan(sessionRoute(SESS_A))).toBe(false)
   })
 })
 

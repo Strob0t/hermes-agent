@@ -1207,3 +1207,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: tests/tui_gateway/test_plugins_manage_settings.py; local-tests/test_plugin_settings_nested.py
 - keywords: plugin, plugins.manage, settings, settings form, config_schema, dotted key, nested, retry.policy, get_config
 - decision: fork, carry until upstream #129864 merges (owner A 2026-12-21)
+
+
+## Desktop hides chat bar during initial plugin scan
+- purpose: Until the first disk plugin scan ends (`$diskPluginsScanPending`), the primary chat view does not know if an unknown one-segment route (for example `/first-mate`) is a plugin page or a session. While `isRoutePendingPluginScan` (`apps/desktop/src/app/routes.ts`) is true, the view hides the chat bar and the new-chat intro and shows the session loader. The state ends when the scan ends, when a plugin registers the route, or when the session list has the id. `useRoutePendingPluginScan` subscribes to these three sources. A tile is not affected. `routeSessionId` uses the same function, and its result does not change.
+- commits: this commit ("fork(desktop): hold chat bar during pending plugin scan")
+- files: M apps/desktop/src/app/routes.ts; M apps/desktop/src/app/routes.test.ts; M apps/desktop/src/app/use-routed-session-id.ts; M apps/desktop/src/app/use-routed-session-id.test.tsx; M apps/desktop/src/app/chat/chat-surface-state.ts; M apps/desktop/src/app/chat/chat-surface-state.test.tsx; M apps/desktop/src/app/chat/index.tsx; M FORK_FEATURES.md
+- tests: apps/desktop/src/app/routes.test.ts; apps/desktop/src/app/use-routed-session-id.test.tsx; apps/desktop/src/app/chat/chat-surface-state.test.tsx
+- keywords: desktop, plugin route, chat bar, composer, session loader, disk plugin scan, isRoutePendingPluginScan, first-mate
+- decision: fork (owner A 2026-12-22)
