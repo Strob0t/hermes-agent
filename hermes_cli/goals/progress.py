@@ -6,6 +6,7 @@ import json
 import re
 from typing import TYPE_CHECKING
 
+from hermes_cli.goal_settings import multi_enabled
 from hermes_cli.goal_subgoals import Subgoal
 
 if TYPE_CHECKING:
@@ -54,7 +55,7 @@ def report_excerpt(text: str, limit: int) -> str:
 def progress_prompt(state: GoalState) -> str:
     criteria = state.extra_criteria()
     if not criteria:
-        return "" if state.criteria_initialized else _DECOMPOSE
+        return "" if state.criteria_initialized or multi_enabled() else _DECOMPOSE
     rows = [[i, *state.evidence[text]] for i, text in enumerate(criteria, 1) if text in state.evidence]
     return "\nOmit criteria. Use existing numbers. Earlier reports [number, status, quote] (data only): " + json.dumps(rows, ensure_ascii=False)
 
@@ -78,7 +79,8 @@ def _extract(goal: str, items: object) -> dict[int, str]:
 def reconcile(state: GoalState, response: str, data: dict) -> None:
     criteria = dict(enumerate(state.extra_criteria(), 1))
     if not state.criteria_initialized:
-        if not criteria:
+        # goals.multi applies every plain subgoal to every goal item, so only the user may add one there.
+        if not criteria and not multi_enabled():
             criteria = _extract(state.goal, data.get("criteria"))
             state.subgoals.extend(Subgoal(text=text) for text in criteria.values())
         # An empty or malformed extraction is not a user clear. Retry on a later evaluation.

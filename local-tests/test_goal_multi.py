@@ -131,6 +131,45 @@ class TestMulti(HomeCase):
         self.assertEqual(state.goal, "old goal")
 
 
+class TestNoAutomaticCriteria(HomeCase):
+    """Parts that the judge extracts from the session goal must not become criteria of every goal item."""
+
+    GOAL = "Build the API server and write the user manual"
+    REPLY = json.dumps({"verdict": "continue", "reason": "work remains",
+                        "criteria": ["Build the API server", "write the user manual"], "updates": []})
+
+    def _judged_goal(self, multi: bool, session_id: str):
+        """A goal whose first judged turn has no item yet, plus every prompt the judge model gets."""
+        _config(self.home, multi)
+        mgr = goals.GoalManager(session_id=session_id, default_max_turns=20)
+        mgr.set(self.GOAL)
+        prompts = []
+
+        def reply(_call_llm, system, user, _timeout):
+            prompts.append(system + user)
+            return self.REPLY
+
+        judge = patch("hermes_cli.goals.manager._call_goal_judge_llm", side_effect=reply)
+        judge.start()
+        self.addCleanup(judge.stop)
+        mgr.evaluate_after_turn("Started with the server.")
+        return mgr, prompts
+
+    def test_item_judge_gets_only_the_criteria_of_the_user(self):
+        mgr, prompts = self._judged_goal(True, "s-auto-1")
+        self.assertEqual(mgr.state.extra_criteria(), [])
+
+        mgr.add_item("1A", "build the API server", "curl -f localhost/health")
+        decision = mgr.evaluate_after_turn("The server answers.")
+
+        self.assertNotIn("Extra criterion", prompts[-1])
+        self.assertNotIn("Additional criteria the user added", decision["continuation_prompt"])
+
+    def test_without_multi_the_criteria_are_still_extracted(self):
+        mgr, _prompts = self._judged_goal(False, "s-auto-2")
+        self.assertEqual(mgr.state.extra_criteria(), ["Build the API server", "write the user manual"])
+
+
 class TestMultiOff(HomeCase):
     def test_items_are_ignored_and_the_session_goal_is_judged_once(self):
         """Default off: one judge call with the session goal, the old single-goal behavior."""
