@@ -2070,6 +2070,8 @@ class GoalManager(GoalItemsMixin):
             return self._waiting_decision(state)
         live = max(int(active_delegations or 0), count_active_delegations(self.session_id))
         if live > 0:
+            # The judge does not run here, so without this stamp gateway.goal_stall_timeout_minutes counts the hold as a stall.
+            update_goal_task_snapshot(self.session_id, last_verified_progress_at=time.time())
             return self._subagents_decision(live)
 
         state.turns_used += 1

@@ -77,6 +77,17 @@ class GoalSnapshotStallTest(unittest.TestCase):
         assert stalled is False
         runner._send_goal_status_notice.assert_not_called()
 
+    def test_turn_that_waits_for_subagents_is_not_a_stall(self):
+        mgr = goals.GoalManager(session_id=SID)
+        mgr.set("write the report")
+        goals.update_goal_task_snapshot(SID, last_verified_progress_at=time.time() - 1200)
+        decision = mgr.evaluate_after_turn("a subagent still works", active_delegations=1)
+        assert decision["verdict"] == "subagents"
+        stalled, runner, _mgr = self._check(15)
+        assert stalled is False
+        runner._send_goal_status_notice.assert_not_called()
+        assert goals.GoalManager(session_id=SID).is_active()
+
 
 if __name__ == "__main__":
     unittest.main()
