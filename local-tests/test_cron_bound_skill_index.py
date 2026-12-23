@@ -15,6 +15,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SKILLS = ("alpha-skill", "beta-skill", "gamma-skill")
 _HOME = None
@@ -69,6 +70,33 @@ class CronBoundSkillIndexTest(unittest.TestCase):
     def test_cron_job_without_skills_keeps_full_index(self):
         job = {"id": "job-none", "name": "none", "prompt": "Do the work."}
         self.assertEqual(_listed(_cron_system_prompt(job)), list(SKILLS))
+
+
+class GatewayGuideIndexTest(unittest.TestCase):
+    """The managed gateway guides obey the same scope. The catalog needs a Nous login, so its rows are stubbed."""
+
+    def _index(self, bound):
+        from agent.prompt_builder import build_skills_system_prompt
+
+        rows = [("gateway:guide-one", "First guide."), ("gateway:guide-two", "Second guide.")]
+        with patch("tools.gateway_skills.cached_gateway_skill_rows", return_value=rows):
+            return build_skills_system_prompt(bound_skills=bound, include_gateway_guides=True)
+
+    def test_bound_index_hides_the_guides_the_job_does_not_load(self):
+        index = self._index(["alpha-skill"])
+        self.assertEqual(_listed(index), ["alpha-skill"])
+        self.assertNotIn("gateway:guide", index)
+        self.assertNotIn("gateway:guide", self._index([]))
+
+    def test_bound_index_keeps_a_guide_that_the_job_loads(self):
+        index = self._index(["alpha-skill", "gateway:guide-two"])
+        self.assertIn("gateway:guide-two", index)
+        self.assertNotIn("gateway:guide-one", index)
+
+    def test_unbound_index_lists_all_guides(self):
+        index = self._index(None)
+        self.assertIn("gateway:guide-one", index)
+        self.assertIn("gateway:guide-two", index)
 
 
 class NormalSessionSkillIndexTest(unittest.TestCase):

@@ -1545,7 +1545,8 @@ def _build_skills_system_prompt_inner(
     plugin_rows = _plugin_skill_prompt_rows(disabled, available_tools, available_toolsets, _platform_hint or None)
     # Managed gateway guides come from a cache the turn-start refresh rewrites, so they key the LRU too.
     from tools.gateway_skills import cached_gateway_skill_rows
-    gateway_rows = cached_gateway_skill_rows(disabled) if include_gateway_guides else []
+    gateway_rows = [row for row in (cached_gateway_skill_rows(disabled) if include_gateway_guides else [])
+                    if bound_set is None or row[0] in bound_set]
     # Skill files are part of the key: another process (a hub install in a second terminal, the curator
     # inside the gateway, a git pull of an external dir) never clears this process's LRU, so a key of
     # config alone served the pre-change index to every running session until restart (#92313).
