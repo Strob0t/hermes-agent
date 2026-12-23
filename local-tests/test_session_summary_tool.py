@@ -49,8 +49,8 @@ class SessionSummaryToolTest(unittest.TestCase):
         self.assertIn("session_summary", enabled)
 
     def test_enabled_toolset_write_append_read(self):
-        import model_tools
-        names = [t["function"]["name"] for t in model_tools.get_tool_definitions(
+        from tools import schemas
+        names = [t["function"]["name"] for t in schemas.get_tool_definitions(
             enabled_toolsets=["session_summary"], quiet_mode=True, skip_tool_search_assembly=True)]
         self.assertIn("session_summary", names)
 

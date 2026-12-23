@@ -83,25 +83,24 @@ class TestOptIn(HomeCase):
         self.assertNotIn("goals", _get_platform_tools({}, "cli"))
 
     def test_agent_tools_true_offers_them(self):
-        import model_tools
         import tools.goal_tools
+        from tools import schemas
         from tools.registry import invalidate_check_fn_cache
 
         _config(self.home, agent_tools=True, multi=True)
         invalidate_check_fn_cache()
-        names = {td["function"]["name"] for td in model_tools.get_tool_definitions(
+        names = {td["function"]["name"] for td in schemas.get_tool_definitions(
             enabled_toolsets=["goals"], quiet_mode=True, skip_tool_search_assembly=True)}
 
         self.assertLessEqual(set(GOAL_TOOL_NAMES), names)
 
     def test_agent_tools_false_offers_none_of_them(self):
-        import model_tools
-        from tools import goal_tools
+        from tools import goal_tools, schemas
         from tools.registry import invalidate_check_fn_cache
 
         _config(self.home, agent_tools=False, multi=True)
         invalidate_check_fn_cache()
-        names = {td["function"]["name"] for td in model_tools.get_tool_definitions(
+        names = {td["function"]["name"] for td in schemas.get_tool_definitions(
             enabled_toolsets=["goals"], quiet_mode=True, skip_tool_search_assembly=True)}
 
         self.assertIs(goal_tools.check_goal_tools_enabled(), False)

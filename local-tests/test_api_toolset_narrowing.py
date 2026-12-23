@@ -33,7 +33,7 @@ def setUpModule():
     from gateway.config import PlatformConfig
     from gateway.platforms.api_server import APIServerAdapter, _request_agent_overrides
     from hermes_cli.tools_config import _get_platform_tools
-    from model_tools import _select_tool_names
+    from tools.schemas import _select_tool_names
 
 
 def tearDownModule():

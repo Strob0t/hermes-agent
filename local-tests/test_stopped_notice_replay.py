@@ -1,4 +1,4 @@
-# type: ignore  # fork test: temp HERMES_HOME, real registry and SessionDB
+# type: ignore  # fork test: temp HERMES_HOME, real registry and session store
 """Test of the stopped-job notice replay port (fork finding 671d9122cd41).
 
 A job Hermes stopped (or lost) for a session is reported to that session even across a restart. The
@@ -19,10 +19,10 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     from terminal_backends import process_registry_stopped as stopped
     monkeypatch.setattr(stopped, "_REPLAYED", set())
-    from hermes_state import SessionDB
-    db = SessionDB()
-    db.create_session(OWNER, "desktop")
-    db.close()
+    from persistence.conversation.sessions import NewSession
+    from persistence_assembly import open_persistence, profile_scope
+    with open_persistence(profile_scope()) as store:
+        store.sessions.create(NewSession(session_id=OWNER, source="desktop"))
     return tmp_path
 
 
@@ -37,10 +37,10 @@ def _receipt(proc, *, source, reason="killed", notify=True, owner=OWNER):
 
 
 def _say(role, content):
-    from hermes_state import SessionDB
-    db = SessionDB()
-    db.append_message(OWNER, role, content)
-    db.close()
+    from persistence.conversation.messages import NewMessage
+    from persistence_assembly import open_persistence, profile_scope
+    with open_persistence(profile_scope()) as store:
+        store.messages.append(OWNER, NewMessage(role=role, content=content))
 
 
 def _pending(**kw):

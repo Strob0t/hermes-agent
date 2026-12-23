@@ -24,11 +24,8 @@ def _tools():
 
 
 def _toolsets():
-    try:
-        import tools.toolsets as m
-    except ImportError:
-        import toolsets as m
-    return {k: sorted(v.get("tools", [])) for k, v in m.TOOLSETS.items()}  # ty: ignore[missing-union-attribute]  # legacy flat module name has the same table
+    import tools.toolsets as m
+    return {k: sorted(v.get("tools", [])) for k, v in m.TOOLSETS.items()}
 
 
 def _flat(d, p=""):
