@@ -45,7 +45,8 @@ class FakeAgent:
 
 def unfinished(interrupted, timed_out):
     ref = _ToolCallRef("terminal", {"command": "make build"}, "task-1", "call-1", [])
-    return _unfinished_tool_result(FakeAgent(interrupted), ref, timed_out=timed_out, timeout_s=30.0)[0]
+    return _unfinished_tool_result(FakeAgent(interrupted), ref, timed_out=timed_out, timeout_s=30.0,
+                                   started=False)[0]
 
 
 def terminal_args(command):

@@ -21,7 +21,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_camel_guard.py
 - config: security.camel_guard.enabled, security.camel_guard.mode
 - keywords: camel, prompt injection, trust boundary, untrusted, tool output
-- decision: fork (no upstream equivalent known)
+- decision: fork (no upstream equivalent known; merge v1.0.8: the mark is set in `_tool_result_row`, so a guardrail rebuild of a held row keeps it)
 
 ## BM25 skill retrieval
 - purpose: Opt-in per-turn BM25 search over skills that adds a hint with the top matching skills.
@@ -30,7 +30,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_skill_retrieval_bm25.py
 - config: skills.retrieval.enabled, skills.retrieval.top_k
 - keywords: bm25, skill retrieval, skill search, relevant skills, skill hint
-- decision: fork (no upstream equivalent known)
+- decision: fork (no upstream equivalent known; merge v1.0.8: upstream removed BM25 from `tools/tool_search_catalog.py`, so the scorer and the tokenizer are now in `agent/skill_retrieval.py`)
 
 ## Session summary tool
 - purpose: Opt-in tool that gives a running summary of the current session.
@@ -174,7 +174,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_config_write_lock.py
 - config: none
 - keywords: config, lock, concurrent write, yaml, race
-- decision: fork (merge v0.23.6: keyword match only, upstream changed no fork-added file and has no equivalent function; fork implementation kept)
+- decision: upstream + fork addition (merge v1.0.8: the lock is the upstream `config_backend.path_write_lock`; the fork part is the lock around `persist_model_selection` and direct `write_path` calls)
 
 ## Client-side RPM/TPM throttle
 - purpose: Opt-in client-side throttle by requests and input tokens per minute.
@@ -660,7 +660,7 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - tests: local-tests/test_steer_defers_tools.py
 - config: agent.steer_defers_pending_tools
 - keywords: steer, defer, pending tool calls, interrupt
-- decision: fork (port of fork-mining finding 85c6be58bf73, round 2; no upstream equivalent known)
+- decision: fork (port of fork-mining finding 85c6be58bf73, round 2; no upstream equivalent known; merge v1.0.8: the concurrent defer is `_ConcurrentBatch._defer_for_steer`, a blocked slot that the upstream landing writes)
 
 ## Verification gate for no-tool answers
 - purpose: Opt-in: a final answer that claims work without any tool call in the turn gets one verification nudge.
@@ -786,8 +786,8 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 
 | Key | Default | Allowed values | Effect |
 |---|---|---|---|
-| `goals.max_turns` | `20` | integer > 0 | Continuation turns before the goal auto-pauses (`/goal resume` continues). |
-| `goals.judge.response_window` | `head` | `head`, `head_tail` | Part of the last reply the judge sees: first 4000 chars, or first 2000 + last 2000. |
+| `goals.max_turns` | `250` | integer > 0 | Continuation turns before the goal auto-pauses (`/goal resume` continues). |
+| `goals.judge.response_window` | `head` | `head`, `head_tail` | Part of the last reply the judge sees. Both values keep the first 2000 + last 2000 chars since v1.0.8 (upstream); only the cut marker differs. |
 | `goals.judge.mode` | `llm` | `llm`, `verifier` | `llm` rates the last reply; `verifier` runs a fresh child with read-only tools that re-runs the goal check. |
 | `goals.judge.verifier_fallback` | `llm` | `llm`, `none` | When the verifier cannot run: ask the llm judge, or fail closed (verdict `continue`, never `done`). |
 | `goals.judge.verifier_subgoals` | `false` | `true`, `false` | With `judge.mode: verifier`: give the `/subgoal` criteria to the verifier child as extra completion criteria. Off = only the llm judge sees them. |

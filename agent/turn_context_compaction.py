@@ -20,6 +20,7 @@ from agent.conversation_compression import (
     TURN_END_COMPACTION_STATUS_TEMPLATE,
     compression_skipped_due_to_lock, conversation_history_after_compression,
 )
+from agent.turn_interrupt_exit import is_interrupt_requested
 
 logger = logging.getLogger("agent.turn_context")
 
@@ -119,7 +120,10 @@ def _reanchor(agent: Any, messages: list[Any], user_message: Any) -> int:
     api_content stamp, injection site and persist-override row hit the same dict."""
     from agent.turn_context import reanchor_current_turn_user_idx
 
-    idx = reanchor_current_turn_user_idx(messages, user_message, durable_turn_text(agent))
+    # The staged uid is immutable: a projection without it (a context engine that rebuilt the rows) leaves the
+    # turn unproven (-1), so no override lands; build_api_messages still sends the turn's context on the wire.
+    idx = reanchor_current_turn_user_idx(
+        messages, user_message, agent._current_turn_message_uid, durable_text=durable_turn_text(agent))
     agent._persist_user_message_idx = idx
     return idx
 
@@ -147,7 +151,9 @@ def run_turn_start_compaction(
     # of the model that served the session last
     from agent.served_model import apply_session_window
     apply_session_window(agent)
-    _idle_compaction(agent, out, system_message, user_message, effective_task_id)
+    # A Stop during the idle pass skips preflight; the loop's first iteration ends the turn interrupted.
+    if _idle_compaction(agent, out, system_message, user_message, effective_task_id):
+        return out
     _preflight_compression(agent, out, system_message, user_message, effective_task_id)
     from agent.turn_proactive_prune import turn_start_cold_prune
 
@@ -225,24 +231,25 @@ def idle_compaction_admission(
 def _idle_compaction(
     agent: Any, out: CompactionOutcome, system_message: Optional[str], user_message: Any,
     effective_task_id: str,
-) -> None:
+) -> bool:
     """Idle-triggered compaction (opt-in; ``idle_compact_after_seconds``): fires on the
     wall-clock gap since the newest pre-turn transcript row (``idle_reference_timestamp``;
-    ``_last_activity_ts`` only as a fallback); a cheap gap check gates the estimate."""
+    ``_last_activity_ts`` only as a fallback); a cheap gap check gates the estimate.
+    Returns True when a compaction pass ran and an interrupt is pending after it."""
     messages = out.messages
     _idle_after = getattr(agent, "compression_idle_compact_after_seconds", 0)
     if not (agent.compression_enabled and _idle_after > 0 and messages):
-        return
+        return False
     _now = time.time()
     _idle_ref = idle_reference_timestamp(messages, out.current_turn_user_idx)
     if _idle_ref is None:
         _idle_ref = getattr(agent, "_last_activity_ts", _now)
     _idle_gap = _now - _idle_ref
     if _idle_gap < _idle_after:
-        return
+        return False
     admitted = idle_compaction_admission(agent, messages, out.active_system_prompt or "", _idle_gap)
     if admitted is None:
-        return
+        return False
     _compressor = agent.context_compressor
     _idle_tokens = admitted.tokens
     logger.info(
@@ -273,6 +280,7 @@ def _idle_compaction(
             agent, out.messages, out.conversation_history
         )
         out.current_turn_user_idx = _reanchor(agent, out.messages, user_message)
+    return is_interrupt_requested(agent)
 
 
 def _codex_native_auto_compaction(agent: Any) -> bool:
@@ -451,6 +459,12 @@ def _run_preflight_passes(
             _preflight_input, system_message, approx_tokens=_preflight_tokens,
             task_id=effective_task_id, trigger="turn_start_threshold",
         )
+        if is_interrupt_requested(agent):
+            # A pass that Stop cut short proves nothing; never fail closed on it.
+            out.conversation_history = conversation_history_after_compression(
+                agent, out.messages, out.conversation_history
+            )
+            break
         if out.messages is _preflight_input and compression_skipped_due_to_lock(agent):
             # Lock-skip: another path holds the lock, so this is a DEFER, not proof of
             # incompressibility — don't arm the blocker; stop passes this turn.

@@ -149,17 +149,17 @@ class TestPromptSubmit(_HomeCase):
     def _drive(self, mgr, result) -> None:
         """``_goal_followup_after_turn`` on a stub session.
 
-        The mocked manager reports an empty ``message``, so the hook never reaches ``_emit`` — a
-        server.py global that only exists after ``bind_module``. The compression-recovery planner
-        and the success gate are stubbed for the same reason.
+        The hook reads server.py globals (``_coerce_message_text``) that only exist after
+        ``bind_module``, so the bound copy on ``tui_gateway.server`` is driven. The
+        compression-recovery planner and the success gate are stubbed.
         """
-        from tui_gateway import prompt_turn
+        from tui_gateway import server
 
         session = {"session_key": SID, "agent": None}
-        with (patch.object(prompt_turn, "_active_goal_manager", return_value=mgr),
-              patch.object(prompt_turn, "_is_successful_goal_turn", return_value=True),
-              patch.object(prompt_turn, "_plan_goal_compression_recovery", return_value=(None, None))):
-            prompt_turn._goal_followup_after_turn(SID, session, result, "complete", ANSWER)
+        with (patch.object(server, "_active_goal_manager", return_value=mgr),
+              patch.object(server, "_is_successful_goal_turn", return_value=True),
+              patch.object(server, "_plan_goal_compression_recovery", return_value=(None, None))):
+            server._goal_followup_after_turn(SID, session, result, "complete", ANSWER)
 
     def test_the_turns_tool_calls_reach_the_manager(self):
         _config(self.home, limits={"idle_pause_after": 3})
@@ -214,7 +214,8 @@ class _Runner:
 class TestGatewayPostTurn(_HomeCase):
     def test_call_site_forwards_the_result_envelope(self):
         src = _source("gateway/run_goals.py")
-        assert '{"agent_result": agent_result, "turn_agent": turn_agent,' in src
+        hook = src[src.index('("goal continuation", functools.partial('):]
+        assert "agent_result=agent_result, turn_agent=turn_agent," in hook[:hook.index("))))")]
         assert "count_turn_tool_calls(agent_result)" in src
         assert "tool_calls=_tool_calls" in src
 

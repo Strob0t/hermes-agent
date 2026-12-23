@@ -23,7 +23,7 @@ from utils import base_url_host_matches, base_url_hostname, base_url_origin
 # Re-exported: callers/tests patch hermes_cli.model_switch.<name>.
 from hermes_cli.model_switch_providers import (
     _extra_headers_from_config, _saved_entry_on_other_origin, alias_credential_on_disk, alias_route_provider,
-    list_authenticated_providers, user_alias_table)
+    list_authenticated_providers, named_alias_needs_custom_route, user_alias_table)
 from hermes_cli.route_identity import normalize_route_base_url
 
 
@@ -556,7 +556,7 @@ MODEL_SWITCH_ERR_RESET_WITH_FLAGS = "reset_with_flags"
 MODEL_SWITCH_ERROR_TEXT = {
     MODEL_SWITCH_ERR_ONCE_WITH_GLOBAL: "/model --once cannot be combined with --global",
     MODEL_SWITCH_ERR_ONCE_REQUIRES_TARGET: "/model --once requires a model or provider.",
-    MODEL_SWITCH_ERR_BAD_REASONING: "/model --reasoning takes none, minimal, low, medium, high, xhigh, max or ultra.",
+    MODEL_SWITCH_ERR_BAD_REASONING: "/model --reasoning takes none, minimal, low, medium, high, xhigh, max, ultra or persistent.",
     MODEL_SWITCH_ERR_RESET_WITH_FLAGS: (
         "/model reset takes no flags — it clears this session's model override so the "
         "configured default applies again.")}
@@ -1847,14 +1847,19 @@ def model_selection_config_updates(result: ModelSwitchResult, current_model_cfg:
     target = str(result.target_provider or "").strip().lower()
     route_changed = selection_route_changed(model_cfg, result)
     from hermes_cli.runtime_provider import _resolves_to_custom  # ollama / vllm aliases keep their key pointer too
-    alias_credential = (alias_credential or {}) if target.startswith("custom") or _resolves_to_custom(target) else {}
+    alias_target = result.target_provider
+    if alias_credential and not (target.startswith("custom") or _resolves_to_custom(target)):
+        if named_alias_needs_custom_route(target, result.base_url, alias_credential):
+            alias_target = "custom"
+        else:
+            alias_credential = None
     stale = list(ENDPOINT_CREDENTIAL_KEYS) if (not target.startswith("custom") or route_changed or alias_credential) else []
     stale += list(ENDPOINT_KEY_POINTER_KEYS) if (route_changed or alias_credential) else []
     for key in stale:
         if key in model_cfg:
             updates[key] = None
     if alias_credential:  # its key on a named entry's route would lose to that entry's at relaunch
-        updates.update(alias_credential, provider=alias_route_provider(result.target_provider, None))
+        updates.update(alias_credential, provider=alias_route_provider(alias_target, None))
     return updates
 
 
@@ -1925,12 +1930,12 @@ def persist_model_selection(result: ModelSwitchResult, config_path: Any = None) 
     I/O) is made from a pre-read BEFORE the snapshot; read -> merge -> replace is then a pure
     in-memory section. Only when another writer changed ``model:`` in between are the updates
     recomputed against the fresh block. ``_CONFIG_LOCK`` is in-process only, so the section also
-    holds the cross-process ``utils.files._yaml_write_lock``: a single-key writer in another
+    holds the cross-process ``config_backend.path_write_lock``: a single-key writer in another
     process can no longer land in between and get its key deleted by this replace (#147939). The
     lock is reentrant per thread, so the replace's own acquisition inside it is a no-op."""
     from pathlib import Path
     from hermes_cli.config import _CONFIG_LOCK, atomic_config_replace, get_config_path, read_user_config_raw
-    from hermes_cli.config_backend import supports_file_tooling, write_config_keys
+    from hermes_cli.config_backend import finish_interactive_config_save, path_write_lock, supports_file_tooling
     path = Path(config_path) if config_path else get_config_path()
     planned_from = (raw_cfg := read_user_config_raw(path)).get("model")
     alias_credential = alias_credential_on_disk(raw_cfg, result)
@@ -1949,8 +1954,7 @@ def persist_model_selection(result: ModelSwitchResult, config_path: Any = None) 
             set={f"model.{k}": masked[k] for k in updates if k in masked},
             unset=tuple(f"model.{k}" for k in updates if k not in masked)))
         return
-    from utils.files import _yaml_write_lock
-    with _CONFIG_LOCK, _yaml_write_lock(path):
+    with _CONFIG_LOCK, path_write_lock(path, "config"):
         config = read_user_config_raw(path)
         model_cfg = config.get("model")
         if model_cfg != planned_from:
@@ -1965,10 +1969,7 @@ def persist_model_selection(result: ModelSwitchResult, config_path: Any = None) 
         else:
             config["model"] = merged
         atomic_config_replace(path, config)
-    try:  # owner-only: config files contain API keys
-        os.chmod(path, 0o600)
-    except (OSError, NotImplementedError):
-        pass
+    finish_interactive_config_save(path)
 
 
 def _scoped_key_env(name: str) -> str:

@@ -121,6 +121,11 @@ class TestCLI(_HomeCase):
         # The manager's own guard drops it, so the goal does not change.
         assert goals.is_goal_continuation(CONTINUATION) is True
 
+    def test_the_blocker_check_is_not_the_owner_speaking(self):
+        check = goals.BLOCKER_VERIFY_PROMPT_TEMPLATE.format(goal="go live", blocker="sign-in")
+
+        assert goals.is_goal_continuation(check) is True
+
 
 # ── entry point 2: the webapp (prompt.submit) ─────────────────────────
 
@@ -132,7 +137,7 @@ class TestPromptSubmit(_HomeCase):
         assert call in src
         # Inside the prompt.submit handler and before the turn is claimed.
         assert src.index('@method("prompt.submit")') < src.index(call)
-        assert src.index(call) < src.index("err, survivor_fields = _claim_submit_turn(")
+        assert src.index(call) < src.index("err, survivor_fields, text = _claim_submit_turn(")
 
     def _hook(self):
         from tui_gateway.prompt_turn import _apply_owner_message_to_goal

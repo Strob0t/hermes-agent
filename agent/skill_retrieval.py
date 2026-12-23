@@ -1,11 +1,12 @@
 """Opt-in per-turn BM25 skill retrieval (fork finding #118).
 
-Ranks the loadable skills against the current user message with the same BM25
-scorer the tool_search catalog uses (``tools.tool_search_catalog._bm25_score``),
-so there is no second BM25 implementation, no embedding index, no SQLite and no
-RRF fusion. The ranked top-k names and descriptions become a short hint on the
-API copy of the turn's user message (see ``agent.turn_context``); the stored
-message and the system-prompt skill index stay byte-identical.
+Ranks the loadable skills against the current user message with BM25. The scorer
+and the tokenizer live here: upstream replaced BM25 in ``tools.tool_search_catalog``
+with coverage ranking (v1.0.8), so only the stemmer is still shared with it. There
+is no embedding index, no SQLite and no RRF fusion. The ranked top-k names and
+descriptions become a short hint on the API copy of the turn's user message (see
+``agent.turn_context``); the stored message and the system-prompt skill index stay
+byte-identical.
 
 Settings (read once at agent init, never per turn):
   skills.retrieval.enabled  — default False (opt-in)
@@ -16,6 +17,7 @@ Env fallback, only when the config key is absent (config wins):
 from __future__ import annotations
 
 import logging
+import math
 import os
 import threading
 from collections import Counter
@@ -23,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from tools.tool_search_catalog import _bm25_score, _tokenize
+from tools.tool_search_catalog import _TOKEN_RE, _stem
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +74,28 @@ def apply_retrieval_settings(agent: Any, agent_cfg: Any) -> None:
     enabled, top_k = resolve_retrieval_settings(agent_cfg)
     agent._skills_retrieval_enabled = enabled
     agent._skills_retrieval_top_k = top_k
+
+
+def _tokenize(text: str) -> list[str]:
+    """Lowercase alphanumeric tokens, stemmed. The catalog's own ``_tokenize`` also splits camel case
+    ("GitHub" -> "git", "hub"), so a user who types "github" would miss a skill that says "GitHub"."""
+    return [_stem(token.lower()) for token in _TOKEN_RE.findall(text)] if text else []
+
+
+def _bm25_score(query_tokens: list[str], doc_tokens: list[str], doc_lengths: list[int],
+                avg_dl: float, doc_freq: dict[str, int], n_docs: int, k1: float = 1.5,
+                b: float = 0.75) -> float:
+    """Standard BM25 for one query against one document (inlined; the catalog is bounded —
+    typically < 500 skills — so a dependency is not worth it)."""
+    score = 0.0
+    dl = len(doc_tokens)
+    doc_tf = Counter(doc_tokens)
+    for q in query_tokens:
+        df, tf = doc_freq.get(q, 0), doc_tf.get(q, 0)
+        if df and tf:
+            idf = math.log(1 + (n_docs - df + 0.5) / (df + 0.5))
+            score += idf * tf * (k1 + 1) / (tf + k1 * (1 - b + b * dl / max(avg_dl, 1.0)))
+    return score
 
 
 @dataclass(frozen=True)

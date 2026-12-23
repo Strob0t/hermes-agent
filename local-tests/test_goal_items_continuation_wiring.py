@@ -122,7 +122,8 @@ class TestCLI(_HomeCase):
     def test_call_site_queues_the_continuation_prompt(self):
         src = _source("hermes_cli/cli_loops_mixin.py")
         assert 'prompt = decision.get("continuation_prompt")' in src
-        assert "self._pending_input.put(prompt)" in src
+        hook = src[src.index("def _maybe_continue_goal_after_turn("):]
+        assert "self._pending_input.put(GoalReminder(prompt, mgr))" in hook
 
     def test_the_item_prompt_becomes_the_next_turns_input(self):
         _config(self.home, multi=True)
@@ -178,13 +179,13 @@ class TestWebapp(_HomeCase):
 
     def _followup(self, mgr) -> object:
         """``_goal_followup_after_turn`` on a stub session; see test_goal_limits_wiring for the stubs."""
-        from tui_gateway import prompt_turn
+        from tui_gateway import server
 
         session = {"session_key": SID, "agent": None}
-        with (patch.object(prompt_turn, "_active_goal_manager", return_value=mgr),
-              patch.object(prompt_turn, "_is_successful_goal_turn", return_value=True),
-              patch.object(prompt_turn, "_plan_goal_compression_recovery", return_value=(None, None))):
-            return prompt_turn._goal_followup_after_turn(SID, session, TURN_RESULT, "complete", ANSWER)
+        with (patch.object(server, "_active_goal_manager", return_value=mgr),
+              patch.object(server, "_is_successful_goal_turn", return_value=True),
+              patch.object(server, "_plan_goal_compression_recovery", return_value=(None, None))):
+            return server._goal_followup_after_turn(SID, session, TURN_RESULT, "complete", ANSWER)
 
     def test_the_item_prompt_becomes_the_followup_turn(self):
         _config(self.home, multi=True)
@@ -260,6 +261,17 @@ class _Runner:
     def _enqueue_fifo(self, session_key, queued_event, adapter):
         self.enqueued.append((session_key, queued_event, adapter))
 
+    def _overflow_queue(self, session_key):
+        return []
+
+    def _is_goal_continuation_event(self, event):
+        from gateway.run_busy import GatewayBusySessionMixin
+        return GatewayBusySessionMixin._is_goal_continuation_event(event)
+
+    async def _queue_goal_continuation(self, *args):
+        from gateway.run_goals import GatewayGoalsMixin
+        return await GatewayGoalsMixin._queue_goal_continuation(self, *args)
+
     def _synthetic_prompt_event(self, source, text, *, internal=False):
         from gateway.run_goals import GatewayGoalsMixin
         return GatewayGoalsMixin._synthetic_prompt_event(source, text, internal=internal)
@@ -322,7 +334,7 @@ class TestEveryCaller(unittest.TestCase):
     def test_every_caller_sends_the_continuation_as_the_next_turn(self):
         """No goal loop caller may read the item prompt and then drop it."""
         sites = {
-            "cli": ("hermes_cli/cli_loops_mixin.py", "self._pending_input.put(prompt)"),
+            "cli": ("hermes_cli/cli_loops_mixin.py", "self._pending_input.put(GoalReminder(prompt, mgr))"),
             "webapp": ("tui_gateway/prompt_turn.py", "goal_followup = cont_prompt"),
             "gateway": ("gateway/run_goals.py", "self._synthetic_prompt_event(source, prompt)"),
         }

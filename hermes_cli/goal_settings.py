@@ -5,7 +5,8 @@ Every reader resolves one key and falls back to its default when the stored valu
 
 from __future__ import annotations
 
-DEFAULT_MAX_TURNS = 20
+from session_rules.automation import DEFAULT_MAX_TURNS
+
 DEFAULT_JUDGE_TIMEOUT = 30.0
 # Judge output budget. Reasoning models burn hidden-reasoning tokens before the visible one-line
 # JSON verdict; 200 (the original) reliably truncated it and tripped the auto-pause. 4096 covers
