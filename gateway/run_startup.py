@@ -34,6 +34,7 @@ from gateway.restart import (
     is_foreign_startup_conflict, is_global_startup_conflict,
 )
 from gateway.run_shutdown import _log_suppressed, _send_error
+from gateway.run_startup_state import drain_marker_at_start, log_redaction_status, publish_first_state
 from hermes_cli.observability.shared_metrics_busy import note_running_chat_owner
 from gateway.shutdown_watchdog import (
     DEFAULT_HEARTBEAT_INTERVAL_S, loop_heartbeat_forever,
@@ -107,7 +108,6 @@ class GatewayStartupMixin:
         config: GatewayConfig
         session_store: SessionStore
         _resume_interrupted_goals: Any
-        _enter_external_drain: Any
 
     @staticmethod
     def _log_agent_budget() -> None:
@@ -949,24 +949,7 @@ class GatewayStartupMixin:
         self._start_log_systemd_timing_alignment()
         self._start_log_retired_session_reset()
         self._log_agent_budget()
-        # Warn prominently when redaction is opted out; the redactor snapshots its state at import time,
-        # so this line is the source of truth for the process lifetime.
-        with suppress(Exception):
-            # Redaction status: ON by default (#17691).
-            from agent.redact import redaction_flag_enabled
-
-            _redact_raw = os.getenv("HERMES_REDACT_SECRETS", "true")
-            if redaction_flag_enabled(_redact_raw):
-                logger.info(
-                    "Secret redaction: ENABLED (tool output, logs, and chat "
-                    "responses are scrubbed before delivery)"
-                )
-            else:
-                logger.warning(
-                    "Secret redaction: DISABLED (HERMES_REDACT_SECRETS=%s). API keys and tokens may appear "
-                    "verbatim in chat output, session JSONs, and logs. Set security.redact_secrets: true "
-                    "in config.yaml to re-enable.", _redact_raw,
-                )
+        log_redaction_status()
         with suppress(Exception):
             from hermes_cli.profiles import get_active_profile_name
             _profile = get_active_profile_name()  # launch profile, pre-identity (boot log)
@@ -1773,22 +1756,13 @@ class GatewayStartupMixin:
             connected_count, enabled_platform_count, startup_retryable_errors, startup_nonretryable_errors
         ):
             return True
-        # The drain watcher only starts after startup restore has admitted the queued inbound, so
-        # a marker already present must gate those turns and the first published state itself.
-        from gateway.drain_control import drain_requested
-        drain_at_start = await asyncio.to_thread(drain_requested)
+        drain_at_start = await drain_marker_at_start()
         if await self._abort_startup_if_shutdown_requested():
             return True
         self.delivery_router.adapters = self.adapters
         self._running = True
         self._install_plugin_message_injector()
-        if drain_at_start:
-            self._enter_external_drain()
-        else:
-            # A boot that could not start every configured platform is not a normal run: stamp ``degraded``
-            # so ``gateway status`` / /api/status / the health snapshot surface it, instead of only a log
-            # line next to "Gateway running with N platform(s)".
-            self._update_runtime_status(self._serving_state())
+        publish_first_state(self, drain_at_start)
         await self._start_finish_wiring(connected_count)
         self._start_spawn_background_watchers()
         from hermes_cli.observability.shared_metrics_startup import record_process_ready

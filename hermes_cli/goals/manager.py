@@ -1854,6 +1854,24 @@ class GoalManager(GoalItemsMixin):
             judged = ("needs_user", *judged[1:])
         return judged
 
+    def _judge_session_goal(
+        self, state: GoalState, last_response: str, parent_agent: Any,
+    ) -> tuple[str, str, bool, Optional[dict[str, Any]], bool]:
+        """Judge the session goal, apply the per-goal flags to the verdict and record it on ``state``."""
+        verdict, reason, parse_failed, wait_directive, transport_failed = self._judge_target(
+            state.goal, last_response,
+            contract=state.contract if state.has_contract() else None,
+            subgoals=state.extra_criteria() or None, parent_agent=parent_agent, progress_state=state,
+        )
+        if state.no_park and verdict == "wait":
+            verdict, wait_directive = "continue", None
+        if state.dont_ask_user_input and verdict in BLOCKED_VERDICTS:
+            verdict = "continue"
+        state.last_verdict = verdict
+        state.last_reason = reason
+        self._record_judge_failures(state, parse_failed, transport_failed)
+        return verdict, reason, parse_failed, wait_directive, transport_failed
+
     @staticmethod
     def _record_judge_failures(state: GoalState, parse_failed: bool, transport_failed: bool) -> None:
         """Parse failures reset on any usable reply INCLUDING transport errors, so a flaky network
@@ -2074,18 +2092,8 @@ class GoalManager(GoalItemsMixin):
                 tool_calls=tool_calls,
             )
 
-        verdict, reason, parse_failed, wait_directive, transport_failed = self._judge_target(
-            state.goal, last_response,
-            contract=state.contract if state.has_contract() else None,
-            subgoals=state.extra_criteria() or None, parent_agent=parent_agent, progress_state=state,
-        )
-        if state.no_park and verdict == "wait":
-            verdict, wait_directive = "continue", None
-        if state.dont_ask_user_input and verdict in BLOCKED_VERDICTS:
-            verdict = "continue"
-        state.last_verdict = verdict
-        state.last_reason = reason
-        self._record_judge_failures(state, parse_failed, transport_failed)
+        verdict, reason, parse_failed, wait_directive, transport_failed = self._judge_session_goal(
+            state, last_response, parent_agent)
 
         if verdict == "wait" and wait_directive:
             parked = self._apply_wait_directive(wait_directive, reason)

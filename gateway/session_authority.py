@@ -16,7 +16,6 @@ import sqlite3
 import threading
 import time
 from types import SimpleNamespace
-import time
 import uuid
 
 from gateway.session_contract import (
