@@ -44,7 +44,7 @@ async def _busy_ack(agent) -> str:
     from gateway.platforms.event import MessageEvent, MessageType
 
     gr._load_gateway_config = lambda: {"display": {"platforms": {"telegram": {"busy_ack_detail": True}}}}
-    runner = object.__new__(gr.GatewayRunner)
+    runner: Any = object.__new__(gr.GatewayRunner)
     runner._running_agents, runner._pending_messages = {}, {}
     runner._draining, runner._busy_text_mode, runner._busy_input_mode = False, "interrupt", "interrupt"
     runner.adapters, runner.config, runner.session_store = {}, MagicMock(), None

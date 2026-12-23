@@ -275,8 +275,9 @@ async def main():
             from dataclasses import replace
             source = replace(source, chat_id="chat-B")
             other = runner.session_store.get_or_create_session(source)
-            entry = runner.session_store.switch_session(other.session_key, sid)
-            assert entry
+            switched = runner.session_store.switch_session(other.session_key, sid)
+            assert switched
+            entry = switched
         event = MessageEvent(
             text=text,
             source=source,

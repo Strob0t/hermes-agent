@@ -202,6 +202,6 @@ class VerifierParentTests(HomeCase):
         with (patch.object(server, "_active_goal_manager", return_value=recorder),
               patch.object(server, "_is_successful_goal_turn", return_value=True),
               patch.object(server, "_plan_goal_compression_recovery", return_value=(None, None))):
-            server._goal_followup_after_turn("sid", session, {}, "ok", "the worker's claim")
+            server._goal_followup_after_turn("sid", session, {}, "ok", "the worker's claim")  # ty: ignore[missing-attribute]  # bind_module installs it at runtime
 
         self.assertEqual(recorder.parent_agents, [agent])
