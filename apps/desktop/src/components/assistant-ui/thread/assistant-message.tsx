@@ -95,7 +95,7 @@ import { useEnterAnimation } from '@/lib/use-enter-animation'
 import { cn } from '@/lib/utils'
 import { playSpeechText, stopVoicePlayback } from '@/lib/voice-playback'
 import { $billingBlock, requestBillingSettings, runBillingRecovery } from '@/store/billing-block'
-import { $connectionsRegistry, registryConnectionKind } from '@/store/connection-registry-state'
+import { $connectionsRegistry } from '@/store/connection-registry-state'
 import { DESKTOP_BUTTON_ACTIONS, recordAction } from '@/store/desktop-metrics'
 import { openFreeTierSignIn } from '@/store/free-tier-sign-in'
 import { notifyError } from '@/store/notifications'
@@ -989,10 +989,11 @@ function useOwnerProfile(): string | null | undefined {
  *  window's), falling back to the window's mode when the roster hasn't named it. */
 function ownerRunsRemotely(
   ownerConnectionId: null | string | undefined,
-  ambientMode: 'local' | 'remote' | undefined
+  ambientMode: 'local' | 'remote' | undefined,
+  registry: ReturnType<typeof $connectionsRegistry.get>
 ): boolean {
   const id = String(ownerConnectionId ?? '').trim()
-  const kind = id ? registryConnectionKind(id) : undefined
+  const kind = id ? registry?.connections.find(entry => entry.id === id)?.kind : undefined
 
   if (kind) {
     return kind !== 'local'
@@ -1008,10 +1009,9 @@ function ownerRunsRemotely(
 function useOwnerRemote(): boolean {
   const { connectionId } = useComposerScope()
   const ambientMode = useStore($connection)?.mode
+  const registry = useStore($connectionsRegistry)
 
-  useStore($connectionsRegistry)
-
-  return ownerRunsRemotely(connectionId, ambientMode)
+  return ownerRunsRemotely(connectionId, ambientMode, registry)
 }
 
 // Open a folder under the profile's Hermes home in the OS file manager (via its logs root).

@@ -1851,8 +1851,8 @@ def run_conversation(
             task_id=task_id, stream_callback=stream_callback, persist_user_message=persist_user_message,
             persist_user_timestamp=persist_user_timestamp, persist_user_display_kind=persist_user_display_kind,
             persist_user_display_metadata=persist_user_display_metadata,
-            persist_user_platform_id=persist_user_platform_id, moa_config=moa_config, turn_author=turn_author,
-            title_user_message=title_user_message, prelude=prelude,
+            persist_user_platform_id=persist_user_platform_id, turn_author=turn_author,
+            title_user_message=title_user_message, prelude=prelude, hold_silence_reply=hold_silence_reply,
         )
 
     receipts_enabled, oneshot_mcp_wait = _opt_in_turn_settings(agent)
@@ -1914,10 +1914,10 @@ def _run_conversation_receipted(
     persist_user_display_kind: Optional[str],
     persist_user_display_metadata: Optional[dict[str, Any]],
     persist_user_platform_id: Optional[str],
-    moa_config: Optional[dict[str, Any]],
     turn_author: Optional[dict[str, Any]],
     title_user_message: Optional[str],
     prelude: Optional[Prelude],
+    hold_silence_reply: bool,
 ) -> dict[str, Any]:
     from agent.turn_context import export_current_turn_boundary
     from agent.turn_finalizer import fence_result_reply, settle_held_final

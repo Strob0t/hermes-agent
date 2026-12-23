@@ -12,6 +12,7 @@ import logging
 import os
 import tempfile
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -78,11 +79,16 @@ def _active_manager(home, goal: str = "write /tmp/report.txt"):
 class _RecordingManager:
     """Captures the ``parent_agent`` a caller passes to ``evaluate_after_turn``."""
 
+    superseded = False
+
     def __init__(self):
         self.parent_agents: list = []
 
     def is_active(self):
         return True
+
+    def unless_replaced(self):
+        return nullcontext()
 
     def evaluate_after_turn(self, _last_response, **kwargs):
         self.parent_agents.append(kwargs.get("parent_agent"))
@@ -185,17 +191,17 @@ class VerifierParentTests(HomeCase):
 
     def test_prompt_turn_passes_its_session_agent(self):
         """Wiring: the TUI hook hands ``session['agent']`` on."""
-        from tui_gateway import prompt_turn
+        from tui_gateway import server
 
         agent = _FakeAgent()
         recorder = _RecordingManager()
         session = {"session_key": "tui-parent-session", "agent": agent}
 
-        # The recorder reports an empty ``message``, so the hook never reaches ``_emit`` (a server.py
-        # global that only exists after ``bind_module``).
-        with (patch.object(prompt_turn, "_active_goal_manager", return_value=recorder),
-              patch.object(prompt_turn, "_is_successful_goal_turn", return_value=True),
-              patch.object(prompt_turn, "_plan_goal_compression_recovery", return_value=(None, None))):
-            prompt_turn._goal_followup_after_turn("sid", session, {}, "ok", "the worker's claim")
+        # The hook reads server.py globals (``_coerce_message_text``) that only exist after
+        # ``bind_module``, so the bound copy on ``tui_gateway.server`` is driven.
+        with (patch.object(server, "_active_goal_manager", return_value=recorder),
+              patch.object(server, "_is_successful_goal_turn", return_value=True),
+              patch.object(server, "_plan_goal_compression_recovery", return_value=(None, None))):
+            server._goal_followup_after_turn("sid", session, {}, "ok", "the worker's claim")
 
         self.assertEqual(recorder.parent_agents, [agent])

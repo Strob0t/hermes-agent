@@ -160,7 +160,7 @@ class ApiBookkeepingTests(CamelGuardCase):
         self.agent._current_turn_timestamp = None
         api_messages, _ = build_api_messages(
             self.agent, messages, current_turn_user_idx=0, ext_prefetch_cache="",
-            plugin_user_context="", moa_config=None, active_system_prompt="sys")
+            plugin_user_context="", active_system_prompt="sys")
         self.assertFalse(any(k.startswith("_camel") for m in api_messages for k in m))
         self.assertTrue(any("[CaMeL: UNTRUSTED TOOL DATA]" in str(m.get("content")) for m in api_messages))
 

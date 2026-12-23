@@ -173,7 +173,7 @@ class TestMultiOff(HomeCase):
         state = mgr.resume()
 
         self.assertEqual(state.status, "active")
-        self.assertEqual(state.turns_used, 0)
+        self.assertEqual(state.turns_used, 2)  # upstream resume keeps the used turns until the budget is spent
 
     def test_resume_of_a_done_single_goal_sets_it_active(self):
         _config(self.home, False)

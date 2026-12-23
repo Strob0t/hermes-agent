@@ -192,8 +192,9 @@ async def test_local_next_turn_waits_for_the_previous_hooks(local, monkeypatch):
     monkeypatch.setattr(base_mod, "_POST_DELIVERY_CALLBACK_TIMEOUT_SECONDS", 0.05)
     h = local(continue_once=False)
     await h.submit("do it")
-    await h.submit("next")
     drain = h.drain()
+    await _until(lambda: h.handled == ["do it"])
+    await h.submit("next")  # after the first turn started: 2 waiting messages are 1 turn upstream
     await _until(lambda: h.handled == ["do it", "next"])
     await asyncio.sleep(0.1)
     assert h.order() == ["answer-1"], "the second turn did not run beside the open verifier"

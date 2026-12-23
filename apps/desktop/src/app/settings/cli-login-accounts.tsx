@@ -2,7 +2,7 @@ import { useStore } from '@nanostores/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 
-import { getApiRequestConnection, getApiRequestProfile, profileScopeKey } from '@/api/client'
+import { $apiRequestScope, profileScopeKey } from '@/api/client'
 import { providerTitle } from '@/components/onboarding/providers'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/ui/tooltip'
@@ -11,10 +11,8 @@ import { useI18n } from '@/i18n'
 import { Loader2, Plus, Trash2 } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { confirm } from '@/store/confirm'
-import { $activeConnectionId } from '@/store/connections'
 import { notifyError } from '@/store/notifications'
 import { $desktopOnboarding, startManualProviderOAuth } from '@/store/onboarding'
-import { $activeProfile } from '@/store/profile'
 import type { CliLoginAccount, OAuthProvider } from '@/types/hermes'
 
 const STATE_TONE: Record<CliLoginAccount['state'], string> = {
@@ -26,12 +24,16 @@ const STATE_TONE: Record<CliLoginAccount['state'], string> = {
 
 // One pool per provider, profile and connection. A re-read cancels the one still out, so only the newest reply
 // is ever shown: an older read finishing late can't restore a removed account or hide a new one.
-const accountsQueryKey = (providerId: string, profile?: ProfileScope) =>
+const accountsQueryKey = (
+  providerId: string,
+  requestScope: ReturnType<typeof $apiRequestScope.get>,
+  profile?: ProfileScope
+) =>
   [
     'cli-login-accounts',
     providerId,
-    profileScopeKey(profile ?? getApiRequestProfile()),
-    getApiRequestConnection() ?? 'local'
+    profileScopeKey(profile ?? requestScope.profile),
+    requestScope.connectionId ?? 'local'
   ] as const
 
 interface CliLoginAccountsProps {
@@ -47,10 +49,9 @@ export function CliLoginAccounts({ hideWhenEmpty = false, profile, provider }: C
   const { t } = useI18n()
   const c = t.onboarding.cliSignIn
   const title = providerTitle(provider)
-  useStore($activeProfile)
-  useStore($activeConnectionId)
+  const requestScope = useStore($apiRequestScope)
   const queryClient = useQueryClient()
-  const queryKey = accountsQueryKey(provider.id, profile)
+  const queryKey = accountsQueryKey(provider.id, requestScope, profile)
   const [removing, setRemoving] = useState<null | string>(null)
 
   const { data, isError } = useQuery({

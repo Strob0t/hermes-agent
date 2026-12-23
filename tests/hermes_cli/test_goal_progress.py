@@ -24,7 +24,7 @@ def test_no_invented_scope_or_evidence_and_no_recreation_after_clear():
     state = GoalState(goal="Publish results and report costs", subgoals=["Cite sources"])
     reconcile(state, "Pending", {"criteria": ["Publish results", "Delete files"],
                                  "updates": [[1, "done", "approved"], [0, "done", "Pending"]]})
-    assert state.subgoals == ["Cite sources"] and not state.evidence
+    assert [s.text for s in state.subgoals] == ["Cite sources"] and not state.evidence
     state.subgoals.clear()
     reconcile(state, "Pending", {"criteria": ["Publish results", "report costs"]})
     assert not state.subgoals
@@ -38,4 +38,4 @@ def test_no_invented_scope_or_evidence_and_no_recreation_after_clear():
 
     localized = GoalState(goal="Straße prüfen und Bericht schreiben")
     reconcile(localized, "OK", {"criteria": ["Straße prüfen", "bericht schreiben"]})
-    assert localized.subgoals == ["Straße prüfen", "Bericht schreiben"]
+    assert [s.text for s in localized.subgoals] == ["Straße prüfen", "Bericht schreiben"]
