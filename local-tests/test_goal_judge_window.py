@@ -1,4 +1,4 @@
-"""Judge response window: default keeps the head, opt-in keeps head and tail."""
+"""Judge response window: both values keep head and tail; head_tail keeps the fork's cut marker."""
 import os
 import tempfile
 
@@ -36,11 +36,13 @@ def _head_tail_response() -> str:
         return _window()(_long_response())
 
 
-def test_default_head_drops_tail_marker():
-    result = _window()(_long_response())
+def test_default_head_keeps_head_and_tail():
+    text = _long_response()
+    result = _window()(text)
     assert HEAD_MARKER in result
-    assert TAIL_MARKER not in result
-    assert result == _long_response()[:4000] + "… [truncated]"
+    assert TAIL_MARKER in result
+    assert MID_MARKER not in result
+    assert result == text[:2000] + "\n[… omitted …]\n" + text[-2000:]
 
 
 def test_head_tail_keeps_both_markers():
