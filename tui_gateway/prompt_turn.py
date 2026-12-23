@@ -13,7 +13,6 @@ import dataclasses
 from typing import Any
 
 from tui_gateway import user_device_sidecar
-from session_rules.automation import DEFAULT_MAX_TURNS
 
 from .method_ctx import HandlerRegistry, bind_module
 from .session_workdir import _SUBMIT_ROW_SESSION_KEY
