@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterator, Optional, Sequence
 
 from agent.error_classifier_byte_size import (
-    _BYTE_QUANTITY, _NON_BYTE_MAX_SIZE, _RESPONSE_SIZE, _TOKEN_COUNT, _is_byte_size_limit_message,
+    _BYTE_QUANTITY, _BYTE_SIZE_OVERFLOW, _NON_BYTE_MAX_SIZE, _RESPONSE_SIZE, _TOKEN_COUNT, _is_byte_size_limit_message,
 )
 from agent.error_classifier_missing_model import _MODEL_NOT_FOUND_MATCHERS
 from agent.provider_error_resets import body_reset

@@ -10,20 +10,28 @@ import re
 # the same oversized history. A subject AND an overflow signal are both required so field-level length
 # complaints ("tools[0].description content length exceeds maximum allowed") stay out; a
 # response-scoped subject never matches, because shrinking the request cannot fix a large response.
+# Mask response caps, except tool/function history and shared request/response limits.
+_RESPONSE_SIZE = re.compile(
+    r"(?<!tool )(?<!function )(?<!function_response\.)(?<!request/)(?<!request and )(?<!request or )"
+    r"\bresponse(?:\s+|:\s*)(?:decoded\s+)?(?:size|body|payload|content[- ]length)\b"
+    r"(?:(?:\s+size)?(?:\s+is)?(?:\s+\d+)?\s+(?:too (?:large|big)|exceeds?(?: the limit)?)\b)?")
 _BYTE_SIZE_SUBJECT = re.compile(
     # The overflow verb must follow "... size" directly, so a parameter named there ("request size
     # parameter page_size exceeds the maximum of 100") is not the body.
     r"(?<!response )\b(?:(?:request ?size|(?:request )?(?:body|payload) size)(?: is)? (?:exceed|too large|too big)"
     r"|request body(?: is)? too large|(?:request )?payload(?: is)? too large"
-    # OpenCode Go's request cap, "decoded body exceeds 50331648 bytes" (a bare "body exceeds" also reads a response limit).
-    r"|\b(?:decoded|request) body exceeds \d+ bytes)"
+    # OpenCode Go ("decoded body exceeds N bytes"), hosted 400 ("The message size (N bytes) exceeds 30.000MB limit."), NVIDIA NIM.
+    r"|\b(?:decoded|request) body exceeds \d+ bytes"
+    r"|\bthe message size (?:\(\d+ bytes?\) )?(?:is )?exceeds? \d+(?:\.\d+)?\s*(?:bytes?|[kmg]i?b)\b"
+    r"|make sure your payload is below)"
 )
-_BYTE_SIZE_OVERFLOW = re.compile(r"exceed|too large|too big")
-# A size subject that counts tokens is a token cap ("Request body too large for gpt-4.1 model. Max size:
-# 8000 tokens." from GitHub Models / Azure AI Inference), so it keeps the token rules; only the
-# context-overflow path adopts a quoted limit, and the byte path would compress against the old window.
-_TOKEN_COUNT = re.compile(r"\btokens?\b")
+_BYTE_SIZE_OVERFLOW = re.compile(r"exceed|too large|too big|payload is below")
+# Token-cap / TPM wording (not a bare mention of "tokens" inside a byte cap like "Reduce images or tokens").
+_TOKEN_COUNT = re.compile(r"\(tpm\)|\b(?:\d[\d,]*[km]?\s*tokens?|tokens?\s*(?:per minute|/min|limit)|too many tokens|prompt is too long|(?:maximum )?context (?:length|size)|maximum context)\b")
+_NON_BYTE_MAX_SIZE = re.compile(r"maximum size (?:allowed for\b|of \d+\s+(?!bytes?\b|[kmg]i?b\b))")
 _REQUEST_WORDS = {"request", "requestsize", "byte", "bytes"}
+# A 413 naming bytes stays a byte cap even with token/throttle words ("error code: 413" rides on every proxied 413).
+_BYTE_QUANTITY = re.compile(r"\b\d+(?:\.\d+)?\s*(?:bytes?|[kmg]i?b)\b")
 
 
 def _is_byte_size_limit_message(error_msg: str) -> bool:
