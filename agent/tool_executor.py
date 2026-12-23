@@ -359,13 +359,13 @@ def _steer_defer_pending(agent) -> bool:
 
 def _append_steer_deferred_tool_results(agent, messages: list, tool_calls, effective_task_id: str = "") -> bool:
     """Append one 'deferred' result per unstarted call; False when a flush failed."""
+    from agent.terminal_approval_batch import claim_skipped_post
     for tc in tool_calls:
         name = _tc_name(tc)
         result = _STEER_DEFERRED_TEXT.replace("{name}", name)
         messages.append(tag_turn_row(make_tool_result_message(name, result, _pairing_tool_call_id(tc), effect_disposition="none")))
-        _ToolCallRef(name, {}, effective_task_id, _pairing_tool_call_id(tc), []).emit_post(
-            agent, result, status="deferred",
-        )
+        if claim_skipped_post(tc):
+            _ToolCallRef(name, {}, effective_task_id, _pairing_tool_call_id(tc), []).emit_post(agent, result, status="deferred")
         if not _flush_session_db_after_tool_progress(agent, messages, stage=f"steer-deferred tool result {name}"):
             return False
     return True

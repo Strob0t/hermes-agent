@@ -29,6 +29,7 @@ _HOME = tempfile.mkdtemp(prefix="hermes-steer-")
 os.environ["HERMES_HOME"] = _HOME
 
 from run_agent import AIAgent
+import agent.terminal_approval_batch as tab
 import agent.tool_executor as te
 from hermes_cli.config_defaults import DEFAULT_CONFIG
 
@@ -173,6 +174,27 @@ class On(SteerDefersToolsCase):
         self.assertEqual(sorted(self.started), ["tool_a", "tool_b", "tool_c"])
         self.assertEqual(_deferred_ids(messages), [])
         self.assertEqual(_ids(messages), ["c1", "c2", "c3"])
+
+
+class PreparedTerminalSlot(SteerDefersToolsCase):
+    """Desktop batches prepare terminal calls ahead; a worker may already have reported the call as blocked."""
+
+    def test_deferral_does_not_report_a_call_that_its_worker_reported(self):
+        calls = [_call("terminal", "c1"), _call("terminal", "c2")]
+        parsed = [te._parse_tool_call(self.agent, call) for call in calls]
+        batch = tab._TerminalBatch(self.agent, [], "task-steer", parsed)
+        token = tab._batch.set(batch)
+        self.addCleanup(tab._batch.reset, token)
+        self.addCleanup(batch.executor.shutdown, wait=False)
+        self.assertTrue(batch.slots[1].post_claim.claim())  # the worker of c2 reported "blocked"
+
+        posts, messages = [], []
+        with patch.object(te, "_emit_terminal_post_tool_call",
+                          lambda _agent, **kw: posts.append((kw["tool_call_id"], kw["status"]))):
+            te._append_steer_deferred_tool_results(self.agent, messages, calls, "task-steer")
+
+        self.assertEqual(posts, [("c1", "deferred")])
+        self.assertEqual(_deferred_ids(messages), ["c1", "c2"])
 
 
 class ConfigRead(SteerDefersToolsCase):
