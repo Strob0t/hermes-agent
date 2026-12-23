@@ -479,7 +479,7 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - config: goals.judge.response_window
 - keywords: goal judge, response window, head tail, truncation, snippet
 - decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
-- decision (owner, sync v1.0.8): `response_window: head` keeps the upstream behaviour (first 2000 + last 2000 chars); `head_tail` differs only in the cut marker.
+- decision (First Mate, 2026-12-23, sync v1.0.8; not confirmed by the owner, who can change it): `response_window: head` keeps the upstream behaviour (first 2000 + last 2000 chars); `head_tail` differs only in the cut marker.
 
 ## Goal judge feedback relay
 - purpose: Opt-in relay of the judge's last continue reason into the next continuation prompt, capped at 2000 characters.
