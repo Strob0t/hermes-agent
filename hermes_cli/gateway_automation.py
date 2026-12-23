@@ -178,12 +178,20 @@ class GatewayGoalManager(_Remote):
             return GoalCommandResult("Goal unavailable: the gateway did not answer.", error=True)
         return GoalCommandResult(**{k: v for k, v in result.items() if k in GoalCommandResult.__dataclass_fields__})
 
+    def on_owner_message(self, text):
+        """goals.owner_gate. A gateway that does not serve the call refuses it (None): its own pre-turn
+        hook still applies the message."""
+        return self._rpc("on_owner_message", text)
+
     def evaluate_after_turn(self, last_response, *, user_initiated=True, background_processes=None,
-                            active_delegations=0, count_reply_misses=True, user_message="", verify_at=0.0):
-        """The gateway checks its own live delegations before asking the goal judge."""
+                            active_delegations=0, count_reply_misses=True, user_message="", verify_at=0.0,
+                            parent_agent=None, tool_calls=None):
+        """The gateway checks its own live delegations before asking the goal judge. ``parent_agent`` is an
+        object of this process and never crosses the wire; ``tool_calls`` (goals.limits) does."""
+        limits = {"tool_calls": tool_calls} if tool_calls is not None else {}
         decision = self._rpc("evaluate_after_turn", last_response or "", count_reply_misses=count_reply_misses,
                              user_initiated=user_initiated, user_message=user_message, verify_at=verify_at,
-                             submitted_at=getattr(user_message, "submitted_at", None))
+                             submitted_at=getattr(user_message, "submitted_at", None), **limits)
         if not isinstance(decision, dict):
             return {"status": None, "should_continue": False, "continuation_prompt": None,
                     "verdict": "inactive", "reason": "gateway unavailable", "message": ""}

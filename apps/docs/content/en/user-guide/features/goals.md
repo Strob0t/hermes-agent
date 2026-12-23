@@ -275,8 +275,8 @@ Every goal key in `~/.hermes/config.yaml`, with its default. With all defaults t
 
 | Key | Default | Allowed values | Effect |
 |---|---|---|---|
-| `goals.max_turns` | `20` | integer > 0 | Continuation turns before the goal auto-pauses (`/goal resume` continues). |
-| `goals.judge.response_window` | `head` | `head`, `head_tail` | Part of the last reply the judge sees: first 4000 chars, or first 2000 + last 2000. |
+| `goals.max_turns` | `250` | integer > 0 | Continuation turns before the goal auto-pauses (`/goal resume` continues). |
+| `goals.judge.response_window` | `head` | `head`, `head_tail` | Part of a last reply over 4000 chars that the judge sees. Both values keep the first 2000 and the last 2000 chars; only the text of the cut marker is different. |
 | `goals.judge.mode` | `llm` | `llm`, `verifier` | `llm` rates the last reply; `verifier` runs a fresh child with read-only tools that re-runs the goal check. |
 | `goals.judge.verifier_fallback` | `llm` | `llm`, `none` | When the verifier cannot run: ask the llm judge, or fail closed (verdict `continue`, never `done`). |
 | `goals.judge.verifier_subgoals` | `false` | `true`, `false` | With `judge.mode: verifier`: give the `/subgoal` criteria to the verifier child as extra completion criteria. Off = only the llm judge sees them. |

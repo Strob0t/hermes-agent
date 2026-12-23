@@ -63,7 +63,9 @@ def _safe_goal_snapshot(state) -> dict | None:
         "max_turns": state.max_turns,
         "contract": state.contract.to_dict(),
         "subgoals": state.display_subgoals(),
-        "subgoal_items": subgoal_items(state),
+        # Plain criteria carry the judge's ✓/○ checklist marks; a checked item has its own status.
+        "subgoal_items": [row if row["id"] else {**row, "text": state.marked([row["text"]])[0]}
+                          for row in subgoal_items(state)],
         "gates": [
             {
                 "command": gate.command,
