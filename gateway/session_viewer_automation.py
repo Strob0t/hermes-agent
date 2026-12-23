@@ -91,6 +91,7 @@ def _special(mgr, kind, target, call, args, kwargs):
         arg, last_user = (list(args) + ["", None])[:2]
         return dispatch_goal_command(mgr, str(arg or ""), authorize_gate=lambda: None, last_user_message=last_user)
     if kind == "goal" and call == "evaluate_after_turn":
+        from hermes_cli.goals import gather_background_processes
         # The viewer can still mirror an older goal. Check the original timestamp here too.
         reply = kwargs.get("user_message") or ""
         if mgr.awaiting_user() and not mgr.state.accepts_reply_at(kwargs.get("submitted_at")):
@@ -101,6 +102,8 @@ def _special(mgr, kind, target, call, args, kwargs):
                                                user_message=reply,
                                                verify_at=kwargs.get("verify_at") or 0.0,
                                                tool_calls=kwargs.get("tool_calls"),
+                                               # The turn ran here: its processes are this process's, not the viewer's.
+                                               background_processes=gather_background_processes(owner_task_id=target),
                                                count_reply_misses=bool(kwargs.get("count_reply_misses", True)))
             if mgr.superseded:
                 decision = mgr.continue_after_edit(decision) or decision
