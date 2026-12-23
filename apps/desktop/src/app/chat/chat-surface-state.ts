@@ -1,11 +1,7 @@
 import { useStore } from '@nanostores/react'
 
-<<<<<<< HEAD
 import { sessionShouldHaveTranscript } from '@/app/session/hooks/use-session-actions/utils'
-||||||| 0d1146454c1
-=======
 import { $sessionTileDragging, $sessionTileEdgeHover } from '@/components/pane-shell/tree/store'
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 import { $webappSignedOut } from '@/store/boot'
 import { sessionMatchesStoredId } from '@/store/session'
 import { isWatchWindow } from '@/store/windows'
@@ -34,6 +30,10 @@ export function useShowChatBar({ resumeExhausted, routePendingPluginScan = false
   return !(resumeExhausted || routePendingPluginScan || signedOut || isWatchWindow())
 }
 
+export function sessionHasHistory(sessions: readonly SessionInfo[], id: null | string): boolean {
+  return Boolean(id && sessions.some(row => sessionMatchesStoredId(row, id) && sessionShouldHaveTranscript(row)))
+}
+
 interface RouteLoadingOptions {
   activeSessionId: null | string
   messagesEmpty: boolean
@@ -52,10 +52,7 @@ export function routeIsLoading({
   sessions,
   ...view
 }: RouteLoadingOptions): boolean {
-  const knownHistory = sessions.some(
-    session =>
-      routedSessionId && sessionMatchesStoredId(session, routedSessionId) && sessionShouldHaveTranscript(session)
-  )
+  const knownHistory = sessionHasHistory(sessions, routedSessionId)
 
   return (
     routePendingPluginScan ||

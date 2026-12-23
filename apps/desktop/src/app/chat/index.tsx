@@ -53,18 +53,14 @@ import { useRoutedSessionId, useRoutePendingPluginScan } from '../use-routed-ses
 
 import { ChatDropOverlay } from './chat-drop-overlay'
 import { ChatHeader } from './chat-header'
-<<<<<<< HEAD
-import { dropOverlayKind, routeIsLoading, useShowChatBar } from './chat-surface-state'
-||||||| 0d1146454c1
-import { dropOverlayKind, useShowChatBar } from './chat-surface-state'
-=======
 import {
   composerAcceptsDrops,
   composerShowsEmpty,
+  routeIsLoading,
+  sessionHasHistory,
   useDropOverlayKind,
   useShowChatBar
 } from './chat-surface-state'
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 import { ChatSwitchIndicator } from './chat-switch-indicator'
 import { ChatBar, ChatBarFallback } from './composer'
 import { ComposerHeartField } from './composer/chat-bar-parts'
@@ -90,14 +86,8 @@ import { isRouteSessionMismatch } from './route-session-state'
 import { useRuntimeMessageRepository } from './runtime-repository'
 import { ScrollToBottomButton } from './scroll-to-bottom-button'
 import { useSessionView } from './session-view'
-<<<<<<< HEAD
 import { threadLoadingState } from './thread-loading'
-||||||| 0d1146454c1
-import { routedSessionIsLoading, threadLoadingState } from './thread-loading'
-=======
-import { routedSessionIsLoading, threadLoadingState } from './thread-loading'
 import { transcriptAccess } from './transcript-access'
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 import {
   backfillOlderTranscriptPage,
   mergeOlderTranscriptPage,
@@ -519,10 +509,6 @@ function holdComposer(loading: boolean, awaitingBinding: boolean, unusable: bool
   return loading || (awaitingBinding && unusable)
 }
 
-function sessionHasHistory(sessions: ReturnType<typeof $sessions.get>, id: null | string) {
-  return Boolean(id && sessions.some(row => sessionMatchesStoredId(row, id) && sessionShouldHaveTranscript(row)))
-}
-
 const ChatViewContent = memo(function ChatViewContent({
   className,
   gateway,
@@ -695,45 +681,12 @@ const ChatViewContent = memo(function ChatViewContent({
   // loader up until a display-authoritative transcript arrives — including
   // the unproven warm-cache hold, where the runtime is bound but messages
   // are still suppressed.
-<<<<<<< HEAD
-  //
-  // resumeExhausted: the bounded auto-retry in use-route-resume gave up on this
-  // routed session (gateway RPC + REST fallback failed through every attempt).
-  // Suppress the loader and show an explicit error + manual Retry instead of
-  // spinning forever. Gated on the route matching so a stale latch from another
-  // session can't blank the current one.
-  const resumeExhausted = isPrimary && isRoutedSessionView && resumeExhaustedSessionId === routedSessionId
-
   const loadingSession = routeIsLoading({
-||||||| 0d1146454c1
-  //
-  // resumeExhausted: the bounded auto-retry in use-route-resume gave up on this
-  // routed session (gateway RPC + REST fallback failed through every attempt).
-  // Suppress the loader and show an explicit error + manual Retry instead of
-  // spinning forever. Gated on the route matching so a stale latch from another
-  // session can't blank the current one.
-  const resumeExhausted = isPrimary && isRoutedSessionView && resumeExhaustedSessionId === routedSessionId
-
-  const routedHasHistory = Boolean(
-    routedSessionId &&
-    sessions.some(session => sessionMatchesStoredId(session, routedSessionId) && sessionShouldHaveTranscript(session))
-  )
-
-  const loadingSession = routedSessionIsLoading({
-=======
-  const loadingSession = routedSessionIsLoading({
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
     activeSessionId,
     messagesEmpty,
-<<<<<<< HEAD
-    resumeExhausted,
+    resumeExhausted: connection.blocksFullPane,
     routedSessionId,
     routePendingPluginScan,
-||||||| 0d1146454c1
-    resumeExhausted,
-=======
-    resumeExhausted: connection.blocksFullPane,
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
     routeSessionMismatch,
     sessions
   })
@@ -741,14 +694,8 @@ const ChatViewContent = memo(function ChatViewContent({
   const composerEmpty = composerShowsEmpty(messagesEmpty, routedHasHistory, loadingSession)
   const threadLoading = threadLoadingState(loadingSession, busy, awaitingResponse, lastVisibleIsUser)
 
-<<<<<<< HEAD
-  const showChatBar = useShowChatBar({ resumeExhausted, routePendingPluginScan })
-||||||| 0d1146454c1
-  const showChatBar = useShowChatBar({ resumeExhausted })
-=======
-  const showChatBar = useShowChatBar({ resumeExhausted: connection.blocksFullPane })
+  const showChatBar = useShowChatBar({ resumeExhausted: connection.blocksFullPane, routePendingPluginScan })
   const awaitingInput = useStore(composerScope.$awaitingInput)
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 
   const threadKey = selectedSessionId || activeSessionId || (isRoutedSessionView ? location.pathname : 'new')
 

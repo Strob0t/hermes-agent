@@ -9,8 +9,8 @@ import { PreviewDocumentFrame } from '@/components/ui/preview-document-frame'
 import { useThemeEpoch } from '@/hooks/use-theme-epoch'
 import { isReadFileErrorResult, readDesktopFileText } from '@/lib/desktop-fs'
 import { localPreviewTarget } from '@/lib/local-preview'
-import { $widgetIntentMaxChars, DEFAULT_WIDGET_INTENT_MAX_CHARS } from '@/store/widget-intent'
 import { isContainedPath } from '@/lib/path-compare'
+import { $widgetIntentMaxChars, DEFAULT_WIDGET_INTENT_MAX_CHARS } from '@/store/widget-intent'
 
 /**
  * `::preview{file="…"}` — a workspace HTML file rendered LIVE inside the
