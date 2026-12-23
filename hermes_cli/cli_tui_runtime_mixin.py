@@ -184,8 +184,10 @@ class CLITuiRuntimeMixin:
             print_inline_images(self, _shown_images)
 
         # goals.owner_gate: this is a real typed turn, so it is the owner speaking. Applied before
-        # chat() so a "go" releases the loop and anything else pauses it for this very turn.
-        self._apply_owner_message_to_goal(notification_preview or user_input)
+        # chat() so a "go" releases the loop and anything else pauses it for this very turn. The idle
+        # blocker check quotes the goal text, so a "go" in it is not the owner's word.
+        if not (automatic and automatic.verify_at):
+            self._apply_owner_message_to_goal(notification_preview or user_input)
 
         self._program_turn_outcome = None
         self._agent_running = self._interactive_turn = True

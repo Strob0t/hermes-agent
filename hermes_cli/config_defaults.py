@@ -135,15 +135,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # with nothing delivered yet, retry this many more cycles (15/30/60/60/60s, Retry-After up to 120s)
         # with a visible countdown; Esc stops it, auth/format/billing/policy never enter. 0 disables.
         "auto_recovery_cycles": 5,
-<<<<<<< HEAD
+        "offline_wait_minutes": 360,  # this machine can't reach the provider: wait, then continue. 0 = off
         # Opt-in (0 = off). When the fallback chain is spent and the armed rate-limit cooldown is at
         # most this many seconds, wait it out once (interruptible) and retry once; a second rate
         # limit in the same turn ends the turn as before. Clamped to 60 (the wait holds the turn lease).
         "rate_limit_tail_wait_seconds": 0,
-||||||| 0d1146454c1
-=======
-        "offline_wait_minutes": 360,  # this machine can't reach the provider: wait, then continue. 0 = off
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
         # Seconds the Codex/Responses stream may keep reading after its terminal frame so the relay
         # finalizer can run. Relays that never close the SSE socket after response.completed would
         # otherwise wedge the turn until the idle watchdog discards the already-billed response
@@ -1434,10 +1430,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "goals": {
         # Max continuation turns before auto-pause (/goal resume) — guards against judge false
         # negatives and unbounded spend.
-<<<<<<< HEAD
-        "max_turns": 20,
+        "max_turns": 250,
         "judge": {
-            # head keeps the first 4000 characters; head_tail keeps the first 2000 and last 2000.
+            # Both values keep the first 2000 and last 2000 characters of a reply over 4000; they
+            # differ only in the text of the cut marker.
             "response_window": "head",
             # How the after-turn judge decides: "llm" rates the worker's last message;
             # "verifier" launches a fresh-context child with read-only tools that re-runs the
@@ -1504,11 +1500,6 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "poll_seconds": 300,
             "job_log": "",
         },
-||||||| 0d1146454c1
-        "max_turns": 20,
-=======
-        "max_turns": 250,
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
     },
     # Loops — /loop re-runs a prompt or slash command on a cadence in-session. Fixed interval fires
     # on the user's clock; self-paced (no interval) starts at the floor and backs off exponentially
@@ -1911,14 +1902,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # Lazy-install opt-in backend packages from PyPI when a backend that needs them is first
         # enabled (e.g. `elevenlabs`). False = explicit pip installs only (air-gapped setups).
         "allow_lazy_installs": True,
-<<<<<<< HEAD
+        "require_https_downloads": False,  # True: PM refuses a plain-http npm mirror, even pinned
         # CaMeL trust boundary: mark untrusted tool output; gate sensitive tools on the trusted user plan.
         # monitor = log only; enforce = block a sensitive call after untrusted data the plan did not authorize.
         "camel_guard": {"enabled": False, "mode": "monitor"},
-||||||| 0d1146454c1
-=======
-        "require_https_downloads": False,  # True: PM refuses a plain-http npm mirror, even pinned
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
     },
 
     "cron": {

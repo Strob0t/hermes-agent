@@ -1930,12 +1930,12 @@ def persist_model_selection(result: ModelSwitchResult, config_path: Any = None) 
     I/O) is made from a pre-read BEFORE the snapshot; read -> merge -> replace is then a pure
     in-memory section. Only when another writer changed ``model:`` in between are the updates
     recomputed against the fresh block. ``_CONFIG_LOCK`` is in-process only, so the section also
-    holds the cross-process ``utils.files._yaml_write_lock``: a single-key writer in another
+    holds the cross-process ``config_backend.path_write_lock``: a single-key writer in another
     process can no longer land in between and get its key deleted by this replace (#147939). The
     lock is reentrant per thread, so the replace's own acquisition inside it is a no-op."""
     from pathlib import Path
     from hermes_cli.config import _CONFIG_LOCK, atomic_config_replace, get_config_path, read_user_config_raw
-    from hermes_cli.config_backend import finish_interactive_config_save, supports_file_tooling
+    from hermes_cli.config_backend import finish_interactive_config_save, path_write_lock, supports_file_tooling
     path = Path(config_path) if config_path else get_config_path()
     planned_from = (raw_cfg := read_user_config_raw(path)).get("model")
     alias_credential = alias_credential_on_disk(raw_cfg, result)
@@ -1954,8 +1954,7 @@ def persist_model_selection(result: ModelSwitchResult, config_path: Any = None) 
             set={f"model.{k}": masked[k] for k in updates if k in masked},
             unset=tuple(f"model.{k}" for k in updates if k not in masked)))
         return
-    from utils.files import _yaml_write_lock
-    with _CONFIG_LOCK, _yaml_write_lock(path):
+    with _CONFIG_LOCK, path_write_lock(path, "config"):
         config = read_user_config_raw(path)
         model_cfg = config.get("model")
         if model_cfg != planned_from:

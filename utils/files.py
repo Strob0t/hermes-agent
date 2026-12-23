@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Iterable, Mapping
-from contextlib import contextmanager, suppress
+from contextlib import suppress
 from copy import deepcopy
 from io import StringIO
 from pathlib import Path
@@ -726,30 +726,17 @@ def _roundtrip_dump(path: Path, yaml_rt, config, *, extra_content: str | None = 
     _atomic_write(path, lambda f: f.write(text), prefix=f".{path.stem}_", mode=preserve_file_mode(path))
 
 
-_YAML_WRITE_LOCK_HOLDERS: dict[str, threading.local] = {}
-_YAML_WRITE_LOCK_HOLDERS_GUARD = threading.Lock()
-
-@contextmanager
 def _yaml_write_lock(path: Path):
     """Serialize a whole YAML read-modify-write cycle for one file (#147939).
 
-    Thread + cross-process: reuses ``hermes_cli.auth._file_lock`` (fcntl flock / msvcrt byte
-    lock, reentrant per thread), the same lock the ``.env`` writer uses, on ``<name>.lock`` next
-    to the file. Without it, two concurrent writers both snapshot the pre-write file and the
-    loser's replace silently drops the winner's key. The import is call-time: ``hermes_cli.auth``
-    imports ``utils`` at module level. Without flock it degrades to a depth-only guard."""
-    from hermes_cli.auth import _file_lock  # health: allow HX018 -- call-time import of the file lock; hermes_cli.auth imports utils at module level
+    This IS the config writer's ``path_write_lock`` (cross-process, reentrant per thread), never a
+    second lock on the same ``<name>.lock``: ``write_changes`` already holds it when it calls into
+    this module, and a lock with its own holder would wait on it until the timeout. Callers that
+    skip ``write_changes`` (``FileBackend.write_path``, explicit files) get their only lock here."""
+    # health: allow HX018 -- the config writer's lock; it leaves utils when the YAML helpers get an owner
+    from hermes_cli.config_backend import path_write_lock
 
-    path = Path(path)
-    try:
-        holder_key = str(path.resolve(strict=False))
-    except Exception:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
-        holder_key = str(path)
-    with _YAML_WRITE_LOCK_HOLDERS_GUARD:
-        holder = _YAML_WRITE_LOCK_HOLDERS.setdefault(holder_key, threading.local())
-    lock_path = path.with_name(path.name + ".lock")
-    with _file_lock(lock_path, holder, 15.0, f"Timed out waiting for the config file lock ({lock_path})"):
-        yield
+    return path_write_lock(Path(path), "config")
 
 
 def _apply_roundtrip_key_op(config, key_path: str, *, delete: bool, value: Any = None) -> bool:
