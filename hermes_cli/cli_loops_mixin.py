@@ -12,7 +12,6 @@ import time
 from agent.i18n import t
 from hermes_cli.gateway_client import GatewayClientError
 from rich.markup import escape as _escape
-from session_rules.automation import DEFAULT_MAX_TURNS
 
 
 class SubmittedPrompt(str):
@@ -707,26 +706,6 @@ class CLILoopsMixin:
 
     def _get_goal_manager(self):
         """GoalManager bound to the current session_id (see ``_session_bound_manager``)."""
-<<<<<<< HEAD
-||||||| 0d1146454c1
-        def max_turns():
-            from hermes_cli.config import load_config
-            try:
-                goals_cfg = (load_config() or {}).get("goals") or {}
-                return int(goals_cfg.get("max_turns", 20) or 20)
-            except Exception:  # health: allow BLE001 -- main's fallback: an unreadable goals config is the 20-turn default
-                return 20
-
-=======
-        def max_turns():
-            from hermes_cli.config import load_config
-            try:
-                goals_cfg = (load_config() or {}).get("goals") or {}
-                return int(goals_cfg.get("max_turns", DEFAULT_MAX_TURNS) or DEFAULT_MAX_TURNS)
-            except Exception:  # health: allow BLE001 -- main's fallback: an unreadable goals config is the default budget
-                return DEFAULT_MAX_TURNS
-
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
         def load():
             from hermes_cli.goals import GoalManager, goal_max_turns
             return lambda sid: GoalManager(session_id=sid, default_max_turns=goal_max_turns())
@@ -933,7 +912,6 @@ class CLILoopsMixin:
                 and mgr.state is not None and getattr(self, "_subagent_monitor", None) is None):
             _cprint(f"  {_DIM}{t('cli.loop.remaining', label=mgr.state.remaining_label())}{_RST}")
 
-<<<<<<< HEAD
     def _apply_owner_message_to_goal(self, text) -> None:
         """goals.owner_gate pre-turn hook: let one real owner message release or pause the goal
         loop before this turn runs. Off (the default) it never touches the goal."""
@@ -945,12 +923,7 @@ class CLILoopsMixin:
             return
         mgr.on_owner_message(text)
 
-    def _maybe_continue_goal_after_turn(self) -> None:
-||||||| 0d1146454c1
-    def _maybe_continue_goal_after_turn(self) -> None:
-=======
     def _maybe_continue_goal_after_turn(self, *, user_message: str = "", verify_at: float = 0.0) -> None:
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
         """Post-turn hook: judge the goal and maybe re-queue a continuation. A real user
         message already queued preempts judging (re-judged after their turn). Ctrl+C
         AUTO-PAUSES instead of judging — the judge on partial output nearly always says
@@ -1009,47 +982,25 @@ class CLILoopsMixin:
             if verify_at and not mgr.is_active():
                 _print_decision_message(mgr.abandon_blocker_verify(verify_at=verify_at))
             return
-<<<<<<< HEAD
-        _active_deleg = 0
+        # Live subagents hold the goal (the manager counts them by session id; the agent's id is passed
+        # too in case it rotated). Background processes only feed the opt-in goals.park_on_background.
+        from hermes_cli.goals import count_active_delegations, count_turn_tool_calls, gather_background_processes
+        agent = getattr(self, "agent", None)
         try:
-            from hermes_cli.goals import count_active_delegations, gather_background_processes as _gather_bg
             # Only THIS session's processes: subagents' pollers must not park the parent's goal.
-            _bg_procs = _gather_bg(owner_task_id=getattr(self, "session_id", None) or None)
-            _active_deleg = count_active_delegations(getattr(self.agent, "session_id", None))
+            _bg_procs = gather_background_processes(owner_task_id=getattr(self, "session_id", None) or None)
         except Exception:
             _bg_procs = None
         # goals.limits: the turn's own result envelope, settled by _chat_settle_turn.
-        from hermes_cli.goals import count_turn_tool_calls
         _tool_calls = count_turn_tool_calls(getattr(self, "_last_turn_result", None))
-||||||| 0d1146454c1
-        _active_deleg = 0
-        try:
-            from hermes_cli.goals import count_active_delegations, gather_background_processes as _gather_bg
-            # Only THIS session's processes: subagents' pollers must not park the parent's goal.
-            _bg_procs = _gather_bg(owner_task_id=getattr(self, "session_id", None) or None)
-            _active_deleg = count_active_delegations(getattr(self.agent, "session_id", None))
-        except Exception:
-            _bg_procs = None
-=======
-        # Live subagents hold the goal (the manager counts them by session id; the agent's id is passed
-        # too in case it rotated). Background processes are never a goal input.
-        from hermes_cli.goals import count_active_delegations
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
         # The idle verify turns are this surface's automatic blocker checks, so a reply's miss is free.
         if mgr.awaiting_user() and not mgr.state.accepts_reply_at(getattr(user_message, "submitted_at", None)):
             user_message = ""
         decision = mgr.evaluate_after_turn(
-<<<<<<< HEAD
-            last_response, user_initiated=True, background_processes=_bg_procs, active_delegations=_active_deleg,
-            parent_agent=getattr(self, "agent", None), tool_calls=_tool_calls, count_reply_misses=False)
-||||||| 0d1146454c1
-            last_response, user_initiated=True, background_processes=_bg_procs, active_delegations=_active_deleg,
-            count_reply_misses=False)
-=======
             last_response, user_initiated=bool(user_message), user_message=user_message, verify_at=verify_at,
-            active_delegations=count_active_delegations(getattr(getattr(self, "agent", None), "session_id", None)),
-            count_reply_misses=False)
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+            background_processes=_bg_procs,
+            active_delegations=count_active_delegations(getattr(agent, "session_id", None)),
+            parent_agent=agent, tool_calls=_tool_calls, count_reply_misses=False)
         _print_decision_message(decision)
         if decision.get("should_continue"):
             prompt = decision.get("continuation_prompt")
