@@ -20,6 +20,7 @@ from gateway.platforms.event import MessageEvent, MessageType
 from gateway.run import GatewayRunner
 from gateway.run_post_turn import await_previous_post_turn, queue_goal_continuation, run_post_turn_hooks
 from gateway.session import SessionSource, build_session_key
+from gateway.session_ingress import executing_admission
 from hermes_cli import goal_restart
 
 CONTINUATION = "[Continuing toward your standing goal]\nGoal: ship it"
@@ -241,6 +242,32 @@ async def test_finished_hooks_clear_the_goal_marker(monkeypatch):
     h.release.set()
     await (await h.start())
     await _until(lambda: ended == [""])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bound", [False, True])
+async def test_admitted_turn_defers_only_when_its_adapter_can_signal_the_delivery(bound):
+    """The authority hands a turn's run generation only to an adapter that has its runner. Without it a
+    busy follow-up never fires its slot, and the next turn waited for the signal up to 120 seconds."""
+    h = _Harness(continue_once=False)
+    h.release.set()
+    if bound:
+        h.adapter.gateway_runner = h.runner
+    event = MessageEvent(text="do it", message_type=MessageType.TEXT, source=h.source)
+    event._hermes_run_generation = h.runner._begin_session_run_generation(h.key)
+    token = executing_admission.set(True)
+    try:
+        deferred = await run_post_turn_hooks(
+            h.runner, goal_turn_sid="", turn_result=None, agent_result={"final_response": "x"},
+            source=h.source, is_internal=False, event=event, turn_agent=None)
+    finally:
+        executing_admission.reset(token)
+    assert deferred is bound
+    if bound:
+        assert h.verdicts == 0, "the hooks wait for the delivery"
+        await h.adapter._post_delivery_callbacks.pop(h.key)[1]()
+    await asyncio.wait_for(await_previous_post_turn(h.runner, h.key), 1)
+    assert h.verdicts == 1
 
 
 @pytest.mark.asyncio

@@ -44,6 +44,11 @@ def _deferring_adapter(runner: Any, source: Any) -> Any:
     adapter = runner._delivery_adapter_for(source)
     if adapter is None or not adapter_supports_push(adapter):
         return None
+    from gateway.session_ingress import executing_admission
+    if executing_admission.get() and getattr(adapter, "gateway_runner", None) is None:
+        # Without a runner the admission's sender never learns the turn's generation
+        # (``session_ingress.dispatch_shared_busy``), so it cannot fire the slot: no delivery signal.
+        return None
     return adapter if callable(getattr(adapter, "register_post_delivery_callback", None)) else None
 
 
