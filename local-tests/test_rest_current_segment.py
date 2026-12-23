@@ -6,7 +6,6 @@ An auto-reset child (``model_config._reset_from``) is skipped by ``resolve_resum
 """
 import json
 import os
-import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -66,12 +65,9 @@ def _seed_reset_chat(home):
         seed_session(store, RESET, "desktop", parent_session_id=LOGICAL,
                      model_config={"_reset_from": LOGICAL})
         seed_messages(store, RESET, _say("new question"), _say("new answer", "assistant"))
-    with sqlite3.connect(home / "state.db") as db:
-        db.execute("INSERT OR REPLACE INTO state_meta (key, value) VALUES (?, ?)",
-                   (f"gateway.local_policy.v1:{LOGICAL}", json.dumps(_receipt())))
+        store.state_meta.set(f"gateway.local_policy.v1:{LOGICAL}", json.dumps(_receipt()))
         legacy = {k: _receipt()[k] for k in ("session_id", "profile_id", "principal_id", "legacy_session_id")}
-        db.execute("INSERT OR REPLACE INTO state_meta (key, value) VALUES (?, ?)",
-                   (f"gateway.local_legacy.v1:{LOGICAL}", json.dumps(legacy)))
+        store.state_meta.set(f"gateway.local_legacy.v1:{LOGICAL}", json.dumps(legacy))
 
 
 def _client():
