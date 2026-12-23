@@ -97,21 +97,7 @@ def _is_successful_goal_turn(result: Any, status: str, raw: Any) -> bool:
 def _active_goal_manager(session: dict, *, judging: bool = False):
     """The session's GoalManager when a goal is active (``judging``: or paused waiting on the user,
     whose blocker this turn may clear), else None."""
-<<<<<<< HEAD
     from hermes_cli.goals import GoalManager, goal_max_turns
-||||||| 0d1146454c1
-    from hermes_cli.goals import GoalManager
-    try:
-        max_turns = int((_load_cfg().get("goals") or {}).get("max_turns", 20) or 20)
-    except Exception:
-        max_turns = 20
-=======
-    from hermes_cli.goals import GoalManager
-    try:
-        max_turns = int((_load_cfg().get("goals") or {}).get("max_turns", DEFAULT_MAX_TURNS) or DEFAULT_MAX_TURNS)
-    except Exception:
-        max_turns = DEFAULT_MAX_TURNS
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
     goal_mgr = GoalManager(
         session_id=str(session.get("session_key") or ""), default_max_turns=goal_max_turns())
     return goal_mgr if (goal_mgr.judges_after_turn() if judging else goal_mgr.is_active()) else None
@@ -450,51 +436,32 @@ def _goal_followup_after_turn(
         return goal_followup
     try:
         if session.get("session_key") and (goal_mgr := _active_goal_manager(session, judging=True)) is not None:
-<<<<<<< HEAD
-            _active_deleg = 0
+            _bg_procs, _active_deleg = None, 0
             try:
                 from hermes_cli.goals import count_active_delegations, gather_background_processes as _gather_bg
-                # Only THIS session's processes (TUI turns register under session_key): subagents'
-                # pollers must not park the parent's goal. Same rule as the CLI and gateway loops.
+                # Only THIS session's processes (TUI turns register under session_key) feed the
+                # opt-in goals.park_on_background: subagents' pollers must not park the parent's goal.
                 _bg_procs = _gather_bg(owner_task_id=session.get("session_key") or None)
                 _active_deleg = count_active_delegations(getattr(session.get("agent"), "session_id", None))
             except Exception:
                 _bg_procs = None
-            # goals.limits: ``result`` is this turn's own run_conversation envelope.
-            from hermes_cli.goals import count_turn_tool_calls
-            decision = goal_mgr.evaluate_after_turn(
-                raw, user_initiated=True, background_processes=_bg_procs, active_delegations=_active_deleg,
-                parent_agent=session.get("agent"), tool_calls=count_turn_tool_calls(result))
-||||||| 0d1146454c1
-            _active_deleg = 0
-            try:
-                from hermes_cli.goals import count_active_delegations, gather_background_processes as _gather_bg
-                # Only THIS session's processes (TUI turns register under session_key): subagents'
-                # pollers must not park the parent's goal. Same rule as the CLI and gateway loops.
-                _bg_procs = _gather_bg(owner_task_id=session.get("session_key") or None)
-                _active_deleg = count_active_delegations(getattr(session.get("agent"), "session_id", None))
-            except Exception:
-                _bg_procs = None
-            decision = goal_mgr.evaluate_after_turn(
-                raw, user_initiated=True, background_processes=_bg_procs, active_delegations=_active_deleg)
-=======
-            from hermes_cli.goals import count_active_delegations
             # The internal queue projection also travels through the isolated compute host.
             if isinstance(user_message, tuple):
                 parts = [text for stamp, text in user_message
                          if not goal_mgr.awaiting_user() or goal_mgr.state.accepts_reply_at(stamp)]
                 user_message = _ac_batch_text(parts)  # ty: ignore[unresolved-reference]  # server globals
             user_message = _coerce_message_text(user_message, image_urls=False)  # ty: ignore[unresolved-reference]
-            # Live subagents hold the goal; background processes are never a goal input (CLI/gateway rule).
+            # goals.limits: ``result`` is this turn's own run_conversation envelope.
+            from hermes_cli.goals import count_turn_tool_calls
             with goal_mgr.unless_replaced():
                 decision = goal_mgr.evaluate_after_turn(
                     raw, user_initiated=bool(user_message), user_message=user_message,
-                    active_delegations=count_active_delegations(getattr(session.get("agent"), "session_id", None)))
+                    background_processes=_bg_procs, active_delegations=_active_deleg,
+                    parent_agent=session.get("agent"), tool_calls=count_turn_tool_calls(result))
                 if goal_mgr.superseded:
                     decision = goal_mgr.continue_after_edit(decision) or decision
             if goal_mgr.superseded:
                 return None
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
             if verdict_msg := decision.get("message") or "":
                 _emit("status.update", sid, {"kind": "goal", "text": verdict_msg})
             if decision.get("should_continue") and (

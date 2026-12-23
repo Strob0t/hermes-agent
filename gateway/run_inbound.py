@@ -29,12 +29,8 @@ from gateway.run_inbound_media import record_vision_note, rehome_inbound_media
 from gateway.run_inbound_reaped import evict_if_reaped, evict_reaped_agent_off_loop, reaped_session_id
 from gateway.run_inbound_hooks import GatewayInboundHooksMixin
 from gateway.run_inbound_moa import GatewayInboundMoaMixin
-<<<<<<< HEAD
-from gateway.run_post_turn import await_previous_post_turn, run_post_turn_hooks
-||||||| 0d1146454c1
-=======
 from gateway.run_inbound_native_media import GatewayInboundNativeMediaMixin, consume_native_media
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+from gateway.run_post_turn import await_previous_post_turn, run_post_turn_hooks
 from gateway.run_inbound_transcription import GatewayInboundTranscriptionMixin
 from gateway.run_plugin_injection import GatewayPluginInjectionMixin
 from gateway.run_turn_setup_guard import cancel_preagent_setup, pending_setup_busy_notice
@@ -1480,7 +1476,6 @@ class GatewayInboundMixin(
             _agent_result = None
             _goal_marker_handed = False
             try:
-<<<<<<< HEAD
                 # Filled by the turn with its agent: the running-agent slot is released before the
                 # post-turn hooks below run, so they cannot look the agent up any more.
                 _turn_agent_ref: list = [None]
@@ -1502,38 +1497,7 @@ class GatewayInboundMixin(
                 _goal_marker_handed = await run_post_turn_hooks(
                     self, goal_turn_sid=_goal_turn_sid, turn_result=_agent_result,
                     agent_result=_agent_result, source=source, is_internal=is_internal, event=event,
-                    turn_agent=_turn_agent_ref[0],
-||||||| 0d1146454c1
-                _agent_result = await self._handle_message_with_agent(event, source, _quick_key, _run_generation)
-            except TurnLeaseTimeoutError as exc:
-                # A rejected message, not a completed turn: return before the /goal judge so it
-                # cannot consume the resend notice and enqueue a synthetic continuation loop.
-                logger.error(
-                    "Rejecting turn for routing key %s on session %s after "
-                    "turn-lease timeout; transcript load was not started and "
-                    "the user must resend",
-                    _quick_key, exc.session_id,
-                )
-                return t("gateway.busy.another_turn_running")
-            try:
-                await self._run_post_turn_hooks(
-                    agent_result=_agent_result, source=source, is_internal=is_internal, event=event,
-=======
-                _agent_result = await self._handle_message_with_agent(event, source, _quick_key, _run_generation)
-            except TurnLeaseTimeoutError as exc:
-                # A rejected message, not a completed turn: return before the /goal judge so it
-                # cannot consume the resend notice and enqueue a synthetic continuation loop.
-                logger.error(
-                    "Rejecting turn for routing key %s on session %s after "
-                    "turn-lease timeout; transcript load was not started and "
-                    "the user must resend",
-                    _quick_key, exc.session_id,
-                )
-                return t("gateway.busy.another_turn_running")
-            try:
-                await self._run_post_turn_hooks(
-                    agent_result=_agent_result, source=source, is_internal=is_internal, event=event, stop_epoch=stop_epoch,
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+                    turn_agent=_turn_agent_ref[0], stop_epoch=stop_epoch,
                 )
                 return _delivered
             finally:
