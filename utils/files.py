@@ -12,7 +12,15 @@ import stat
 import tempfile
 import threading
 import time
+<<<<<<< HEAD
 from contextlib import contextmanager, suppress
+||||||| 0d1146454c1
+from contextlib import suppress
+=======
+from collections.abc import Iterable, Mapping
+from contextlib import suppress
+from copy import deepcopy
+>>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 from io import StringIO
 from pathlib import Path
 from typing import Any
@@ -724,9 +732,18 @@ def _roundtrip_dump(path: Path, yaml_rt, config, *, extra_content: str | None = 
     _atomic_write(path, lambda f: f.write(text), prefix=f".{path.stem}_", mode=preserve_file_mode(path))
 
 
+<<<<<<< HEAD
 _YAML_WRITE_LOCK_HOLDERS: dict[str, threading.local] = {}
 _YAML_WRITE_LOCK_HOLDERS_GUARD = threading.Lock()
+||||||| 0d1146454c1
+def atomic_roundtrip_yaml_update(path: str | Path, key_path: str, value: Any) -> None:
+    """Update one dotted YAML key while preserving comments, ordering, quoting and Unicode.
+=======
+def _apply_roundtrip_key_op(config, key_path: str, *, delete: bool, value: Any = None) -> bool:
+    """Apply one dotted-key set or unset to *config* (a ruamel ``CommentedMap``) in place.
+>>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 
+<<<<<<< HEAD
 
 @contextmanager
 def _yaml_write_lock(path: Path):
@@ -754,6 +771,17 @@ def _yaml_write_lock(path: Path):
 def _apply_roundtrip_update(config, key_path: str, value: Any) -> bool:
     """Apply one dotted-key update to a loaded round-trip document; False only when removing a
     key under a missing/scalar parent (nothing to remove)."""
+||||||| 0d1146454c1
+    Narrower than :func:`atomic_yaml_write` on purpose: for user-edited config files where a
+    single setting mutation must not disturb the rest. Still writes via temp file + atomic replace.
+    ``value=None`` removes the key (a ``key: null`` leftover reads as absent everywhere but
+    litters the file and diverges from whole-document writers that drop the key).
+    """
+=======
+    Returns whether *config* was mutated (``False`` when unsetting a missing key/parent).
+    When ``delete=False`` and ``value is None``, stores an explicit YAML ``null``.
+    """
+>>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
     from ruamel.yaml.comments import CommentedMap
     # Honor escaped dots and prefer existing literal dotted keys (model IDs like ``glm-5.3``) over
     # blind splitting — same navigation as ``hermes config set``'s ``_set_nested``; otherwise
@@ -771,21 +799,33 @@ def _apply_roundtrip_update(config, key_path: str, value: Any) -> bool:
         remaining = keys[i:]
         seg, consumed = _greedy_literal_match(dict(current), remaining) or (remaining[0], 1)
         if i + consumed == len(keys):
-            if value is None:
-                rest = _rt_remove(current, seg) if seg in current else ""
+            if delete:
+                if seg not in current:
+                    return False
+                rest = _rt_remove(current, seg)
                 if not current and parent is not None:
                     # Removing the last child empties the parent in place, which dumps as
                     # ``key:  # note`` / ``{}`` at column 0 (#148524); a fresh node keeps it valid.
                     _rt_assign(parent, parent_key, CommentedMap())
                     _give_following(parent, parent_key, rest)
             else:
+                if seg in current and _same_yaml_data(current[seg], value):
+                    return False
                 _rt_assign(current, seg, value)
                 _give_following(current, seg, moved)
             return True
         next_value = current.get(seg)
         if not isinstance(next_value, CommentedMap) or not next_value:
+<<<<<<< HEAD
             if value is None:
                 return False  # nothing to remove under a missing/scalar/empty parent
+||||||| 0d1146454c1
+            if value is None:
+                return  # nothing to remove under a missing/scalar/empty parent
+=======
+            if delete:
+                return False  # nothing to remove under a missing/scalar/empty parent
+>>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
             if seg in current:
                 moved += _take_following(current, seg)
             elif current:
@@ -795,6 +835,7 @@ def _apply_roundtrip_update(config, key_path: str, value: Any) -> bool:
         parent, parent_key = current, seg
         current = next_value
         i += consumed
+<<<<<<< HEAD
 
 
 def atomic_roundtrip_yaml_updates(path: str | Path, updates: dict) -> None:
@@ -826,6 +867,58 @@ def atomic_roundtrip_yaml_update(path: str | Path, key_path: str, value: Any) ->
     litters the file and diverges from whole-document writers that drop the key).
     """
     atomic_roundtrip_yaml_updates(path, {key_path: value})
+||||||| 0d1146454c1
+    _roundtrip_dump(path, yaml_rt, config)
+=======
+
+
+def atomic_roundtrip_yaml_patch(
+    path: str | Path,
+    *,
+    set_keys: Mapping[str, Any] | None = None,
+    unset_keys: Iterable[str] = (),
+) -> None:
+    """Apply a batch of dotted-key sets and unsets in ONE comment-preserving atomic YAML write.
+
+    Unlike :func:`atomic_roundtrip_yaml_update`, ``None`` in *set_keys* writes an explicit YAML
+    ``null``; keys in *unset_keys* are deleted. No-op batches (empty, all target values already
+    equal, or delete-only against a missing file) skip rewriting the file so inode/mtime stay
+    untouched and file watchers are not woken needlessly.
+    """
+    sets = dict(set_keys) if set_keys else {}
+    unsets = tuple(unset_keys)
+    if not sets and not unsets:
+        return
+    path = Path(path)
+    if not sets and not path.exists():
+        return
+    from hermes_constants import mkdir_under_hermes_home
+
+    mkdir_under_hermes_home(path.parent)
+    yaml_rt, config = _roundtrip_load(path)
+    changed = False
+    for key_path, value in sets.items():
+        changed = _apply_roundtrip_key_op(config, key_path, delete=False, value=value) or changed
+    for key_path in unsets:
+        changed = _apply_roundtrip_key_op(config, key_path, delete=True) or changed
+    if not changed and path.exists():
+        return
+    _roundtrip_dump(path, yaml_rt, config)
+>>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+
+
+def atomic_roundtrip_yaml_update(path: str | Path, key_path: str, value: Any) -> None:
+    """Update one dotted YAML key while preserving comments, ordering, quoting and Unicode.
+
+    Narrower than :func:`atomic_yaml_write` on purpose: for user-edited config files where a
+    single setting mutation must not disturb the rest. Still writes via temp file + atomic replace.
+    ``value=None`` removes the key (a ``key: null`` leftover reads as absent everywhere but
+    litters the file and diverges from whole-document writers that drop the key).
+    """
+    if value is None:
+        atomic_roundtrip_yaml_patch(path, unset_keys=(key_path,))
+    else:
+        atomic_roundtrip_yaml_patch(path, set_keys={key_path: value})
 
 
 # ruamel's round-trip dumper resolves plain scalars under YAML 1.2, where only true/false/null are
@@ -906,8 +999,20 @@ def _atomic_roundtrip_yaml_save_locked(path: Path, new_state: dict, *,
         del dst[len(src):]
         _give_following(dst, len(src) - 1, rest)
 
+    # A full-state edit may give two references to one YAML anchor different
+    # values. Keep the original with its comments for the later reference.
+    anchors = {}
+
     def _merge_item(dst, key, value) -> None:
         current = dst[key]
+        if isinstance(current, (CommentedMap, CommentedSeq)) and current.yaml_anchor():
+            if id(current) not in anchors:
+                anchors[id(current)] = (value, deepcopy(current))
+            else:
+                first, original = anchors[id(current)]
+                if first is not value and not _same_yaml_data(first, value):
+                    current = dst[key] = deepcopy(original)
+                    current.yaml_set_anchor(None)
         # Merge in place only while the collection stays non-empty. ruamel keeps the comment ahead
         # of the first entry (``key:  # note``) on the node itself and dumps an emptied node as that
         # comment, a line break, then ``[]``/``{}`` at column 0 (#148524); an empty ``{}`` filled

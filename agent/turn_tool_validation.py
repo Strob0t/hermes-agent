@@ -101,7 +101,40 @@ def _partial_exit(agent, messages, conversation_history, api_call_count, final_r
     }, reason, retryable)
 
 
+<<<<<<< HEAD
 def validate_tool_calls(  # health: allow CC -- fork branches over the target; splitting the function is a follow-up refactor
+||||||| 0d1146454c1
+def validate_tool_calls(
+=======
+def repair_turn_tool_ids(agent, assistant_message, messages, *, initial=False) -> dict | None:
+    """Keep native replay in step with call/result IDs, including post-filter repairs."""
+    tool_calls = assistant_message.tool_calls
+    data = getattr(assistant_message, "provider_data", None)
+    native = isinstance(data, dict) and (data.get("anthropic_content_blocks") or data.get("bedrock_content_blocks"))
+    original = [coalesce_tool_call_id(tc) for tc in tool_calls] if native else []
+    # Uniquify duplicate tool-call ids BEFORE any downstream consumer: the
+    # pre-API sanitizer keeps only the first call/result per id, and the desktop
+    # binds each tool card to its call id. Some providers name every call
+    # "call_0", so an id already used earlier in the session counts as taken.
+    taken = {
+        coalesce_tool_call_id(tc)
+        for msg in messages if msg.get("role") == "assistant"
+        for tc in msg.get("tool_calls") or ()
+    }
+    if initial:
+        agent._uniquify_tool_call_ids(tool_calls, taken=taken)
+    normalize_provider_tool_call_ids(tool_calls)
+    # Normalization can turn a provider id into a digest already used by an
+    # earlier turn. Repair against persisted history again in that namespace.
+    agent._uniquify_tool_call_ids(tool_calls, taken=taken)
+    if original and isinstance(data, dict):
+        from agent.tool_call_batches import sync_native_tool_ids
+        sync_native_tool_ids(data, original, tool_calls)
+    return data if isinstance(data, dict) else None
+
+
+def validate_tool_calls(
+>>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
     agent: Any, assistant_message: Any, finish_reason: str, *, messages: list[dict[str, Any]],
     conversation_history: Any, api_call_count: int, effective_task_id: Any,
 ) -> ToolValidationVerdict:
@@ -113,25 +146,14 @@ def validate_tool_calls(  # health: allow CC -- fork branches over the target; s
     from agent.conversation_loop import _invalid_tool_name_error_content
 
     tool_calls = assistant_message.tool_calls
-    valid_names = agent.valid_tool_names
+    # The reserved client video_read tool is never offered as a function; only its Responses items produce it.
+    from agent.transports.video_read import VIDEO_READ_TOOL
+    valid_names = {*agent.valid_tool_names, VIDEO_READ_TOOL}
 
     def _verdict(action: str, result: Optional[dict[str, Any]] = None) -> ToolValidationVerdict:
         return ToolValidationVerdict(action=action, result=result, mixed_invalid_batch=_mixed_invalid_batch)
 
-    # Uniquify duplicate tool-call ids BEFORE any downstream consumer: the
-    # pre-API sanitizer keeps only the first call/result per id, and the desktop
-    # binds each tool card to its call id. Some providers name every call
-    # "call_0", so an id already used earlier in the session counts as taken.
-    taken = {
-        coalesce_tool_call_id(tc)
-        for msg in messages if msg.get("role") == "assistant"
-        for tc in msg.get("tool_calls") or ()
-    }
-    agent._uniquify_tool_call_ids(tool_calls, taken=taken)
-    normalize_provider_tool_call_ids(tool_calls)
-    # Normalization can turn a provider id into a digest already used by an
-    # earlier turn. Repair against persisted history again in that namespace.
-    agent._uniquify_tool_call_ids(tool_calls, taken=taken)
+    provider_data = repair_turn_tool_ids(agent, assistant_message, messages, initial=True)
 
     # Repair mismatched tool names before validating (model hallucinations).
     repaired_ids = set()
@@ -147,7 +169,7 @@ def validate_tool_calls(  # health: allow CC -- fork branches over the target; s
                 tc.function.name = repaired
                 repaired_ids.add(id(tc))
     # Signed-thinking turns replay the native sidecar blocks, not tool_calls: every rename must reach them.
-    if repaired_ids and (provider_data := getattr(assistant_message, "provider_data", None)):
+    if repaired_ids and provider_data:
         from agent.tool_call_batches import replace_native_tool_blocks
         replace_native_tool_blocks(provider_data, {coalesce_tool_call_id(tc): [tc] for tc in tool_calls
                                                    if id(tc) in repaired_ids})
