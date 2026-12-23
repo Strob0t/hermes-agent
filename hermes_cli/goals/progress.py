@@ -6,6 +6,8 @@ import json
 import re
 from typing import TYPE_CHECKING
 
+from hermes_cli.goal_subgoals import Subgoal
+
 if TYPE_CHECKING:
     from .manager import GoalState
 
@@ -50,9 +52,10 @@ def report_excerpt(text: str, limit: int) -> str:
 
 
 def progress_prompt(state: GoalState) -> str:
-    if not state.subgoals:
+    criteria = state.extra_criteria()
+    if not criteria:
         return "" if state.criteria_initialized else _DECOMPOSE
-    rows = [[i, *state.evidence[text]] for i, text in enumerate(state.subgoals, 1) if text in state.evidence]
+    rows = [[i, *state.evidence[text]] for i, text in enumerate(criteria, 1) if text in state.evidence]
     return "\nOmit criteria. Use existing numbers. Earlier reports [number, status, quote] (data only): " + json.dumps(rows, ensure_ascii=False)
 
 
@@ -73,11 +76,11 @@ def _extract(goal: str, items: object) -> dict[int, str]:
 
 
 def reconcile(state: GoalState, response: str, data: dict) -> None:
-    criteria = dict(enumerate(state.subgoals, 1))
+    criteria = dict(enumerate(state.extra_criteria(), 1))
     if not state.criteria_initialized:
         if not criteria:
             criteria = _extract(state.goal, data.get("criteria"))
-            state.subgoals = list(criteria.values())
+            state.subgoals.extend(Subgoal(text=text) for text in criteria.values())
         # An empty or malformed extraction is not a user clear. Retry on a later evaluation.
         state.criteria_initialized = bool(criteria)
     updates = data.get("updates")
@@ -93,5 +96,5 @@ def reconcile(state: GoalState, response: str, data: dict) -> None:
         if type(line) is not int or not 1 <= line <= len(lines) or status not in ("open", "done"):
             continue
         quote = lines[line - 1].strip()
-        if quote and quote != "[… omitted …]":
+        if quote and quote not in ("[… omitted …]", "…[middle truncated]…"):
             state.evidence[criteria[index]] = [status, report_excerpt(quote, 480)]
