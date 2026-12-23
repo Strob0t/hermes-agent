@@ -20,6 +20,7 @@ from unittest.mock import patch
 
 from hermes_cli import config as config_mod
 from agent.context_compressor import _summarize_tool_result
+from agent.context_compressor_prune import fallback_tool_action
 from agent.replay_cleanup import _orphan_recovery, _INTERRUPTED_NOTICES
 from agent.tool_rejection import (
     CANCELLED_STATUS,
@@ -130,6 +131,30 @@ class NeverRunTest(unittest.TestCase):
         self.assertEqual(json.loads(content)["status"], "unknown")
         summary = _summarize_tool_result("terminal", terminal_args("make build"), content)
         self.assertIn("unknown: not run, re-issue if still needed", summary)
+
+
+class InterruptedWhileRunningTest(unittest.TestCase):
+    """A call that had already started may have acted: its summary must not tell the model to issue it again."""
+
+    def setUp(self):
+        ref = _ToolCallRef("write_file", {"path": "/tmp/a"}, "task-1", "call-1", [])
+        self.content, _duration, self.disposition = _unfinished_tool_result(
+            FakeAgent(True), ref, timed_out=False, timeout_s=None, started=True)
+        self.args = json.dumps({"path": "/tmp/a"})
+
+    def check(self, summary):
+        self.assertIn("effects unknown", summary)
+        self.assertNotIn("not run", summary)
+        self.assertNotIn("re-issue", summary)
+        self.assertNotIn("wrote to", summary)
+
+    def test_prune_summary_says_effects_unknown(self):
+        self.assertEqual(self.disposition, "unknown")
+        self.check(_summarize_tool_result("write_file", self.args, self.content))
+
+    def test_static_fallback_line_says_effects_unknown(self):
+        row = {"role": "tool", "tool_call_id": "call-1", "content": self.content}
+        self.check(fallback_tool_action("write_file", self.args, row, self.content))
 
 
 class UnchangedTest(unittest.TestCase):

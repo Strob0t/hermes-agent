@@ -34,7 +34,7 @@ from agent.display import (
 )
 from agent import camel_guard
 from agent.interrupt_control import _REASON_USER_INTERRUPT, cancellation_cause, cancellation_metadata, interrupt_skip_wording
-from agent.tool_rejection import CANCELLED_STATUS, outcome_result
+from agent.tool_rejection import CANCELLED_STATUS, TOOL_EXECUTION_INTERRUPTED_PREFIX, outcome_result
 from session_rules.turns import coalesce_tool_call_id
 from agent.onboarding import observe_tool_result as observe_onboarding_result
 from agent import plugin_live_notes, session_worktrees
@@ -1673,7 +1673,7 @@ def _unfinished_tool_result(agent, ref: _ToolCallRef, *, timed_out: bool, timeou
     elif agent._interrupt_requested:
         why = interrupt_skip_wording(agent)
         function_result = outcome_result(CANCELLED_STATUS, (
-            f"[Tool execution interrupted — {ref.name} was already running, so its effects are unknown. "
+            f"{TOOL_EXECUTION_INTERRUPTED_PREFIX}{ref.name} was already running, so its effects are unknown. "
             f"Check what it changed before repeating it. {why}]") if started else (
             f"[Tool execution cancelled — {ref.name} was skipped. {why}]"))
         outcome = dict(status="cancelled", **cancellation_metadata(agent, started=started))

@@ -50,6 +50,8 @@ def outcome_result(status: str, message: str) -> str:
 # Prose shapes. The compressor builds its matchers from these constants.
 TOOL_EXECUTION_CANCELLED_PREFIX = "[Tool execution cancelled — "
 TOOL_EXECUTION_SKIPPED_PREFIX = "[Tool execution skipped — "
+# Carries ``cancelled`` too, but the call had started: its effects are unknown, never "not run".
+TOOL_EXECUTION_INTERRUPTED_PREFIX = "[Tool execution interrupted — "
 ERROR_EXECUTING_TOOL_PREFIX = "Error executing tool"
 ORPHAN_RECOVERY_PREFIX = "[Orphan recovery: "
 

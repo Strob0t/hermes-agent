@@ -62,6 +62,7 @@ from agent.tool_rejection import (
     SKIPPED_SIBLING_INVALID_JSON_PREFIX,
     TIMEOUT_STATUS,
     TOOL_EXECUTION_CANCELLED_PREFIX,
+    TOOL_EXECUTION_INTERRUPTED_PREFIX,
     TOOL_EXECUTION_SKIPPED_PREFIX,
     UNKNOWN_STATUS,
     UNKNOWN_TOOL_NAME_TEMPLATE,
@@ -1814,8 +1815,10 @@ _REJECTED_TOOL_CALL_RE = re.compile(
 _USER_DENY_OUTCOME = "rejected by approvals.deny: not run, re-issue is forbidden"
 
 
-def _not_run_outcome(status: str) -> str:
+def _not_run_outcome(status: str, error: str = "") -> str:
     """Outcome for a call that never ran or whose result is unknown (cancelled/timeout/unknown)."""
+    if error.startswith(TOOL_EXECUTION_INTERRUPTED_PREFIX):
+        return "interrupted while running: effects unknown, check before you repeat it"
     return f"{status}: not run, re-issue if still needed"
 
 
@@ -1881,7 +1884,7 @@ def _summarize_refused_tool_result(tool_name: str, args: dict, content: str) -> 
     elif status == REJECTED_STATUS:
         outcome = _rejected_tool_call_outcome(error) or "rejected, not run — re-issue the call"
     elif status in (CANCELLED_STATUS, TIMEOUT_STATUS, UNKNOWN_STATUS) and error:
-        outcome = _not_run_outcome(status)
+        outcome = _not_run_outcome(status, error)
     elif (rejected := _rejected_tool_call_outcome(content)) is not None:
         outcome = rejected
     elif (never_completed := _never_completed_tool_call_outcome(content)) is not None:
