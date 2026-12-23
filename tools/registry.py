@@ -1050,18 +1050,12 @@ class ToolRegistry:
 
             result = run_async(invoke_async()) if entry.is_async else invoke()
             return flag_unknown_args(self._normalize_handler_result(name, result), name, unknown, valid)
-<<<<<<< HEAD
-        except (Exception, SystemExit) as e:
-            # A handler's sys.exit() (plugin code, or argparse/click inside it) is a failed call, not a
-            # request to stop Hermes; same boundary as plugin hooks (hermes_cli/plugins_dispatch.py).
-||||||| 0d1146454c1
-        except Exception as e:
-=======
         except ToolNotStarted as e:
             logger.info("Tool %s not started: %s", name, e)
             return tool_error(str(e))
-        except Exception as e:
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+        except (Exception, SystemExit) as e:
+            # A handler's sys.exit() (plugin code, or argparse/click inside it) is a failed call, not a
+            # request to stop Hermes; same boundary as plugin hooks (hermes_cli/plugins_dispatch.py).
             # exc_info already renders the exception, so keep the message copy bounded.
             logger.exception("Tool %s dispatch error: %s", name, _bound_error_text(str(e)))
             # Sanitize so framing tokens/CDATA/fences in exception text aren't structural noise.

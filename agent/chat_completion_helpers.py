@@ -2165,22 +2165,6 @@ def _summary_text(agent, response, **normalize_kwargs) -> str:
 
 def _codex_summary_attempt(agent, api_messages: list, api_request_id: str, api_call_count: int = 0):
     def _attempt(retry_count: int) -> str:
-<<<<<<< HEAD
-        codex_kwargs = agent._build_api_kwargs(api_messages)
-        # The transport emits these three as one block (transports/codex.py build_kwargs);
-        # strict Responses backends 400 on tool_choice/parallel_tool_calls without tools.
-        codex_kwargs.pop("tools", None)
-        codex_kwargs.pop("tool_choice", None)
-        codex_kwargs.pop("parallel_tool_calls", None)
-        codex_kwargs = _summary_request_middleware(agent, codex_kwargs, api_request_id, api_call_count)
-||||||| 0d1146454c1
-        codex_kwargs = agent._build_api_kwargs(api_messages)
-        # The transport emits these three as one block (transports/codex.py build_kwargs);
-        # strict Responses backends 400 on tool_choice/parallel_tool_calls without tools.
-        codex_kwargs.pop("tools", None)
-        codex_kwargs.pop("tool_choice", None)
-        codex_kwargs.pop("parallel_tool_calls", None)
-=======
         from agent.transports.video_read import frames_only
         with frames_only():  # no tools below, so no video_read: videos go as their frames groups
             codex_kwargs = agent._build_api_kwargs(api_messages)
@@ -2188,7 +2172,7 @@ def _codex_summary_attempt(agent, api_messages: list, api_request_id: str, api_c
         for key in ("tools", "tool_choice", "parallel_tool_calls"):
             codex_kwargs.pop(key, None)
         downgrade_persistent_reasoning_for_toolless_request(codex_kwargs)
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+        codex_kwargs = _summary_request_middleware(agent, codex_kwargs, api_request_id, api_call_count)
         # Route through the same seam as normal Codex turns: a direct _run_codex_stream
         # bypasses the stale/TTFB watchdogs, interrupt handling and client cleanup, so an
         # unattended cron summary could wedge forever (#70943).
@@ -2196,62 +2180,7 @@ def _codex_summary_attempt(agent, api_messages: list, api_request_id: str, api_c
     return _attempt
 
 
-<<<<<<< HEAD
-def _anthropic_summary_attempt(agent, api_messages: list, api_request_id: str, api_call_count: int = 0):
-    def _attempt(retry_count: int) -> str:
-        ant_kw = agent._get_transport().build_kwargs(
-            model=agent.model, messages=api_messages, tools=None, max_tokens=agent.max_tokens,
-            reasoning_config=agent.reasoning_config, is_oauth=agent._is_anthropic_oauth,
-            preserve_dots=agent._anthropic_preserve_dots(), base_url=getattr(agent, "_anthropic_base_url", None))
-        ant_kw = _merge_nous_portal_messages_extra_body(agent, ant_kw, api_messages)
-        ant_kw = _summary_request_middleware(agent, ant_kw, api_request_id, api_call_count)
-        response = _managed_summary_call(
-            agent, api_request_id, ant_kw, agent._interruptible_api_call, retry_count=retry_count)
-        return _summary_text(agent, response, strip_tool_prefix=agent._is_anthropic_oauth)
-    return _attempt
-
-
-def _chat_summary_attempt(agent, api_messages: list, api_request_id: str, api_call_count: int = 0):
-    # Same kwargs builder as the main loop so the summary keeps the cached prefix (tools,
-    # prompt_cache_key, xAI alias, Moonshot sanitization). Do not omit tools or force
-    # tool_choice="none" here: SGLang renders the prompt with tools=None in that mode and the KV
-    # prefix diverges. (cache_control breakpoint decoration is not re-applied on this path.)
-    summary_kwargs = agent._build_api_kwargs(api_messages)
-    # The summary now carries ``tools``; on cache-planned routes the main loop scrubbed a deep
-    # copy, so ``agent.tools`` may still hold bytes the provider 400s on.
-    sanitize_outbound_kwargs(agent, summary_kwargs)
-    summary_kwargs = _summary_request_middleware(agent, summary_kwargs, api_request_id, api_call_count)
-    from agent.conversation_loop import _moa_client_consumes_prepared_request
-    if agent.provider == "moa" and _moa_client_consumes_prepared_request(agent.client):  # transport strips data_use
-        summary_kwargs["_moa_prepared_request"] = agent.client.chat.completions.prepare(api_messages)
-||||||| 0d1146454c1
-def _anthropic_summary_attempt(agent, api_messages: list, api_request_id: str):
-    def _attempt(retry_count: int) -> str:
-        ant_kw = agent._get_transport().build_kwargs(
-            model=agent.model, messages=api_messages, tools=None, max_tokens=agent.max_tokens,
-            reasoning_config=agent.reasoning_config, is_oauth=agent._is_anthropic_oauth,
-            preserve_dots=agent._anthropic_preserve_dots(), base_url=getattr(agent, "_anthropic_base_url", None))
-        ant_kw = _merge_nous_portal_messages_extra_body(agent, ant_kw, api_messages)
-        response = _managed_summary_call(
-            agent, api_request_id, ant_kw, agent._interruptible_api_call, retry_count=retry_count)
-        return _summary_text(agent, response, strip_tool_prefix=agent._is_anthropic_oauth)
-    return _attempt
-
-
-def _chat_summary_attempt(agent, api_messages: list, api_request_id: str):
-    # Same kwargs builder as the main loop so the summary keeps the cached prefix (tools,
-    # prompt_cache_key, xAI alias, Moonshot sanitization). Do not omit tools or force
-    # tool_choice="none" here: SGLang renders the prompt with tools=None in that mode and the KV
-    # prefix diverges. (cache_control breakpoint decoration is not re-applied on this path.)
-    summary_kwargs = agent._build_api_kwargs(api_messages)
-    # The summary now carries ``tools``; on cache-planned routes the main loop scrubbed a deep
-    # copy, so ``agent.tools`` may still hold bytes the provider 400s on.
-    sanitize_outbound_kwargs(agent, summary_kwargs)
-    from agent.conversation_loop import _moa_client_consumes_prepared_request
-    if agent.provider == "moa" and _moa_client_consumes_prepared_request(agent.client):  # transport strips data_use
-        summary_kwargs["_moa_prepared_request"] = agent.client.chat.completions.prepare(api_messages)
-=======
-def _planned_summary_attempt(agent, api_messages: list, api_request_id: str):
+def _planned_summary_attempt(agent, api_messages: list, api_request_id: str, api_call_count: int = 0):
     # Keep tools and tool_choice: changing them invalidates the cached prefix (Anthropic, SGLang)
     # and can break signed thinking. Build once so an empty-summary retry sends the exact same request.
     from agent.turn_api_request import build_planned_kwargs
@@ -2262,10 +2191,10 @@ def _planned_summary_attempt(agent, api_messages: list, api_request_id: str):
         prepared, api_messages, _ = _prepare_moa_request(agent, api_messages, None)
     api_messages, prepared, tools = _redecorate_prompt_cache_for_provider(agent, api_messages, moa_prepared=prepared)
     summary_kwargs = build_planned_kwargs(agent, api_messages, tools)
+    summary_kwargs = _summary_request_middleware(agent, summary_kwargs, api_request_id, api_call_count)
     if prepared is not None and _moa_client_consumes_prepared_request(agent.client):
         summary_kwargs["_moa_prepared_request"] = prepared
     normalize_kwargs = {"strip_tool_prefix": agent._is_anthropic_oauth} if agent.api_mode == "anthropic_messages" else {}
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 
     def _attempt(retry_count: int) -> str:
         # Use the ordinary request-local lifecycle: a summary can be interrupted
@@ -2300,16 +2229,8 @@ def handle_max_iterations(agent, messages: list, api_call_count: int) -> str:
 
     try:
         api_messages = _iteration_summary_api_messages(agent, messages)
-<<<<<<< HEAD
-        build_attempt = _SUMMARY_ATTEMPT_BUILDERS.get(agent.api_mode, _chat_summary_attempt)
-        attempt = build_attempt(agent, api_messages, summary_api_request_id, api_call_count=api_call_count)
-||||||| 0d1146454c1
-        build_attempt = _SUMMARY_ATTEMPT_BUILDERS.get(agent.api_mode, _chat_summary_attempt)
-        attempt = build_attempt(agent, api_messages, summary_api_request_id)
-=======
         build_attempt = _SUMMARY_ATTEMPT_BUILDERS.get(agent.api_mode, _planned_summary_attempt)
-        attempt = build_attempt(agent, api_messages, summary_api_request_id)
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+        attempt = build_attempt(agent, api_messages, summary_api_request_id, api_call_count=api_call_count)
 
         # One retry on an empty summary; a summary empty once its <think> block is stripped is NOT retried.
         final_response = _EMPTY_SUMMARY_RESPONSE

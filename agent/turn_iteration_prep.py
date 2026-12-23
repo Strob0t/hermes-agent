@@ -27,7 +27,6 @@ logger = logging.getLogger("agent.conversation_loop")
 # Upper bound for ``agent.rate_limit_tail_wait_seconds``: the wait holds the turn lease.
 _RATE_LIMIT_TAIL_WAIT_MAX_S = 60.0
 
-<<<<<<< HEAD
 
 def rate_limit_tail_wait_seconds() -> float:
     """``agent.rate_limit_tail_wait_seconds`` clamped to [0, 60]; 0 (default) or a bad value = off."""
@@ -54,19 +53,14 @@ def _wait_rate_limit_cooldown(agent: Any, wait_s: float) -> bool:
         time.sleep(min(0.2, remaining))
 
 
-def _anchors_current_turn(messages: Any, idx: Any, user_message: Any, durable_text: Any = None) -> bool:
-    """True when ``messages[idx]`` is this turn's user row (verbatim, or its user-originated view)."""
-||||||| 0d1146454c1
-def _anchors_current_turn(messages: Any, idx: Any, user_message: Any) -> bool:
-    """True when ``messages[idx]`` is this turn's user row (verbatim, or its user-originated view)."""
-=======
-def _anchors_current_turn(messages: Any, idx: Any, user_message: Any, turn_uid: Any = None) -> bool:
+def _anchors_current_turn(
+    messages: Any, idx: Any, user_message: Any, turn_uid: Any = None, *, durable_text: Any = None,
+) -> bool:
     """True when ``messages[idx]`` is this turn's user row: with a staged ``turn_uid`` the row holding it (-1 once
-    no row does: fails closed), else verbatim, or its user-originated view."""
+    no row does: fails closed), else verbatim, the durable persist text, or its user-originated view."""
     if isinstance(turn_uid, str) and turn_uid:
         from session_rules.turns import turn_row_index
         return isinstance(idx, int) and turn_row_index(messages, turn_uid) == idx
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
     if not isinstance(idx, int) or not 0 <= idx < len(messages):
         return False
     msg = messages[idx]
@@ -284,15 +278,9 @@ def prepare_iteration(
     # tool rows: prefix canonicalization then drops the assistant tool_call whose result fell past the
     # split, the orphaned result is sanitized away, and the model silently loses tool output that
     # state.db still holds. A valid index always lands on this turn's user row; re-anchor otherwise.
-<<<<<<< HEAD
     if user_message is not None and not _anchors_current_turn(
-            messages, current_turn_user_idx, user_message, durable_turn_text(agent)):
-||||||| 0d1146454c1
-    if user_message is not None and not _anchors_current_turn(messages, current_turn_user_idx, user_message):
-=======
-    if user_message is not None and not _anchors_current_turn(
-            messages, current_turn_user_idx, user_message, agent._current_turn_message_uid):
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+            messages, current_turn_user_idx, user_message, agent._current_turn_message_uid,
+            durable_text=durable_turn_text(agent)):
         _reanchored_idx = _reanchor(agent, messages, user_message)
         request_logger.info(
             "Re-anchored stale current_turn_user_idx %s -> %s (session=%s)",

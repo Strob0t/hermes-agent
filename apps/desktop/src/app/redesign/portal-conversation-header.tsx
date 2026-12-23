@@ -184,12 +184,8 @@ export const usePortalZoneHeader: ZoneHeaderHook = (node, options) => {
   const { pathname } = useLocation()
   const page = useStore($workspaceIsPage)
   const pageHasNavToggle = useStore($pageHasNavToggle)
-<<<<<<< HEAD
-  // usestore-stale-allow: memo keys on the zone literal that the uncompiled TreeGroup makes each render (sp1 audit)
-||||||| 0d1146454c1
-=======
   const conversationZones = useStore($portalConversationZones)
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+  // usestore-stale-allow: memo keys on the zone literal that the uncompiled TreeGroup makes each render (sp1 audit)
   useStore($tabStripDefault)
   const strip = tabStripVisibleForZone({ ...options, mode: node.tabStrip })
   const tree = $layoutTree.get()

@@ -55,15 +55,11 @@ def _media_path_notes(audio, video) -> str:
 class CLIChatTurnMixin:
     """chat() and its per-turn phase helpers."""
 
-<<<<<<< HEAD
+    session_id: str
+
     if TYPE_CHECKING:  # attributes the host class provides
         _inference_total_seconds: Any
 
-||||||| 0d1146454c1
-=======
-    session_id: str
-
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
     # Last completed turn's raw agent result. chat() returns only the rendered
     # response string, so one-shot callers that must map an outcome onto a
     # process exit code (see cli._run_single_query_mode) read this instead.

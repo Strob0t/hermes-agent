@@ -997,7 +997,17 @@ class MemoryManager:
         for provider in [p for p in self._providers if p.name != "builtin"]:
             if not claim_instance(provider, kwargs["hermes_home"], manager=self):
                 self._drop_provider(provider)
-<<<<<<< HEAD
+        if self._history is not None:
+            self._history.session_id = ""
+        self._history = (SessionHistory(session_id, kwargs["hermes_home"], _redact_for_provider)
+                         if self._agent_context == "primary" else None)
+        if self._history is not None:
+            store = SessionMemory(self._history.read)
+            observers: list[MemoryProvider] = [
+                p for p in self._providers
+                if getattr(type(p), "bind_store", MemoryProvider.bind_store) is not MemoryProvider.bind_store
+            ]
+            self._each_provider("history binding failed", lambda p: p.bind_store(store), providers=observers)
         for provider in list(self._providers):
             try:
                 provider.initialize(session_id=session_id, **kwargs)
@@ -1030,21 +1040,3 @@ class MemoryManager:
             else:
                 with self._provider_initialization_failures_lock:
                     self._provider_initialization_failures.pop(provider.name, None)
-||||||| 0d1146454c1
-        self._each_provider("initialize failed", lambda p: p.initialize(session_id=session_id, **kwargs),
-                            level=logging.WARNING)
-=======
-        if self._history is not None:
-            self._history.session_id = ""
-        self._history = (SessionHistory(session_id, kwargs["hermes_home"], _redact_for_provider)
-                         if self._agent_context == "primary" else None)
-        if self._history is not None:
-            store = SessionMemory(self._history.read)
-            observers: list[MemoryProvider] = [
-                p for p in self._providers
-                if getattr(type(p), "bind_store", MemoryProvider.bind_store) is not MemoryProvider.bind_store
-            ]
-            self._each_provider("history binding failed", lambda p: p.bind_store(store), providers=observers)
-        self._each_provider("initialize failed", lambda p: p.initialize(session_id=session_id, **kwargs),
-                            level=logging.WARNING)
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d

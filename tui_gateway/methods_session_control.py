@@ -52,7 +52,7 @@ def _safe_goal_snapshot(state) -> dict | None:
     # Import here: bind_module republishes this function onto the server
     # module and skips plain module-level imports, so a top-level name is
     # not visible at call time.
-    from hermes_cli.goal_subgoals import subgoal_items, subgoal_texts
+    from hermes_cli.goal_subgoals import subgoal_items
 
     if state is None or state.status == "cleared":
         return None
@@ -62,14 +62,8 @@ def _safe_goal_snapshot(state) -> dict | None:
         "turns_used": state.turns_used,
         "max_turns": state.max_turns,
         "contract": state.contract.to_dict(),
-<<<<<<< HEAD
-        "subgoals": subgoal_texts(state),
-        "subgoal_items": subgoal_items(state),
-||||||| 0d1146454c1
-        "subgoals": list(state.subgoals),
-=======
         "subgoals": state.display_subgoals(),
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+        "subgoal_items": subgoal_items(state),
         "gates": [
             {
                 "command": gate.command,

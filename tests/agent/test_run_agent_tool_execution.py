@@ -15,12 +15,8 @@ import pytest
 
 import run_agent
 from run_agent import AIAgent
-<<<<<<< HEAD
 from agent.environment_probe import get_environment_probe_line
-||||||| 0d1146454c1
-=======
 from agent import tool_executor
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 from agent.error_classifier import FailoverReason
 from agent.memory_manager import MemoryManager
 from tests.agent import test_run_agent as _base

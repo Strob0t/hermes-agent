@@ -264,7 +264,6 @@ describe('machine UI preferences sync', () => {
     expect(store.writes).toEqual([{ values: { [DENSITY]: 'detailed' } }])
   })
 })
-<<<<<<< HEAD
 
 describe('plugin decisions shared preference key rule', () => {
   it('isSharedPreferenceKey returns true for hermes.desktop.pluginDecisions.v2 and false for grant keys', () => {
@@ -272,8 +271,6 @@ describe('plugin decisions shared preference key rule', () => {
     expect(isSharedPreferenceKey('hermes.desktop.pluginPreviewScriptGrants.v1')).toBe(false)
   })
 })
-||||||| 0d1146454c1
-=======
 
 const OUTBOX_PREFIX = 'hermes:ui-preferences:outbox:'
 
@@ -378,4 +375,3 @@ describe('machine UI preferences sync on a full disk', () => {
     expect(savedOutboxValues()).toBeNull()
   })
 })
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d

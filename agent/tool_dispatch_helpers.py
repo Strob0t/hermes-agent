@@ -598,19 +598,11 @@ def make_tool_result_message(
     untrusted_source: str | None = None,
 ) -> dict:
     """Build a tool-result message: OpenAI ``name`` (wire format) plus internal ``tool_name``
-<<<<<<< HEAD
-    (session DB). High-risk tool content (web_extract, web_search, browser_*, mcp_*) is
-    wrapped in untrusted-data delimiters — the defense against indirect prompt injection.
-    No tool's content can carry a Hermes control-frame opener: it is relabelled before the wrap.
-||||||| 0d1146454c1
-    (session DB). High-risk tool content (web_extract, web_search, browser_*, mcp_*) is
-    wrapped in untrusted-data delimiters — the defense against indirect prompt injection.
-=======
     (session DB). High-risk tool content (web_extract, web_search, browser_*, mcp_*) is wrapped
     in untrusted-data delimiters — the defense against indirect prompt injection.
     ``untrusted_source`` is the connector tool whose result the tool gateway tagged untrusted
     (``name`` itself, or an entry of a ``tool_call`` batch); the block names it as the source.
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+    No tool's content can carry a Hermes control-frame opener: it is relabelled before the wrap.
     """
     # Replay-recovery callers bypass the executor's canonical-id helper, so normalize here too.
     tool_call_id = _normalize_tool_call_id(tool_call_id)
@@ -619,14 +611,8 @@ def make_tool_result_message(
     # Elision notice is appended to the RAW content first, THEN wrapped, so it sits inside
     # the untrusted block next to the data it describes — once, at construction (cache-safe).
     content = _redact_secret_source_content(content)
-<<<<<<< HEAD
     content = _neutralize_control_frames(content)
-    wrapped = _maybe_wrap_untrusted(name, _maybe_append_elision_notice(name, content))
-||||||| 0d1146454c1
-    wrapped = _maybe_wrap_untrusted(name, _maybe_append_elision_notice(name, content))
-=======
     wrapped = _maybe_wrap_untrusted(source, _maybe_append_elision_notice(content)) if untrusted else content
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
     message = stamp_message_timestamp({
         "role": "tool",
         "name": name,

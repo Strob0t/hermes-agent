@@ -13,14 +13,8 @@ from dataclasses import dataclass
 import logging
 from typing import Any
 
-<<<<<<< HEAD
-from agent.message_sanitization import _sanitize_messages_surrogates, sanitize_untrusted_special_tokens
-||||||| 0d1146454c1
-from agent.message_sanitization import _sanitize_messages_surrogates
-=======
 from agent.delegation_context import is_delegated_child_context
-from agent.message_sanitization import _sanitize_messages_surrogates
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+from agent.message_sanitization import _sanitize_messages_surrogates, sanitize_untrusted_special_tokens
 from agent.usage_anchor import anchored_context_tokens
 from agent.prompt_caching import build_prompt_cache_plan, effective_cache_ttl
 from agent.turn_context import build_api_messages
@@ -45,7 +39,6 @@ class AssembledRequest:
     total_chars: Any
 
 
-<<<<<<< HEAD
 def _special_token_sanitizing_enabled() -> bool:
     try:
         from hermes_cli.config import load_config_readonly
@@ -56,101 +49,6 @@ def _special_token_sanitizing_enabled() -> bool:
     return isinstance(security, dict) and security.get("sanitize_special_tokens") is True
 
 
-def _append_moa_context(agent: Any, api_messages: Any, moa_config: Any, original_user_message: Any) -> None:
-    """Run the MoA reference models and append their aggregated context to the last user
-    message (as a trailing text part on multimodal turns). Fail-open."""
-    try:
-        from session_rules.turns import flatten_message_text as _flatten_mt
-        from agent.moa_loop import _preset_temperature, aggregate_moa_context
-
-        _moa_context = aggregate_moa_context(
-            user_prompt=(
-                original_user_message
-                if isinstance(original_user_message, str)
-                # Multimodal content list: extract visible text rather than
-                # str()-ing parts, which would leak base64 image payloads.
-                else _flatten_mt(original_user_message)
-            ),
-            api_messages=api_messages,
-            reference_models=moa_config.get("reference_models") or [],
-            aggregator=moa_config.get("aggregator") or {},
-            temperature=_preset_temperature(moa_config, "reference_temperature"),
-            aggregator_temperature=_preset_temperature(moa_config, "aggregator_temperature"),
-
-            # None = no per-preset override; inherit auxiliary.moa_reference.timeout.
-            reference_timeout=(
-                float(moa_config["reference_timeout"])
-                if moa_config.get("reference_timeout")
-                else None
-            ),
-            degraded_reference_policy=str(
-                moa_config.get("degraded_reference_policy") or "loud"
-            ),
-            agent=agent,
-        )
-        if not _moa_context:
-            return
-        for _msg in reversed(api_messages):
-            if _msg.get("role") == "user":
-                _base = _msg.get("content", "")
-                if isinstance(_base, str):
-                    _msg["content"] = _base + "\n\n" + _moa_context
-                elif isinstance(_base, list):
-                    _msg["content"] = [*_base, {"type": "text", "text": "\n\n" + _moa_context}]
-                break
-    except Exception as _moa_exc:
-        logger.warning("MoA context aggregation failed: %s", _moa_exc)
-
-
-||||||| 0d1146454c1
-def _append_moa_context(agent: Any, api_messages: Any, moa_config: Any, original_user_message: Any) -> None:
-    """Run the MoA reference models and append their aggregated context to the last user
-    message (as a trailing text part on multimodal turns). Fail-open."""
-    try:
-        from session_rules.turns import flatten_message_text as _flatten_mt
-        from agent.moa_loop import _preset_temperature, aggregate_moa_context
-
-        _moa_context = aggregate_moa_context(
-            user_prompt=(
-                original_user_message
-                if isinstance(original_user_message, str)
-                # Multimodal content list: extract visible text rather than
-                # str()-ing parts, which would leak base64 image payloads.
-                else _flatten_mt(original_user_message)
-            ),
-            api_messages=api_messages,
-            reference_models=moa_config.get("reference_models") or [],
-            aggregator=moa_config.get("aggregator") or {},
-            temperature=_preset_temperature(moa_config, "reference_temperature"),
-            aggregator_temperature=_preset_temperature(moa_config, "aggregator_temperature"),
-
-            # None = no per-preset override; inherit auxiliary.moa_reference.timeout.
-            reference_timeout=(
-                float(moa_config["reference_timeout"])
-                if moa_config.get("reference_timeout")
-                else None
-            ),
-            degraded_reference_policy=str(
-                moa_config.get("degraded_reference_policy") or "loud"
-            ),
-            agent=agent,
-        )
-        if not _moa_context:
-            return
-        for _msg in reversed(api_messages):
-            if _msg.get("role") == "user":
-                _base = _msg.get("content", "")
-                if isinstance(_base, str):
-                    _msg["content"] = _base + "\n\n" + _moa_context
-                elif isinstance(_base, list):
-                    _msg["content"] = [*_base, {"type": "text", "text": "\n\n" + _moa_context}]
-                break
-    except Exception as _moa_exc:
-        logger.warning("MoA context aggregation failed: %s", _moa_exc)
-
-
-=======
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 def _prepare_moa_request(agent: Any, api_messages: Any, pending_moa_prepared_request: Any) -> tuple:
     """Persistent-MoA request: rebase the pending prepared request onto the new messages
     when the client supports it, else prepare a fresh one. Returns

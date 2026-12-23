@@ -1916,15 +1916,9 @@ def create_job(
         ("attach_to_session", normalized_attach), ("reasoning_effort", normalized_reasoning_effort),
         ("failure_deliver", f["failure_deliver"]), ("interpreter", f["interpreter"]),
         ("timezone", f["timezone"]), ("grace_minutes", f["grace_minutes"]),
-<<<<<<< HEAD
-        ("catch_up", f["catch_up"]), ("wrap_response", f["wrap_response"]),
-        ("pause_after_delivery", True if pause_after_delivery else None),
-||||||| 0d1146454c1
-        ("catch_up", f["catch_up"]), ("wrap_response", f["wrap_response"]),
-=======
         ("jitter_seconds", f["jitter_seconds"]), ("catch_up", f["catch_up"]), ("wrap_response", f["wrap_response"]),
+        ("pause_after_delivery", True if pause_after_delivery else None),
         ("paused_draft", _paused_draft),
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
     ):
         if value is not None:
             job[key] = value

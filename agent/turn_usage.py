@@ -16,12 +16,8 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 from agent.image_token_cost import calibrate_from_usage
-<<<<<<< HEAD
 from agent.rate_limit_throttle import record_input_tokens
-||||||| 0d1146454c1
-=======
 from agent.stream_diag import api_timing_field
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 from agent.usage_anchor import capture_usage_anchor, set_usage_anchor
 from agent.usage_pricing import CostResult, estimate_usage_cost, normalize_usage, with_served_service_tier
 

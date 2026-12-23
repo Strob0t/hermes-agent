@@ -157,15 +157,8 @@ export function SessionStatusDot({
 }: SessionStatusDotProps) {
   // Subscribe to the shared color map for reactivity; sessionColorFor falls
   // back to the resolver for a session outside the recents page.
-<<<<<<< HEAD
   const colorById = useStore($sessionColorById)
   const color = readSessionColor(session, colorById)
-||||||| 0d1146454c1
-  useStore($sessionColorById)
-  const color = sessionColorFor(session) ?? null
-=======
-  useStore($sessionColorById)
-  const color = sessionColorFor(session) ?? null
   const ownerMarker = useStoresSelector(
     botChatTab ? [$sessionTiles, $botChatScopes, $sessionOwnerHintsVersion, $botChatUnreadOwners] : [],
     () => {
@@ -178,7 +171,6 @@ export function SessionStatusDot({
       return botChatUnreadOwner(storedSessionId, route)
     }
   )
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 
   // Selector, not a plain useStore: the map is rebuilt whenever any session's
   // status changes, but a given dot only repaints when ITS OWN state flips.

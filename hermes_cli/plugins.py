@@ -236,14 +236,9 @@ VALID_HOOKS: set[str] = {
 
 # Hooks whose directive the shell-hook response parser has no channel for. VALID_HOOKS doubles as
 # the shell-hook allow-list, so these are refused loudly instead of having output silently ignored.
-<<<<<<< HEAD
 SHELL_UNSUPPORTED_HOOKS: set[str] = {
-    "transform_memory_context", "pre_memory_write", "transform_api_error_classification"}
-||||||| 0d1146454c1
-SHELL_UNSUPPORTED_HOOKS: set[str] = {"transform_api_error_classification"}
-=======
-SHELL_UNSUPPORTED_HOOKS: set[str] = {"transform_api_error_classification", "pre_background_review"}
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+    "transform_memory_context", "pre_memory_write", "transform_api_error_classification",
+    "pre_background_review"}
 
 _env_enabled = env_var_enabled  # imported by plugins/memory
 

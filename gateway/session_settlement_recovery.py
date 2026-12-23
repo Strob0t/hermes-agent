@@ -232,7 +232,6 @@ _SETTLE_RETRY_DELAYS_S = (0.5, 2.0)
 # The wait before the first retry while the disk stays full, and the cap it doubles up to: how soon
 # a freed disk lets the FIFO move on, without spinning a core or flooding the log for hours.
 _FULL_DISK_RETRY_S = 2.0
-<<<<<<< HEAD
 # Reads that re-fetch a settled admission after a failed write: a transient storage error is retried
 # this many times (the last one raises), and never once the authority is stopping.
 _RECOVERY_READ_TRIES = 30
@@ -249,15 +248,14 @@ async def read_with_retry(authority, read):
             if tries >= _RECOVERY_READ_TRIES or getattr(authority, '_stopping', False):
                 raise
             await asyncio.sleep(_RECOVERY_READ_RETRY_DELAY_S)
-||||||| 0d1146454c1
-=======
+
+
 _FULL_DISK_RETRY_MAX_S = 30.0
 
 
 def _next_disk_full_wait(wait: float) -> float:
     """The wait after another disk-full failure: double, never below the first wait, capped at 30 s."""
     return min(max(wait * 2, _FULL_DISK_RETRY_S), _FULL_DISK_RETRY_MAX_S)
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 
 
 def _attempt(authority, live, ref, row, response, outcome, captured, settlement):

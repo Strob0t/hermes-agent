@@ -1377,12 +1377,8 @@ def _current_session_platform_hint() -> str:
 def build_skills_system_prompt(
     available_tools: set[str] | None = None, available_toolsets: set[str] | None = None,
     compact_categories: frozenset[str] | None = None, skills_dir_override: Path | None = None,
-<<<<<<< HEAD
     bound_skills: list[str] | None = None,
-||||||| 0d1146454c1
-=======
     include_gateway_guides: bool = False,
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 ) -> str:
     """Compact skill index for the system prompt.
 
@@ -1412,13 +1408,8 @@ def build_skills_system_prompt(
         if not skills_dir.exists() and not extra_roots:
             return ""
         return _build_skills_system_prompt_inner(
-<<<<<<< HEAD
-            skills_dir, extra_roots, available_tools, available_toolsets, compact_categories, bound_skills=bound_skills)
-||||||| 0d1146454c1
-            skills_dir, extra_roots, available_tools, available_toolsets, compact_categories)
-=======
-            skills_dir, extra_roots, available_tools, available_toolsets, compact_categories, include_gateway_guides)
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+            skills_dir, extra_roots, available_tools, available_toolsets, compact_categories, include_gateway_guides,
+            bound_skills=bound_skills)
     finally:
         if _home_token is not None:
             reset_hermes_home_override(_home_token)
@@ -1535,14 +1526,8 @@ def _oneshot_prompt_variant() -> bool:
 
 def _build_skills_system_prompt_inner(
     skills_dir: Path, extra_roots: list[tuple[int, Path]], available_tools: set[str] | None,
-<<<<<<< HEAD
-    available_toolsets: set[str] | None, compact_categories: frozenset[str] | None,
-    bound_skills: list[str] | None = None,
-||||||| 0d1146454c1
-    available_toolsets: set[str] | None, compact_categories: frozenset[str] | None,
-=======
     available_toolsets: set[str] | None, compact_categories: frozenset[str] | None, include_gateway_guides: bool = False,
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+    bound_skills: list[str] | None = None,
 ) -> str:
     # The resolved platform is part of the key: per-platform disabled-skill lists need distinct cache entries.
     _platform_hint = _current_session_platform_hint()
@@ -1572,21 +1557,7 @@ def _build_skills_system_prompt_inner(
         tuple(sorted(str(t) for t in (available_tools or set()))),
         tuple(sorted(str(ts) for ts in (available_toolsets or set()))),
         _platform_hint, tuple(sorted(disabled)), tuple(sorted(compact_categories or ())),
-<<<<<<< HEAD
-        _oneshot_prompt_variant(), tuple(plugin_rows), get_skill_desc_limit(), _bound_cache_key,
-    )
-    snapshot = _load_skills_snapshot(skills_dir, manifest)
-    app_gated = snapshot is not None and any(
-        entry.get("requires_apps") for entry in snapshot.get("skills", []) if isinstance(entry, dict)
-||||||| 0d1146454c1
-        _oneshot_prompt_variant(), tuple(plugin_rows), get_skill_desc_limit(),
-    )
-    snapshot = _load_skills_snapshot(skills_dir, manifest)
-    app_gated = snapshot is not None and any(
-        entry.get("requires_apps") for entry in snapshot.get("skills", []) if isinstance(entry, dict)
-=======
-        _oneshot_prompt_variant(), tuple(plugin_rows), tuple(gateway_rows), get_skill_desc_limit(),
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+        _oneshot_prompt_variant(), tuple(plugin_rows), tuple(gateway_rows), get_skill_desc_limit(), _bound_cache_key,
     )
     # An app-gated skill (``requires_apps``) is re-evaluated on every build: app presence is a host fact
     # that changes without any skill file changing, so its entry is never served from the cache.

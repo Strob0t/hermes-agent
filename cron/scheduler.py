@@ -2105,12 +2105,8 @@ _RunResult = tuple[bool, str, str, Optional[str]]
 
 def _prepare_job_prompt(
     job: dict, job_id: str, job_name: str, extra_prompt: Optional[str], cancel_event,
-<<<<<<< HEAD
-    *, bound_skills_out: Optional[list] = None,
-||||||| 0d1146454c1
-=======
     prepared: Optional[dict] = None,
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+    *, bound_skills_out: Optional[list] = None,
 ) -> tuple[Optional[_RunResult], Optional[str]]:
     """Run every pre-agent gate and build the prompt. Returns ``(early_result, prompt)``: an early
     result short-circuits ``run_job`` (no_agent job, config refusal, empty payload, monitor gate,
@@ -2421,15 +2417,9 @@ def run_job(
     result, _worker_state = {}, {}  # result outlives the try: a turn failed after it returned keeps its usage
     scope = None
     try:
-<<<<<<< HEAD
         early, prompt = _prepare_job_prompt(job, job_id, job_name, extra_prompt, cancel_event,
+                                            owner_prepared(owner_execution, job, extra_prompt),
                                             bound_skills_out=_bound_skills_out)
-||||||| 0d1146454c1
-        early, prompt = _prepare_job_prompt(job, job_id, job_name, extra_prompt, cancel_event)
-=======
-        early, prompt = _prepare_job_prompt(job, job_id, job_name, extra_prompt, cancel_event,
-                                            owner_prepared(owner_execution, job, extra_prompt))
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
         if early is not None:
             return early
         prompt_text = prompt or ""

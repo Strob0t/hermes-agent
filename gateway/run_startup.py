@@ -101,20 +101,14 @@ def _own_policy_envs(platform) -> Optional[tuple]:
 class GatewayStartupMixin:
     """Startup sequence, resume/restore and handoff methods for GatewayRunner."""
 
-<<<<<<< HEAD
+    _sdk_warmup_task: Optional[asyncio.Future] = None  # best-effort SDK warm-up, retained; the gate never awaits it
+
     if TYPE_CHECKING:  # attributes the host class provides
+        config: GatewayConfig
+        session_store: SessionStore
         _resume_interrupted_goals: Any
         _enter_external_drain: Any
 
-||||||| 0d1146454c1
-=======
-    _sdk_warmup_task: Optional[asyncio.Future] = None  # best-effort SDK warm-up, retained; the gate never awaits it
-
-    if TYPE_CHECKING:
-        config: GatewayConfig
-        session_store: SessionStore
-
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
     @staticmethod
     def _log_agent_budget() -> None:
         """Report the ENFORCED per-turn budget: ``agent.max_turns`` is bridged into

@@ -137,7 +137,6 @@ def _owns_result(owner: str, parent: str | None) -> bool:
         return persistence.lineage.tip(parent) == owner
 
 
-<<<<<<< HEAD
 def load_receipt(path):
     """``(ProcessSession, exited_at)`` from one receipt file (mtime = the exit), or None when unreadable.
     A read-only snapshot: no handles, watchers or queue events."""
@@ -159,8 +158,6 @@ def load_receipt(path):
         return None
 
 
-||||||| 0d1146454c1
-=======
 def continued_result(receipt, session, task_id, session_key) -> bool:
     """Whether ``session`` lists as the compression continuation of its receipt.
 
@@ -182,7 +179,6 @@ def continued_result(receipt, session, task_id, session_key) -> bool:
     ))
 
 
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 def load_completed_results(prefix: str = "") -> dict:
     """Restore read-only snapshots; no process handles, watchers, or queue events."""
     from terminal_backends.process_registry import ProcessSession

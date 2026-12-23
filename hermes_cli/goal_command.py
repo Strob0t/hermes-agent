@@ -82,22 +82,14 @@ def _resume(mgr, arg, render):
     state = mgr.resume(max_turns=turns)
     if state is None:
         return GoalCommandResult(render("gateway.goal.no_resume", "No goal to resume."))
-<<<<<<< HEAD
     # goals.multi: resume() refuses to re-activate a goal whose every item the judge confirmed.
     if state.status == "done":
         return GoalCommandResult(f"✓ Goal stays done — every item is judge-confirmed: {state.goal}\n"
                                  f"{mgr.render_items()}")
-    return GoalCommandResult(render("gateway.goal.resumed", "▶ Goal resumed: {goal}", goal=state.goal),
-                             prompt=mgr.next_continuation_prompt())
-||||||| 0d1146454c1
-    return GoalCommandResult(render("gateway.goal.resumed", "▶ Goal resumed: {goal}", goal=state.goal),
-                             prompt=mgr.next_continuation_prompt())
-=======
     resumed = render("gateway.goal.resumed", "▶ Goal resumed: {goal}", goal=state.goal)
     budget = render("gateway.goal.round_budget", "{turns} more turns before it pauses again.",
                     turns=state.max_turns - state.turns_used)
     return GoalCommandResult(f"{resumed}\n{budget}", prompt=mgr.next_continuation_prompt())
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 
 
 def _clear(mgr, arg, render):

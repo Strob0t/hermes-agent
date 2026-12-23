@@ -230,16 +230,8 @@ const TimelineMarkdownText: FC<TimelineTextPartProps> = ({ completedAt, timestam
 
   return (
     <>
-<<<<<<< HEAD
       <InterimTimelineTimestamp className="mb-0.5 block" completedAt={completedAt} timestamp={timestamp} />
-      <MarkdownText />
-||||||| 0d1146454c1
-      <TimelineTimestamp className="mb-0.5 block" completedAt={completedAt} timestamp={timestamp} />
-      <MarkdownText />
-=======
-      <TimelineTimestamp className="mb-0.5 block" completedAt={completedAt} timestamp={timestamp} />
       <MarkdownText containerProps={REPLY_CONTENT_CONTAINER_PROPS} />
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
     </>
   )
 }

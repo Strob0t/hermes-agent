@@ -16,12 +16,8 @@ from typing import Any, Dict, Optional
 from agent.credential_auth_recovery import end_auth_episodes
 from agent.error_classifier import FailoverReason
 from agent.prompt_cache_lifecycle import start_prompt_cache_warming
-<<<<<<< HEAD
 from agent.text_tool_calls import recover_text_tool_calls_enabled, recover_tool_calls
-||||||| 0d1146454c1
-=======
 from agent.provider_outage_budget import note_model_response
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 from agent.turn_api_call import stop_thinking_spinner
 from agent.turn_failure_copy import invalid_response_failure_reason, provider_label_for, site_copy, stamp_failure
 from agent.turn_retry_state import RouteAttemptTally
@@ -290,14 +286,8 @@ def retry_invalid_response(
     else jittered backoff that preserves a pending redirect."""
     from agent.conversation_loop import _arm_fallback_restart
     from agent.retry_utils import jittered_backoff
-<<<<<<< HEAD
-    from agent.turn_recovery import describe_invalid_response, interruptible_backoff_sleep, retry_delay_setting
-||||||| 0d1146454c1
-    from agent.turn_recovery import describe_invalid_response, interruptible_backoff_sleep
-=======
     from agent.turn_interrupt_exit import interruptible_backoff_sleep
-    from agent.turn_recovery import describe_invalid_response
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+    from agent.turn_recovery import describe_invalid_response, retry_delay_setting
     from agent.turn_recovery_codex import classify_codex_soft_failure
 
     def _verdict(action: str, result: Optional[dict[str, Any]] = None) -> InvalidResponseVerdict:

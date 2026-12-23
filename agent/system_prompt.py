@@ -339,15 +339,9 @@ def _skills_prompt(agent: Any) -> str:
     except Exception:
         _compact_cats = frozenset()
     return _pb.build_skills_system_prompt(available_tools=agent.valid_tool_names, available_toolsets=avail_toolsets,
-<<<<<<< HEAD
                                          compact_categories=_compact_cats or None, skills_dir_override=_agent_skills_dir(agent),
-                                         bound_skills=getattr(agent, "bound_skills", None))
-||||||| 0d1146454c1
-                                         compact_categories=_compact_cats or None, skills_dir_override=_agent_skills_dir(agent))
-=======
-                                         compact_categories=_compact_cats or None, skills_dir_override=_agent_skills_dir(agent),
+                                         bound_skills=getattr(agent, "bound_skills", None),
                                          include_gateway_guides=gateway_guides_in_reach(agent))
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 
 
 def _auto_load_parts(agent: Any) -> list[str]:

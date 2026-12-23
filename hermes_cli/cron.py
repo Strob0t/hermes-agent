@@ -835,17 +835,9 @@ _JOB_ARG_FIELDS = (("name", "name"), ("deliver", "deliver"), ("failure_deliver",
                    ("monitor_script", "monitor_script"), ("monitor_url", "monitor_url"),
                    ("continuity", "continuity"), ("reasoning_effort", "reasoning_effort"),
                    ("interpreter", "interpreter"), ("timezone", "timezone"),
-<<<<<<< HEAD
-                   ("grace_minutes", "grace_minutes"), ("catch_up", "catch_up"),
-                   ("wrap_response", "wrap_response"),
-                   ("pause_after_delivery", "pause_after_delivery"))
-||||||| 0d1146454c1
-                   ("grace_minutes", "grace_minutes"), ("catch_up", "catch_up"),
-                   ("wrap_response", "wrap_response"))
-=======
                    ("grace_minutes", "grace_minutes"), ("jitter_seconds", "jitter_seconds"),
-                   ("catch_up", "catch_up"), ("wrap_response", "wrap_response"))
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+                   ("catch_up", "catch_up"), ("wrap_response", "wrap_response"),
+                   ("pause_after_delivery", "pause_after_delivery"))
 
 
 def _job_api_kwargs(args) -> dict[str, Any]:

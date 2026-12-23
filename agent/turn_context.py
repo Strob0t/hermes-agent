@@ -317,13 +317,9 @@ def start_deferred_title_upgrade(agent: Any) -> None:
     start_title_upgrade(upgrade)
 
 
-<<<<<<< HEAD
-def reanchor_current_turn_user_idx(messages: list[Any], user_message: Any, durable_text: Any = None) -> int:
-||||||| 0d1146454c1
-def reanchor_current_turn_user_idx(messages: list[Any], user_message: Any) -> int:
-=======
-def reanchor_current_turn_user_idx(messages: list[Any], user_message: Any, turn_uid: Any = None) -> int:
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+def reanchor_current_turn_user_idx(
+    messages: list[Any], user_message: Any, turn_uid: Any = None, *, durable_text: Any = None,
+) -> int:
     """Locate this turn's user message after compaction rebuilt ``messages``.
 
     With ``turn_uid`` (the ``message_uid`` the turn's user dict was staged with) the answer is identity only: the
@@ -345,7 +341,7 @@ def reanchor_current_turn_user_idx(messages: list[Any], user_message: Any, turn_
     Compaction handoffs must never become the fallback anchor (#80622) — they are reference-only
     scaffolding, not the active ask.
 
-    ``durable_text`` (the persist override) also counts as an exact match: after the first flush the live
+    ``durable_text`` (the persist override; text rule only) also counts as an exact match: after the first flush the live
     row holds the durable text, not the wire text in ``user_message``, and without it the fallback can
     land on a later ``pre_stop`` nudge or ``/steer`` row of the same turn.
     """
@@ -1056,19 +1052,15 @@ def _collect_pre_llm_call_context(
         return ""
     try:
         from hermes_cli.lifecycle import invoke_hook as _invoke_hook
-<<<<<<< HEAD
         # local patch: the compression-stable conversation root, so a plugin can key per-conversation
         # state that survives a compaction which rotates session_id; "" if the lineage walk fails.
         from agent.turn_stop_gates import _conversation_id_safe
-||||||| 0d1146454c1
-=======
         from agent.turn_observer_lifecycle import mark_turn_started
         platform = getattr(agent, "platform", None) or ""
         mark_turn_started(
             agent, session_id=agent.session_id, task_id=effective_task_id, turn_id=turn_id,
             model=agent.model, platform=platform,
         )
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
         _pre_results = _invoke_hook(
             "pre_llm_call",
             session_id=agent.session_id,

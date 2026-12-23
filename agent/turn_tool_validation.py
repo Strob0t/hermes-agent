@@ -101,11 +101,6 @@ def _partial_exit(agent, messages, conversation_history, api_call_count, final_r
     }, reason, retryable)
 
 
-<<<<<<< HEAD
-def validate_tool_calls(  # health: allow CC -- fork branches over the target; splitting the function is a follow-up refactor
-||||||| 0d1146454c1
-def validate_tool_calls(
-=======
 def repair_turn_tool_ids(agent, assistant_message, messages, *, initial=False) -> dict | None:
     """Keep native replay in step with call/result IDs, including post-filter repairs."""
     tool_calls = assistant_message.tool_calls
@@ -133,8 +128,7 @@ def repair_turn_tool_ids(agent, assistant_message, messages, *, initial=False) -
     return data if isinstance(data, dict) else None
 
 
-def validate_tool_calls(
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+def validate_tool_calls(  # health: allow CC -- fork branches over the target; splitting the function is a follow-up refactor
     agent: Any, assistant_message: Any, finish_reason: str, *, messages: list[dict[str, Any]],
     conversation_history: Any, api_call_count: int, effective_task_id: Any,
 ) -> ToolValidationVerdict:

@@ -870,11 +870,6 @@ class OpenAICompatRoutesMixin:
         agent_task.add_done_callback(_done)
         return agent_task, agent_ref
 
-<<<<<<< HEAD
-    async def _handle_chat_completions(self, request: web.Request) -> web.StreamResponse:  # health: allow CC -- fork branches over the target; splitting the function is a follow-up refactor
-||||||| 0d1146454c1
-    async def _handle_chat_completions(self, request: web.Request) -> web.StreamResponse:
-=======
     def _chat_session_header_error(self, provided_session_id: str) -> Optional[web.Response]:
         """Why an ``X-Hermes-Session-Id`` continuation is refused, or None."""
         from gateway.platforms.api_server import _error_response, _invalid_request
@@ -893,8 +888,7 @@ class OpenAICompatRoutesMixin:
             return _invalid_request("Session ID too long")
         return None
 
-    async def _handle_chat_completions(self, request: web.Request) -> web.StreamResponse:
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+    async def _handle_chat_completions(self, request: web.Request) -> web.StreamResponse:  # health: allow CC -- fork branches over the target; splitting the function is a follow-up refactor
         """POST /v1/chat/completions — OpenAI Chat Completions format."""
         from gateway.platforms.api_server import (
             ThreadSafeAsyncQueue, _api_request_profile, _chat_usage_payload, _coerce_request_bool,

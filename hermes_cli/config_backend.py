@@ -300,35 +300,9 @@ class FileBackend:
 
     @staticmethod
     def write_path(path: Path, changes: Changes) -> None:
-<<<<<<< HEAD
-        from utils import atomic_roundtrip_yaml_save, atomic_roundtrip_yaml_update
-        from utils.files import atomic_roundtrip_yaml_updates
-||||||| 0d1146454c1
-        from utils import atomic_roundtrip_yaml_save, atomic_roundtrip_yaml_update
-=======
         import utils
         from utils.files import atomic_roundtrip_yaml_patch
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
         if changes.document is not None:
-<<<<<<< HEAD
-            atomic_roundtrip_yaml_save(path, changes.document, extra_content_on_create=changes.extra_content_on_create)
-        # One locked load-mutate-dump for the grouped set/unset: per-key replaces let a concurrent
-        # writer interleave and lose a key (#147939). A single key keeps the
-        # atomic_roundtrip_yaml_update seam that tests patch.
-        updates = dict(changes.set)
-        updates.update({k: None for k in changes.unset})
-        if len(updates) == 1:
-            key, value = next(iter(updates.items()))
-            atomic_roundtrip_yaml_update(path, key, value)
-        elif updates:
-            atomic_roundtrip_yaml_updates(path, updates)
-||||||| 0d1146454c1
-            atomic_roundtrip_yaml_save(path, changes.document, extra_content_on_create=changes.extra_content_on_create)
-        for key, value in changes.set.items():
-            atomic_roundtrip_yaml_update(path, key, value)
-        for key in changes.unset:
-            atomic_roundtrip_yaml_update(path, key, None)
-=======
             utils.atomic_roundtrip_yaml_save(
                 path, changes.document, extra_content_on_create=changes.extra_content_on_create
             )
@@ -348,7 +322,6 @@ class FileBackend:
                 atomic_roundtrip_yaml_patch(
                     path, set_keys=changes.set, unset_keys=changes.unset
                 )
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
         drop_other_access(path)
 
     def config_path(self, home: Path) -> Path:

@@ -202,17 +202,11 @@ class CLITuiRuntimeMixin:
         try:
             self.chat(notification_preview or user_input, images=submit_images or None, voice_input=is_voice_input)
         finally:
-<<<<<<< HEAD
             note_goal_turn_end(_goal_turn_sid)
-            self._tui_after_turn()
-||||||| 0d1146454c1
-            self._tui_after_turn()
-=======
             reply = automatic.human_text if automatic else ("" if notification_preview else user_input)
             if isinstance(original, SubmittedPrompt):
                 reply = SubmittedPrompt(reply, submitted_at=original.submitted_at)
             self._tui_after_turn(user_message=reply, verify_at=automatic.verify_at if automatic else 0.0)
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 
     def _tui_run_slash_input(self, user_input: str):
         """Dispatch a slash command. Returns the pending agent seed to run as a chat turn, else None."""

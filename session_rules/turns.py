@@ -1599,20 +1599,7 @@ def _merge_consecutive_users(messages: list[dict]) -> tuple[list[dict], int]:
             and _plain_text(prev.get("content", "")) and _plain_text(msg.get("content", ""))
             and bool(prev.get("observed")) == bool(msg.get("observed"))
         ):
-<<<<<<< HEAD
-            prev_content = prev.get("content", "")
-            content_changed = merge_user_text_content(prev, msg)
-||||||| 0d1146454c1
             prev_content, new_content = prev.get("content", ""), msg.get("content", "")
-            merged_content = (
-                (prev_content + "\n\n" + new_content) if prev_content and new_content else (prev_content or new_content)
-            )
-            had_api_sidecar = "api_content" in prev
-=======
-            prev_content, new_content = prev.get("content", ""), msg.get("content", "")
-            merged_content = (
-                (prev_content + "\n\n" + new_content) if prev_content and new_content else (prev_content or new_content)
-            )
             # Which constituent text is whose, by uid (read before the merge rewrites either dict).
             from session_rules.turn_spans import constituents
             layout = (constituents(prev, prev_content) if prev_content else []) + (
@@ -1621,8 +1608,7 @@ def _merge_consecutive_users(messages: list[dict]) -> tuple[list[dict], int]:
                 prev[MERGED_TURN_SPANS] = layout
             else:
                 prev.pop(MERGED_TURN_SPANS, None)
-            had_api_sidecar = "api_content" in prev
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+            content_changed = merge_user_text_content(prev, msg)
             # Read before the marker is popped below. An unpersisted turn folded in ends the claim:
             # the dict no longer stands for durable rows only.
             if (prev.get(_DB_PERSISTED_MARKER) or prev.get(MERGED_DURABLE_ROWS)) and msg.get(_DB_PERSISTED_MARKER):

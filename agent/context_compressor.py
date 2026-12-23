@@ -1496,25 +1496,10 @@ def _sum_write_file(name, args, content, content_len, line_count):
 
 
 def _sum_search_files(name, args, content, content_len, line_count):
-<<<<<<< HEAD
-    pattern = args.get("pattern", "?")
     # A failed search must not read as a completed search with "? matches".
     if failed := _result_failure_suffix(content):
-        return f"[search_files] '{pattern}'{failed}"
-    count = m.group(1) if (m := re.search(r'"total_count"\s*:\s*(\d+)', content)) else "?"
-    return (
-        f"[search_files] {args.get('target', 'content')} search for "
-        f"'{pattern}' in {args.get('path', '.')} -> {count} matches"
-    )
-||||||| 0d1146454c1
-    count = m.group(1) if (m := re.search(r'"total_count"\s*:\s*(\d+)', content)) else "?"
-    return (
-        f"[search_files] {args.get('target', 'content')} search for "
-        f"'{args.get('pattern', '?')}' in {args.get('path', '.')} -> {count} matches"
-    )
-=======
+        return f"[search_files] '{args.get('pattern', '?')}'{failed}"
     return search_stub(args, content)
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 
 
 def _sum_browser(name, args, content, content_len, line_count):

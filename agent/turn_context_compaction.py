@@ -120,15 +120,10 @@ def _reanchor(agent: Any, messages: list[Any], user_message: Any) -> int:
     api_content stamp, injection site and persist-override row hit the same dict."""
     from agent.turn_context import reanchor_current_turn_user_idx
 
-<<<<<<< HEAD
-    idx = reanchor_current_turn_user_idx(messages, user_message, durable_turn_text(agent))
-||||||| 0d1146454c1
-    idx = reanchor_current_turn_user_idx(messages, user_message)
-=======
     # The staged uid is immutable: a projection without it (a context engine that rebuilt the rows) leaves the
     # turn unproven (-1), so no override lands; build_api_messages still sends the turn's context on the wire.
-    idx = reanchor_current_turn_user_idx(messages, user_message, agent._current_turn_message_uid)
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+    idx = reanchor_current_turn_user_idx(
+        messages, user_message, agent._current_turn_message_uid, durable_text=durable_turn_text(agent))
     agent._persist_user_message_idx = idx
     return idx
 
@@ -152,19 +147,13 @@ def run_turn_start_compaction(
         messages=messages, active_system_prompt=active_system_prompt,
         conversation_history=conversation_history, current_turn_user_idx=current_turn_user_idx,
     )
-<<<<<<< HEAD
     # ctx-window patch: the compressor of this new agent starts with the window of the alias row; use the window
     # of the model that served the session last
     from agent.served_model import apply_session_window
     apply_session_window(agent)
-    _idle_compaction(agent, out, system_message, user_message, effective_task_id)
-||||||| 0d1146454c1
-    _idle_compaction(agent, out, system_message, user_message, effective_task_id)
-=======
     # A Stop during the idle pass skips preflight; the loop's first iteration ends the turn interrupted.
     if _idle_compaction(agent, out, system_message, user_message, effective_task_id):
         return out
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
     _preflight_compression(agent, out, system_message, user_message, effective_task_id)
     from agent.turn_proactive_prune import turn_start_cold_prune
 

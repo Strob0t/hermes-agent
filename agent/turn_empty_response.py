@@ -19,14 +19,9 @@ from agent import empty_response_guard as _empty_guard
 from agent.message_metadata import append_message
 from agent.message_sanitization import _sanitize_surrogates
 from agent.turn_context_compaction import _refund_api_call
-<<<<<<< HEAD
-from agent.turn_recovery import interruptible_backoff_sleep, retry_delay_setting
-||||||| 0d1146454c1
-from agent.turn_recovery import interruptible_backoff_sleep
-=======
 from agent.turn_interrupt_exit import interruptible_backoff_sleep
+from agent.turn_recovery import retry_delay_setting
 from session_rules.display_kinds import MACHINERY_DISPLAY_KINDS
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 
 logger = logging.getLogger("agent.conversation_loop")
 

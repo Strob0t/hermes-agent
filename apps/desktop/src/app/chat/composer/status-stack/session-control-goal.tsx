@@ -23,27 +23,8 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-<<<<<<< HEAD
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
-||||||| 0d1146454c1
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
-import { Tip } from '@/components/ui/tooltip'
-=======
 import { Tip } from '@/components/ui/tooltip'
 import { useViewedInterval } from '@/hooks/use-viewed-interval'
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
 import { useI18n } from '@/i18n'
 import { writeClipboardText } from '@/lib/clipboard'
 import {
@@ -53,12 +34,6 @@ import {
   type SessionControlGoal
 } from '@/store/session-control'
 
-<<<<<<< HEAD
-import { GOAL_STATE_ICON_CLASS, GOAL_STATE_LABEL_KEY, goalActionState, goalDisplayState } from './goal-display-state'
-import { GoalCriteriaHeader, GoalCriteriaList } from './session-control-goal-groups'
-||||||| 0d1146454c1
-import { GOAL_STATE_ICON_CLASS, GOAL_STATE_LABEL_KEY, goalActionState, goalDisplayState } from './goal-display-state'
-=======
 import {
   GOAL_STATE_ICON_CLASS,
   GOAL_STATE_LABEL_KEY,
@@ -69,7 +44,7 @@ import {
   goalIsDismissable
 } from './goal-display-state'
 import { GoalDetailsDialog } from './session-control-goal-details'
->>>>>>> a6a705983d77be85fa50121eb5f7768f4f6c321d
+import { GoalCriteriaHeader, GoalCriteriaList } from './session-control-goal-groups'
 import type { ConfirmState } from './session-control-utils'
 
 interface GoalSectionProps {
