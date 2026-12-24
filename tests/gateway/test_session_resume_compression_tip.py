@@ -50,6 +50,7 @@ async def test_session_resume_still_remaps_legacy_cli_source(monkeypatch):
                 id=tip_id, source='cli', chat_id=owner_id,
             ) if sid == tip_id else None),
             lineage=SimpleNamespace(tip=lambda sid: tip_id),
+            parked_clarify=SimpleNamespace(expire=lambda *, before: (), list_open=lambda sid: ()),
         ),
         sessions={owner_id: SimpleNamespace(source=SimpleNamespace(platform=None), route=f'agent:main:cli:dm:{owner_id}',
                                             event_stream=SessionEvents())},

@@ -1252,3 +1252,12 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: local-tests/test_clarify_cancel_guard.py; apps/desktop/src/app/chat/composer/hooks/use-composer-submit.test.tsx; apps/desktop/src/components/assistant-ui/clarify/clarify-tool.test.tsx
 - keywords: clarify, skip, cancelled, replay, server request
 - decision: fork (merge v1.0.8: the 2 desktop tests of upstream expect `{ cancelled: true }` in place of `{}`)
+
+## Clarify question parked when no viewer can answer
+- purpose: A clarify question of a producer turn that no viewer can answer is parked in the `parked_clarify` table of `state.db`, not declined. The tool answers `parked` at once and the turn continues. The next viewer gets the question again on `session.resume` (`rehydrate_parked`), and the answer or the skip starts a `clarify-answer` turn in the same session, 1 time for each request id. An open row expires after `agent.clarify_park_ttl` seconds.
+- commits: ccc072bb26b, e5ce3dc75ce, cb65027269e
+- files: M apps/shared/src/gateway-contract.generated.ts; M apps/shared/src/gateway-contract.openrpc.json; M gateway/run_turn_runner.py; M gateway/session_authority.py; A gateway/session_clarify_park.py; M gateway/session_controls.py; M gateway/session_local.py; M gateway/session_server_requests.py; M hermes_cli/config_defaults.py; A local-tests/test_clarify_park.py; A persistence/conversation/parked_clarify.py; M persistence/core/backend.py; M persistence/sqlite/_backend.py; M persistence/sqlite/_schema_ddl.py; A persistence/sqlite/conversation/parked_clarify.py; A tests/contracts/_reference/conversation/parked_clarify.py; M tools/clarify_tool.py; M tui_gateway/contracts/server_requests.py; M tests/gateway/test_session_resume_compression_tip.py
+- tests: local-tests/test_clarify_park.py; tests/gateway/test_session_resume_compression_tip.py
+- config: agent.clarify_park_ttl
+- keywords: clarify, park, parked, parked_clarify, rehydrate, producer turn, open_requests
+- decision: fork (no upstream equivalent known; merge v1.0.8: the fake storage of the upstream test `test_session_resume_compression_tip.py` has the `parked_clarify` repository, because each resume reads it)
