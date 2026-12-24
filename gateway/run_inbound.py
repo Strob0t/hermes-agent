@@ -84,6 +84,7 @@ class GatewayInboundMixin(
     """Inbound message pipeline (_handle_message, text/media preparation, durable-turn markers, plugin injection) for GatewayRunner."""
 
     if TYPE_CHECKING:  # attributes the host class provides
+        _active_session_limit_message: Any
         _apply_owner_message_to_goal: Any
         _goal_turn_session_id: Any
 
@@ -1371,6 +1372,22 @@ class GatewayInboundMixin(
             ack.cancel()
             await asyncio.gather(ack, return_exceptions=True)
 
+    async def _hm_apply_owner_message(
+        self, event: MessageEvent, is_internal: bool, _quick_key: str
+    ) -> Optional[MessageEvent]:
+        """goals.owner_gate: a non-internal event that survived command dispatch is the owner
+        speaking. Applied before the turn so a "go" releases the loop and anything else pauses
+        it for this very turn. Internal/synthetic events (notifications, our own continuations)
+        are not the owner and never reach the hook.
+
+        The hook creates the session, so a message refused at the session limit must not reach it:
+        at the limit the event is returned, and the caller applies it once the slot is claimed."""
+        if not is_internal and not event.get_command():
+            if self._active_session_limit_message(_quick_key) is not None:
+                return event
+            await self._apply_owner_message_to_goal(event)
+        return None
+
     async def _handle_message(self, event: MessageEvent) -> Optional[str]:
         """Handle an incoming message from any platform: auth → command check → running-agent
         interrupt → get/create session → build context → run agent → return response."""
@@ -1415,12 +1432,7 @@ class GatewayInboundMixin(
         if _handled:
             return _result
 
-        # goals.owner_gate: a non-internal event that survived command dispatch is the owner
-        # speaking. Applied before the turn so a "go" releases the loop and anything else pauses
-        # it for this very turn. Internal/synthetic events (notifications, our own continuations)
-        # are not the owner and never reach this.
-        if not is_internal and not event.get_command():
-            await self._apply_owner_message_to_goal(event)
+        _owner_event_at_limit = await self._hm_apply_owner_message(event, is_internal, _quick_key)
 
         # Pending exec approvals go through /approve and /deny only — no bare-text matching, or a
         # conversational "yes" would execute a dangerous command.
@@ -1461,6 +1473,8 @@ class GatewayInboundMixin(
         _run_generation = self._begin_session_run_generation(_quick_key)
         stop_epoch = self._route_stop_epoch(_quick_key)  # ty: ignore[missing-attribute]  # GatewayRunner mixin
         try:
+            if _owner_event_at_limit is not None:  # not ``event``: the orphan rescue may have replaced it
+                await self._apply_owner_message_to_goal(_owner_event_at_limit)
             from gateway.session_moa_turn import arm_admitted_moa
             arm_admitted_moa(self, _quick_key, event)  # restored by the finally below
             # Fail-open plugin consume inside the claimed slot (#129958), then the compression hold.

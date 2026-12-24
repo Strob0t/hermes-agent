@@ -14,10 +14,15 @@ import asyncio
 import json
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
+from gateway.config import GatewayConfig, Platform, PlatformConfig
+from gateway.platforms.event import MessageEvent, MessageType
+from gateway.run import GatewayRunner
+from gateway.session import SessionSource, build_session_key
 from hermes_cli.goals import manager as goals
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -228,7 +233,11 @@ class TestGatewayInbound(_HomeCase):
         assert call in src
         # Only for a real owner event, and before the agent turn runs.
         assert "if not is_internal and not event.get_command():" in src
-        assert src.index(call) < src.index("_agent_result = await self._handle_message_with_agent(")
+        turn = src.index("_agent_result = await self._handle_message_with_agent(")
+        assert src.index(call) < turn
+        # The helper that holds the call is itself called in _handle_message, before the turn.
+        site = "await self._hm_apply_owner_message(event, is_internal, _quick_key)"
+        assert src.index("async def _handle_message(") < src.index(site) < turn
 
     def test_owner_go_reaches_the_manager(self):
         _config(self.home, True)
@@ -271,6 +280,161 @@ class TestGatewayInbound(_HomeCase):
         asyncio.run(_Runner(mgr)._apply_owner_message_to_goal(_Event(OWNER_GO)))
 
         mgr.on_owner_message.assert_not_called()
+
+
+# Copied from tests/gateway/test_max_concurrent_sessions.py: the image does not ship the tests package.
+class _FakeAdapter:
+    def __init__(self):
+        self._pending_messages = {}
+        self._active_sessions = {}
+
+    async def send(self, chat_id, text, **kwargs):
+        return None
+
+
+def _chat_event(text: str, chat_id: str) -> MessageEvent:
+    return MessageEvent(
+        text=text,
+        message_type=MessageType.TEXT,
+        source=SessionSource(
+            platform=Platform.TELEGRAM, chat_id=chat_id, chat_type="dm", user_id=f"user-{chat_id}"),
+    )
+
+
+def _limited_runner(max_concurrent_sessions: int) -> GatewayRunner:
+    runner = object.__new__(GatewayRunner)
+    runner.config = GatewayConfig(
+        platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="***")},
+        max_concurrent_sessions=max_concurrent_sessions,
+    )
+    runner.adapters = {Platform.TELEGRAM: _FakeAdapter()}
+    runner._running_agents = {}
+    runner._pending_messages = {}
+    runner._voice_mode = {}
+    runner._background_tasks = set()
+    runner._draining = False
+    runner._restart_requested = False
+    runner._restart_task_started = False
+    runner._restart_detached = False
+    runner._restart_via_service = False
+    runner._restart_drain_timeout = 0.0
+    runner._stop_task = None
+    runner._exit_code = None
+    runner._busy_input_mode = "interrupt"
+    runner._busy_text_mode = "interrupt"
+    runner._update_runtime_status = MagicMock()
+    runner._is_user_authorized = lambda _source: True
+    runner.hooks = MagicMock()
+    runner.hooks.emit = AsyncMock()
+    runner.session_store = MagicMock()
+    runner.delivery_router = MagicMock()
+    return runner
+
+
+class TestGatewaySessionLimit(_HomeCase):
+    """A message refused at ``max_concurrent_sessions`` never reaches the hook; an admitted owner
+    message reaches it exactly once. Driven through the real ``GatewayRunner._handle_message``."""
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(self._close_goal_stores)
+        for target, value in (("hermes_cli.plugins.invoke_hook", []),
+                              ("approval.slash_confirm.get_pending", None),
+                              ("approval.slash_confirm.clear_if_stale", None),
+                              ("approval.gate.has_blocking_approval", False)):
+            silenced = patch(target, lambda *args, _value=value, **kwargs: _value)
+            silenced.start()
+            self.addCleanup(silenced.stop)
+        self.runner = _limited_runner(max_concurrent_sessions=1)
+        self.event = _chat_event(OWNER_GO, "new")
+        self.key = build_session_key(self.event.source)
+        # (step, event, does this session hold the slot at that moment)
+        self.steps: list = []
+        real_hook = self.runner._apply_owner_message_to_goal
+
+        async def hook(event):
+            self.steps.append(("hook", event, self.runner._is_session_running(self.key)))
+            await real_hook(event)
+
+        self.runner._apply_owner_message_to_goal = hook
+
+    @staticmethod
+    def _close_goal_stores():
+        # The turn opens the real store: an open handle writes into the home while it is removed.
+        for db in goals._DB_CACHE.values():
+            goals._release_session_db(db)
+
+    def _occupy_the_only_slot(self) -> str:
+        busy = build_session_key(_chat_event("", "busy").source)
+        self.runner._running_agents[busy] = MagicMock()
+        self.runner._session_state(busy).turn.started_ts = time.time()
+        return busy
+
+    def _end_the_busy_session_in_the_lobby_check(self):
+        busy = self._occupy_the_only_slot()
+
+        def lobby(_source):
+            self.runner._running_agents.pop(busy)
+            return False
+
+        self.runner._is_telegram_topic_root_lobby = lobby
+
+    def _run(self, *, previous_hooks=None):
+        async def turn(_runner, event, _source, _key, _generation):
+            self.steps.append(("turn", event, self.runner._is_session_running(self.key)))
+            return "answer"
+
+        async def main():
+            if previous_hooks is not None:
+                self.runner._post_turn_tasks = {self.key: asyncio.create_task(previous_hooks())}
+            return await self.runner._handle_message(self.event)
+
+        with patch.object(GatewayRunner, "_handle_message_with_agent", turn):
+            return asyncio.run(main())
+
+    def test_a_message_refused_at_the_limit_does_not_reach_the_hook(self):
+        self._occupy_the_only_slot()
+
+        result = self._run()
+
+        assert "(1/1)" in result
+        assert self.steps == []
+        self.runner.session_store.get_or_create_session.assert_not_called()
+
+    def test_below_the_limit_the_hook_runs_once_before_the_turn(self):
+        assert self._run() == "answer"
+
+        assert self.steps == [("hook", self.event, False), ("turn", self.event, True)]
+
+    def test_admitted_after_the_limit_was_reached_the_hook_runs_once_in_the_claimed_slot(self):
+        self._end_the_busy_session_in_the_lobby_check()
+
+        assert self._run() == "answer"
+
+        assert self.steps == [("hook", self.event, True), ("turn", self.event, True)]
+        assert not self.runner._is_session_running(self.key)
+
+    def test_the_hook_gets_the_owner_event_when_an_orphan_runs_as_the_turn(self):
+        self._end_the_busy_session_in_the_lobby_check()
+        orphan = _chat_event(OWNER_OTHER, "new")
+        self.runner._hm_rescue_orphaned_fifo = lambda _event, source, is_internal, _key: (
+            orphan, source, is_internal)
+
+        assert self._run() == "answer"
+
+        assert self.steps == [("hook", self.event, True), ("turn", orphan, True)]
+
+    def test_an_internal_event_admitted_after_the_limit_does_not_reach_the_hook(self):
+        busy = self._occupy_the_only_slot()
+        self.event.internal = True
+
+        # An internal event skips the lobby check; the wait for the previous hooks is its window.
+        async def previous_hooks():
+            self.runner._running_agents.pop(busy)
+
+        assert self._run(previous_hooks=previous_hooks) == "answer"
+
+        assert self.steps == [("turn", self.event, True)]
 
 
 class TestEveryEntryPoint(unittest.TestCase):
