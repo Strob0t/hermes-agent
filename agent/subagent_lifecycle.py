@@ -20,6 +20,7 @@ from concurrent.futures import Future, TimeoutError
 from typing import Any, Callable, Mapping, Optional
 
 from agent.interrupt_compat import request_hard_interrupt
+from agent.side_question_request import _agent_provider_refusal
 
 PUBLIC_CONTRACT_VERSION = 1
 _MAX_GOAL_CHARS = 16_000
@@ -325,7 +326,9 @@ class SubagentLifecycleService:
             if request.correlation_id and correlation_key in _REGISTRY.correlations:
                 raise SubagentLifecycleError("Duplicate correlation_id for this parent session.")
         # Lazy: delegate construction stays internal, plugins never import private delegation helpers.
-        from agent.subagents.spawn import _build_child_preserving_parent_tools, _credential_overrides
+        from agent.subagents.spawn import (
+            _build_child_preserving_parent_tools, _credential_overrides, _discard_built_children,
+        )
         from agent.subagents.config import _get_max_iterations, _load_config, _resolve_delegation_credentials
         # Routing precedence: request.provider > delegation config > parent.
         routing_cfg = {"provider": request.provider} if request.provider is not None else _load_config()
@@ -341,6 +344,12 @@ class SubagentLifecycleService:
             model=creds["model"], max_iterations=_get_max_iterations(),
             task_count=1, parent_agent=parent, role=request.role, **_credential_overrides(creds, routing_cfg),
         )
+        # The dispatch whitelist cannot reach tools that the remote side runs itself. MoA is not one of these:
+        # its aggregator returns tool calls to the Hermes loop. Only a child with a route can be judged
+        # (every ``AIAgent`` has one).
+        if request.read_only_tools and hasattr(child, "base_url") and _agent_provider_refusal(child) == "agent_provider":
+            _discard_built_children([(0, None, child)], parent)
+            raise SubagentLifecycleError("read_only_tools cannot be enforced: the child's runtime runs its own tools.")
         subagent_id = str(getattr(child, "_subagent_id", "") or "")
         if not subagent_id:
             raise SubagentLifecycleError("Hermes failed to assign a child identity.")
