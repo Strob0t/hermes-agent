@@ -371,10 +371,14 @@ _GIT_SUBCOMMANDS: dict[str, _Options] = {
 }
 
 
+# ``%G?`` and its siblings start the signature program; git permits ``+``, ``-`` or a space after the percent sign.
+_GIT_SIGNATURE_RE = re.compile(r"%[-+ ]?G")
+
+
 def _git(words: list[_Word]) -> bool:
     if not words or not words[0].plain or words[0].text not in _GIT_SUBCOMMANDS:
         return False
-    if any("%G" in word.text for word in words):  # a signature placeholder starts gpg
+    if any(_GIT_SIGNATURE_RE.search(word.text) for word in words):
         return False
     return _operands(words[1:], _GIT_SUBCOMMANDS[words[0].text]) is not None
 

@@ -83,6 +83,7 @@ WRITES_THROUGH_A_READ_COMMAND = [
     "git diff -O f", "git log -Of", "git rev-list --use-bitmap-index HEAD", "git log --stdin", "git status -x", "git show --remerge-diff",
     "diff -l a b", "diff --paginate a b", "ls\u2028; rm x", "cat f >/dev/null&touch t", "cat f 2>&1&touch t", "cat f 2>&12",
     "cat f 12>/dev/null >t", "cat f >/dev/null>t", "jq -L d . f", "git grep --no-index -O x",
+    "git log --format=%+G?", "git log --format=%-GS", "git show '--format=% GK'", "git log --pretty=format:%h%+GG",
 ]
 USUAL_READS = [
     "grep 'a|b' f", "sort -k2 -n f | uniq -c | head -n 5", "git log --oneline -5", "git diff --stat A..B",
@@ -113,6 +114,7 @@ USUAL_READS = [
     "jq .a *.json", "git diff HEAD -- *.py", "grep -e -x f", "sqlite3 db \"select name from pragma_table_info('t')\"",
     "sqlite3 db \"select count(*) from t where a in ('x','y') group by b;\"", "find . -newermt '2026-12-24' -type f",
     "grep -c x f || true", "ls -la | grep x", "sqlite3 db \"select 'a;b', 'drop' from t\"", "sort -- -o f",
+    "git log --format=%h%x09%an", "git log --format=%+s", "git log '--format=%h Grund'",
 ]
 
 
