@@ -174,3 +174,99 @@ class TestWhitelistIsCleared:
         assert observed["write_file"] == "block"
         assert record.state is SubagentState.FAILED
         assert _dispatch_action("write_file").action != "block"
+
+
+_WRITE_CALLS = (("write_file", {"path": "x"}), ("patch", {"path": "x"}), ("terminal", {"command": "touch x"}))
+
+
+class _ConversingChild:
+    """A child agent whose conversation asks dispatch about each tool, in the thread that runs it."""
+
+    _subagent_id = "sa-readonly"
+    _delegate_role = "leaf"
+    _delegate_depth = 1
+    provider = "test"
+    model = "test-model"
+    session_id = "child-readonly"
+
+    def __init__(self, *, raises=False):
+        self.raises = raises
+        self.actions = {}
+        self.approval_callback = None
+        self.thread = None
+
+    def get_activity_summary(self):
+        return {"api_call_count": 1}
+
+    def run_conversation(self, **_kwargs):
+        from hermes_cli.plugins import _get_pre_tool_call_directive_details
+        from tools.terminal_tool import _get_approval_callback
+
+        self.thread = threading.current_thread()
+        self.approval_callback = _get_approval_callback()
+        for tool, args in (*_WRITE_CALLS, ("read_file", {"path": "x"})):
+            self.actions[tool] = _get_pre_tool_call_directive_details(tool, args).action
+        if self.raises:
+            raise RuntimeError("child blew up")
+        return {"final_response": "ok", "completed": True, "api_calls": 1, "messages": []}
+
+
+def _launch(child, read_only_tools):
+    """Launch *child* through the real lifecycle, down to ``await_child``; only its construction is faked."""
+    from agent.subagent_lifecycle import SubagentLaunchRequest, SubagentLifecycleService
+
+    parent = SimpleNamespace(session_id="parent-readonly", enabled_toolsets=["file", "terminal"])
+    service = SubagentLifecycleService(lambda: parent)
+    with patch("agent.subagents.spawn._build_child_agent", lambda **_kwargs: child):
+        handle = service.launch(SubagentLaunchRequest(
+            goal="g", allowed_toolsets=("file", "terminal"), read_only_tools=read_only_tools))
+        assert service.wait(handle, timeout_seconds=60).completed
+    return service.result(handle)
+
+
+class TestChildConversationThread:
+    """``await_child`` runs the conversation in a second pool, which the lifecycle's whitelist must reach."""
+
+    def test_writes_are_refused_in_the_conversation_thread(self):
+        from agent.subagents.config import _get_subagent_approval_callback
+        from hermes_cli.goal_verifier import VERIFIER_READ_TOOLS
+
+        child = _ConversingChild()
+        result = _launch(child, tuple(sorted(VERIFIER_READ_TOOLS)))
+
+        assert result.error_message is None
+        assert child.actions == {"write_file": "block", "patch": "block", "terminal": "block", "read_file": None}
+        assert child.approval_callback is _get_subagent_approval_callback()
+
+    def test_child_without_read_only_tools_stays_free(self):
+        child = _ConversingChild()
+        _launch(child, None)
+
+        assert child.actions == {"write_file": None, "patch": None, "terminal": None, "read_file": None}
+
+    def _whitelist_after(self, child):
+        """What dispatch says to write_file on the pool thread once the child's task has ended there."""
+        from agent import daemon_pool
+        from hermes_cli.goal_verifier import VERIFIER_READ_TOOLS
+
+        after = []
+
+        class _ProbedPool(daemon_pool.DaemonThreadPoolExecutor):
+            def submit(self, fn, /, *args, **kwargs):
+                future = super().submit(fn, *args, **kwargs)
+                after.append(super().submit(
+                    lambda: (threading.current_thread(), _dispatch_action("write_file").action)))
+                return future
+
+        with patch.object(daemon_pool, "DaemonThreadPoolExecutor", _ProbedPool):
+            _launch(child, tuple(sorted(VERIFIER_READ_TOOLS)))
+        thread, action = after[0].result(timeout=30)
+        assert child.actions["write_file"] == "block"
+        assert thread is child.thread
+        return action
+
+    def test_pool_thread_has_no_whitelist_after_the_child(self):
+        assert self._whitelist_after(_ConversingChild()) is None
+
+    def test_pool_thread_has_no_whitelist_after_a_child_that_raises(self):
+        assert self._whitelist_after(_ConversingChild(raises=True)) is None

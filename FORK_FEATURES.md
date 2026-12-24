@@ -492,12 +492,12 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 
 ## Goal verifier judge
 - purpose: Opt-in verifier judge that checks the goal in a fresh-context child with read-only tools, enforced at dispatch, and falls back to the llm judge when it cannot run.
-- commits: f9d4156c9a c311f9e128 6c39a99790 d1b313ab83
-- files: A hermes_cli/goal_verifier.py; A local-tests/test_goal_verifier.py; A local-tests/test_goal_verifier_parent.py; A local-tests/test_goal_verifier_readonly.py; M agent/subagent_lifecycle.py; M gateway/platforms/api_server.py; M gateway/run_goals.py; M gateway/session_api_turn.py; M hermes_cli/cli_loops_mixin.py; M hermes_cli/config_defaults.py; M hermes_cli/goals.py; M tui_gateway/prompt_turn.py
-- tests: local-tests/test_goal_verifier.py local-tests/test_goal_verifier_parent.py local-tests/test_goal_verifier_readonly.py
+- commits: f9d4156c9a c311f9e128 6c39a99790 d1b313ab83 eba12a0fd14
+- files: A hermes_cli/goal_verifier.py; A local-tests/test_goal_verifier.py; A local-tests/test_goal_verifier_parent.py; A local-tests/test_goal_verifier_readonly.py; A local-tests/test_design_d4_terminal_guard.py; M agent/subagent_lifecycle.py; M agent/subagents/child_run.py; M tools/context.py; M gateway/platforms/api_server.py; M gateway/run_goals.py; M gateway/session_api_turn.py; M hermes_cli/cli_loops_mixin.py; M hermes_cli/config_defaults.py; M hermes_cli/goals.py; M tui_gateway/prompt_turn.py
+- tests: local-tests/test_goal_verifier.py local-tests/test_goal_verifier_parent.py local-tests/test_goal_verifier_readonly.py local-tests/test_design_d4_terminal_guard.py
 - config: goals.judge.mode
 - keywords: goal verifier, fresh context, read-only tools, subagent, judge mode
-- decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
+- decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md; merge v1.0.8: the tool whitelist is thread-local, so `await_child` in `agent/subagents/child_run.py` sets it, with the terminal guard, in the thread that runs the child and clears it after the child)
 
 ## Goal judge error pause
 - purpose: Opt-in pause of the goal after a configurable number of judge failures in a row, instead of looping on fail-open.
@@ -510,9 +510,9 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 
 ## Goal loop: several goals per session
 - purpose: Opt-in support for several goals in one session, each with its own check, managed with item commands.
-- commits: 1866e04fd0 dbd97ad6f7
-- files: M hermes_cli/config_defaults.py; M hermes_cli/goal_command.py; M hermes_cli/goals.py; A local-tests/test_goal_multi.py; A local-tests/test_goal_done_sticky.py
-- tests: local-tests/test_goal_multi.py local-tests/test_goal_done_sticky.py
+- commits: 1866e04fd0 dbd97ad6f7 47fa780c1e6 2d7edf7d472
+- files: M hermes_cli/config_defaults.py; M hermes_cli/goal_command.py; M hermes_cli/goals.py; M hermes_cli/goals/progress.py; M hermes_cli/gateway_automation.py; A local-tests/test_goal_multi.py; A local-tests/test_goal_multi_gateway_cli.py; A local-tests/test_goal_done_sticky.py
+- tests: local-tests/test_goal_multi.py local-tests/test_goal_multi_gateway_cli.py local-tests/test_goal_done_sticky.py
 - config: goals.multi
 - keywords: goal loop, several goals, goal item, item check, multi goal, goal items
 - decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
@@ -601,6 +601,24 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - keywords: goal verifier, verifier toolsets, read toolsets, webhook goal, read-only terminal, command guard
 - decision: retired by K3/K4 (7ccad9ace2): the verifier stays inside the parent toolsets; config key goals.judge.verifier_toolsets has no effect
 - switch: none. The verifier uses the intersection with the parent toolsets: file and terminal only when the judged turn has them. The child stays read-only: the read-only tool whitelist applies, and the central dangerous-command detector (detect_dangerous_command) guards its terminal.
+
+## Goal loop: park on a background process
+- purpose: Opt-in park of a goal with several items on a background process of the session, in place of a continuation turn.
+- commits: f448d02bb0e baf16d061e1
+- files: M hermes_cli/config_defaults.py; A hermes_cli/goal_items.py; M hermes_cli/goals/manager.py; M hermes_cli/cli_loops_mixin.py; M gateway/run_goals.py; M gateway/session_viewer_automation.py; M tui_gateway/prompt_turn.py; M website/docs/user-guide/features/goals.md; A local-tests/test_goal_park_on_background.py
+- tests: local-tests/test_goal_park_on_background.py
+- config: goals.park_on_background
+- keywords: park on background, background process, goal wait, parked goal
+- decision: fork (no upstream equivalent known; merge v1.0.8: the classic CLI on a gateway gets the park through `gateway/session_viewer_automation.py`)
+
+## Goal loop: hooks after the delivery
+- purpose: The answer of a turn is delivered before the post-turn hooks (goal judge or verifier) run. Without a delivery signal of the adapter, the hooks run inline.
+- commits: 7301ffa4be2 44b134e4326 1fe701973cd
+- files: A gateway/run_post_turn.py; M gateway/run_goals.py; M gateway/run_inbound.py; A local-tests/test_goal_verify_after_send.py; A local-tests/test_goal_verify_after_send_local.py
+- tests: local-tests/test_goal_verify_after_send.py local-tests/test_goal_verify_after_send_local.py
+- config: none
+- keywords: post-turn hooks, post delivery, verifier delay, answer before verdict, goal judge
+- decision: fork (no upstream equivalent known)
 
 ## Kanban stop guard: only successful terminal calls
 - purpose: The kanban stop guard counts only terminal calls that succeeded, so a failed command does not end the worker early.

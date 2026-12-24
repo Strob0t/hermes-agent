@@ -27,6 +27,7 @@ from agent.subagents.registry import (
 from agent.subagents.results import (
     _extract_output_tail, _looks_like_error_output, _stringify_tool_content, _summarize_tool_arguments,
 )
+from tools.context import _get_tool_whitelist, _set_tool_whitelist
 from tools.terminal_tool import set_approval_callback
 
 logger = logging.getLogger("agent.subagents.spawn")  # log-record parity with the origin module
@@ -1125,9 +1126,18 @@ class _ChildRun:
         _brief = child_task_message(self.goal, getattr(child, "_delegate_context", None))
         task_text = self.goal if resume else _brief
         user_message: Any = _build_child_goal_message(task_text, _images, child) if _images else task_text
+        # Thread-local, so the context copy below does not carry it; a read-only child would run unrestricted.
+        tool_whitelist = _get_tool_whitelist()
 
         def _run_with_thread_capture():
             worker_thread_holder["t"] = threading.current_thread()
+            _set_tool_whitelist(tool_whitelist)
+            try:
+                return _converse()
+            finally:
+                _set_tool_whitelist(None)
+
+        def _converse():
             from agent.delegation_context import delegated_child_context
             from agent.subagents.routes import child_profile_scope
             # A profile-routed child converses as that profile (config, secrets, skills, terminal policy).
