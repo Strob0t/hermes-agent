@@ -94,6 +94,7 @@ class GatewayGoalManager(_Remote):
     has_contract = _Local.has_contract
     status_line = _Local.status_line
     render_subgoals = _Local.render_subgoals
+    render_items = _Local.render_items
     render_gates = _Local.render_gates
     render_contract = _Local.render_contract
     next_continuation_prompt = _Local.next_continuation_prompt
@@ -283,13 +284,18 @@ class GatewayHeartbeatManager(_Remote):
 
 def dispatch_goal_command(mgr, arg, *, authorize_gate, last_user_message=None, progress=None):
     """``goal_command.dispatch_goal_command`` for the classic CLI: on a gateway manager ``/goal draft``
-    (its contract drafter is an auxiliary-model call) runs whole on the gateway; every other form is
-    main's dispatcher over the proxy, so its output strings stay main's."""
-    from hermes_cli import goal_command
-    if isinstance(mgr, GatewayGoalManager) and (arg or "").split(None, 1)[:1] == ["draft"]:
-        if progress is not None:
-            progress("Drafting completion contract…")
-        return mgr.command(arg, last_user_message)
+    (its contract drafter is an auxiliary-model call) and, with goals.multi, ``/goal item`` (the proxy
+    has no item methods) run whole on the gateway; every other form is main's dispatcher over the
+    proxy, so its output strings stay main's."""
+    from hermes_cli import goal_command, goals
+    if isinstance(mgr, GatewayGoalManager):
+        verb = ((arg or "").split(None, 1) or [""])[0]
+        if verb == "draft":
+            if progress is not None:
+                progress("Drafting completion contract…")
+            return mgr.command(arg, last_user_message)
+        if verb.lower() in ("item", "items") and goals.multi_enabled():
+            return mgr.command(arg, last_user_message)
     return goal_command.dispatch_goal_command(mgr, arg, authorize_gate=authorize_gate,
                                               last_user_message=last_user_message, progress=progress)
 
