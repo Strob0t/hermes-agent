@@ -25,6 +25,7 @@ PRs #9850, #9934, #7536):
 """
 
 import asyncio
+import json
 import logging
 import os
 import time
@@ -406,7 +407,8 @@ class TestResumePendingSystemNote:
         pytest.param('plain', 1, 'continue', {'call_write'}, ['read data', DANGLING_NOTICES[0]], id='read-result-only-user-text'),
         pytest.param('plain', 2, '', set(), ['read data', 'saved'], id='both-results'),
         pytest.param('cached', 1, '', set(), ['read data', 'saved'], id='newer-live-history-has-write'),
-        pytest.param('cached_dangling', 0, '', {'call_write'}, ['read data', DANGLING_NOTICES[0]],
+        pytest.param('cached_dangling', 0, '', {'call_write'},
+                     ['read data', json.dumps({'status': 'unknown', 'error': DANGLING_NOTICES[0]}, ensure_ascii=False)],
                      id='newer-live-history-ends-in-unanswered-write'),
         pytest.param('merged', 1, '', {'call_write'}, ['read data', DANGLING_NOTICES[0]], id='merged-request'),
         pytest.param('observed', 1, '', {'call_write'}, ['read data', DANGLING_NOTICES[0]], id='observed-chatter-after-results'),

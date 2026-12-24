@@ -278,8 +278,8 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 ## Rejected tool calls marked not run
 - purpose: Mark rejected or never-run tool calls as not run, with a JSON rejection result.
 - commits: a22315f128 dd2c01ce34 c725e166b0
-- files: A agent/tool_rejection.py; M agent/context_compressor.py; M agent/conversation_loop.py; M agent/replay_cleanup.py; M agent/tool_executor.py; M tools/approval_floors.py; M tools/terminal_tool.py; M tests/agent/test_deferred_tool_bare_name.py
-- tests: local-tests/test_rejected_tool_calls.py; tests/agent/test_deferred_tool_bare_name.py
+- files: A agent/tool_rejection.py; M agent/context_compressor.py; M agent/conversation_loop.py; M agent/replay_cleanup.py; M agent/tool_executor.py; M tools/approval_floors.py; M tools/terminal_tool.py; M tests/agent/test_deferred_tool_bare_name.py; M tests/gateway/test_restart_resume_pending.py
+- tests: local-tests/test_rejected_tool_calls.py; tests/agent/test_deferred_tool_bare_name.py; tests/gateway/test_restart_resume_pending.py
 - config: none
 - keywords: rejected tool call, not run, approval, denied, unroutable
 - decision: fork (merge v0.23.6: upstream adds a session-withheld name check and a Did-you-mean hint to the unknown tool message; both kept, every shape still returns the fork rejected_result with status rejected)
