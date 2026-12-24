@@ -33,7 +33,7 @@ def test_goal_add_remove_subgoals_do_what_subgoal_did(surface, monkeypatch):
         execute(arg)
     state = goals.load_goal(mgr.session_id)
     assert state.goal == "ship the feature"  # `add` / `remove` never replace the goal text
-    assert state.subgoals == ["tests pass", "lint is clean"]
+    assert [s.text for s in state.subgoals] == ["tests pass", "lint is clean"]
     execute("remove all")
     assert goals.load_goal(mgr.session_id).subgoals == []
 
@@ -48,7 +48,7 @@ def test_goal_subgoal_verbs_dispatch_mid_run_and_list():
     listing = dispatch_goal_command(mgr, "subgoals", authorize_gate=lambda: None).output
     assert "- 1. tests pass" in listing
     bad = dispatch_goal_command(mgr, "remove the cron", authorize_gate=lambda: None)
-    assert bad.error and goals.load_goal(mgr.session_id).subgoals == ["tests pass"]
+    assert bad.error and [s.text for s in goals.load_goal(mgr.session_id).subgoals] == ["tests pass"]
 
 
 def _cli():

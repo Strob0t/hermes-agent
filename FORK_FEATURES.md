@@ -782,6 +782,15 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - keywords: widget intent, hermes.send, inline preview, too_long, intent limit
 - decision: fork (no upstream equivalent known)
 
+## Goal loop: structured subgoals
+- purpose: `GoalState.subgoals` is a `list[Subgoal]` (`hermes_cli/goal_subgoals.py`), not the upstream `list[str]`. One list has the plain extra criteria and the goal items with a check. A test that compares subgoals with texts reads `s.text`.
+- commits: a1f8acdd51
+- files: A hermes_cli/goal_subgoals.py; A local-tests/test_goal_subgoals.py; M hermes_cli/goals/manager.py; M tools/goal_tools.py; M tui_gateway/methods_session_control.py; M tests/hermes_cli/test_slash_folds.py
+- tests: local-tests/test_goal_subgoals.py; tests/hermes_cli/test_slash_folds.py
+- config: none
+- keywords: subgoal, subgoals, goal items, GoalState
+- decision: fork (merge v1.0.8: upstream keeps `list[str]`; the 2 comparisons in tests/hermes_cli/test_slash_folds.py read the text of each subgoal)
+
 ## Goal loop config keys
 Every key is opt-in; with all defaults the loop behaves like `main`.
 
