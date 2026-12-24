@@ -1924,15 +1924,28 @@ _UNTRUSTED_BLOCK_RE = re.compile(
     r'\A<untrusted_tool_result source="[^"\n]*">\n[^\n]*\n\n(.*)\n</untrusted_tool_result>', re.DOTALL)
 
 
+def _without_appended_notes(content: str) -> str:
+    """A JSON object result without the paragraphs that the executor or a plugin appended to it (directory
+    hints, live notes): with them it does not parse, and its error would be lost."""
+    if not content.startswith("{"):
+        return content
+    try:
+        _, end = json.JSONDecoder().raw_decode(content)
+    except ValueError:
+        return content
+    return content[:end] if content.startswith("\n\n", end) else content
+
+
 def _summarize_tool_result_unguarded(tool_name: str, tool_args: str, tool_content: str) -> str:
     """Build the summary line (unguarded; see ``_summarize_tool_result``)."""
     args = _json_dict(tool_args)
-    content = tool_content or ""
+    content = _without_appended_notes(tool_content or "")
     block = _UNTRUSTED_BLOCK_RE.match(content)
-    if (refused := _summarize_refused_tool_result(tool_name, args, block[1] if block else content)) is not None:
+    block_text = _without_appended_notes(block[1]) if block else ""
+    if (refused := _summarize_refused_tool_result(tool_name, args, block_text if block else content)) is not None:
         return refused
     # The error text of an untrusted block must not leave it: only the verdict does.
-    untrusted_failure = " FAILED" if block and _result_failure_suffix(block[1]) else ""
+    untrusted_failure = " FAILED" if _result_failure_suffix(block_text) else ""
     content_len = len(content)
     output_text = tool_output_text(tool_name, content)
     line_count = output_text.count("\n") + 1 if output_text.strip() else 0

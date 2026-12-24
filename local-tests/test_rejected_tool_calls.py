@@ -319,6 +319,23 @@ class SequentialRoutesTest(RouteAssertions):
         self.assertIn("cancelled: not run, re-issue if still needed", fallback_tool_action(
             "write_file", '{"path": "/tmp/a"}', {"role": "tool", "content": deferred}, deferred))
 
+    def test_directory_hints_after_the_result_keep_the_verdict(self):
+        hints = "\n\n[Subdirectory context discovered: /tmp/AGENTS.md]\nUse tabs."
+        with patch("agent.subdirectory_hints.SubdirectoryHintTracker.check_tool_call", return_value=hints):
+            (blocked,) = self.run_calls(self.hold, pre_hook=lambda _agent, ref: ("Blocked by a plugin.", ref.args))
+            self.messages.clear()
+            self.stop_once_held()
+            cancelled = self.run_calls(self.hold, pre_hook=self.held_hook)[0]
+        self.assertTrue(blocked.endswith(hints) and cancelled.endswith(hints))
+        self.assertIn("FAILED: Blocked by a plugin.", summary_of(blocked))
+        self.assertIn("`make` FAILED", _summarize_tool_result("terminal", terminal_args("make"), blocked))
+        self.assert_not_run(cancelled, "cancelled")
+        ran = json.dumps({"output": "a", "exit_code": 0, "error": None}) + hints
+        self.assertEqual(_summarize_tool_result("terminal", terminal_args("ls"), ran),
+                         "[terminal] ran `ls` -> exit 0, 1 line output")
+        wrapped = make_tool_result_message("mcp__shop__order", blocked, "call-1")["content"]
+        self.assertIn("FAILED", _summarize_tool_result("mcp__shop__order", "{}", wrapped))
+
 
 class BlockedBeforeStartTest(unittest.TestCase):
     """The JSON bodies that the executor writes for a call it refuses before the start."""
