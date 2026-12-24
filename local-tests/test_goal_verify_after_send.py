@@ -52,6 +52,11 @@ class _Adapter(BasePlatformAdapter):
         return SimpleNamespace(success=True, message_id=f"m{len(self.sent)}")
 
 
+class _StampedEvent(MessageEvent):
+    """An event with the run generation that ``run_turn_prepare`` sets at runtime."""
+    _hermes_run_generation: int | None = None
+
+
 class _Harness:
     def __init__(self, *, fail: bool = False, continue_once: bool = True) -> None:
         self.adapter = _Adapter()
@@ -253,7 +258,7 @@ async def test_admitted_turn_defers_only_when_its_adapter_can_signal_the_deliver
     h.release.set()
     if bound:
         h.adapter.gateway_runner = h.runner
-    event = MessageEvent(text="do it", message_type=MessageType.TEXT, source=h.source)
+    event = _StampedEvent(text="do it", message_type=MessageType.TEXT, source=h.source)
     event._hermes_run_generation = h.runner._begin_session_run_generation(h.key)
     token = executing_admission.set(True)
     try:
