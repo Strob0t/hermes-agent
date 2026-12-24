@@ -311,11 +311,12 @@ def prompt_callback_accessors():
 
 
 def _get_tool_whitelist():
-    """The thread's ``pre_tool_call`` tool whitelist as ``(allowed, deny_fmt)``, or None."""
+    """The thread's ``pre_tool_call`` tool whitelist as ``(allowed, deny_fmt, guard_terminal)``, or None."""
     from hermes_cli.plugins import _thread_tool_whitelist
 
     allowed = getattr(_thread_tool_whitelist, "allowed", None)
-    return None if allowed is None else (allowed, getattr(_thread_tool_whitelist, "fmt", None))
+    return None if allowed is None else (allowed, getattr(_thread_tool_whitelist, "fmt", None),
+                                         getattr(_thread_tool_whitelist, "guard_terminal", False))
 
 
 def _set_tool_whitelist(state) -> None:
@@ -324,7 +325,7 @@ def _set_tool_whitelist(state) -> None:
     if state is None:
         clear_thread_tool_whitelist()
     elif state[1] is None:
-        set_thread_tool_whitelist(state[0])
+        set_thread_tool_whitelist(state[0], guard_terminal_commands=state[2])
     else:
         set_thread_tool_whitelist(*state)
 
