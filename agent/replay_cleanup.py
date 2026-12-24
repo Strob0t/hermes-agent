@@ -43,7 +43,7 @@ def _any_side_effecting(calls: list[dict[str, Any]]) -> bool:
 def _orphan_recovery(name: str, notices: tuple) -> tuple:
     """(effect_disposition, content) for an interrupted/dangling call named ``name``. The notice
     carries the structured status (unknown effect / cancelled read-only) so the compressor
-    summarizes the call as not run instead of as a successful run."""
+    summarizes the call as unfinished (unknown effect / not run) instead of as a successful run."""
     if tool_may_have_side_effect(name):
         return "unknown", outcome_result(UNKNOWN_STATUS, notices[0])
     return "none", outcome_result(CANCELLED_STATUS, notices[1])

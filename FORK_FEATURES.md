@@ -277,6 +277,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 
 ## Rejected tool calls marked not run
 - purpose: Mark rejected or never-run tool calls as not run, with a JSON rejection result.
+- rule: a cancelled, timed-out or lost call is summarized as "not run" only when its result proves it never started (`NOT_STARTED_RESULT_RE`); else as "effects unknown, check before you repeat it".
 - commits: a22315f128 dd2c01ce34 c725e166b0
 - files: A agent/tool_rejection.py; M agent/context_compressor.py; M agent/conversation_loop.py; M agent/replay_cleanup.py; M agent/tool_executor.py; M tools/approval_floors.py; M tools/terminal_tool.py; M tests/agent/test_deferred_tool_bare_name.py; M tests/gateway/test_restart_resume_pending.py
 - tests: local-tests/test_rejected_tool_calls.py; tests/agent/test_deferred_tool_bare_name.py; tests/gateway/test_restart_resume_pending.py

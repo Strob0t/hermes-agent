@@ -17,6 +17,7 @@ stay import-light: it is imported by the compressor, which the loop imports.
 """
 
 import json
+import re
 
 # Structured marker: rejections carry this ``status`` so the compressor never has
 # to parse prose to know a call did not run. ``approvals.deny`` refusals use it too.
@@ -54,6 +55,15 @@ TOOL_EXECUTION_SKIPPED_PREFIX = "[Tool execution skipped — "
 TOOL_EXECUTION_INTERRUPTED_PREFIX = "[Tool execution interrupted — "
 ERROR_EXECUTING_TOOL_PREFIX = "Error executing tool"
 ORPHAN_RECOVERY_PREFIX = "[Orphan recovery: "
+
+# The only shapes that prove a call never started (or, for a read-only orphan, had no effect). Without one the
+# effects are unknown: before 2026-12-14 "was skipped" was also written for a call that was running.
+NOT_STARTED_SUFFIX = "; tool was not started"
+NOT_STARTED_RESULT_RE = re.compile(
+    r"\[Tool execution (?:cancelled|skipped) — \S+ was not started\b"
+    rf"|{ERROR_EXECUTING_TOOL_PREFIX}[^\n]*{NOT_STARTED_SUFFIX}(?=\n|$)"
+    rf"|{re.escape(ORPHAN_RECOVERY_PREFIX)}(?:interrupted|this) read-only tool "
+)
 
 
 # Unknown tool name — str.format template; the compressor builds its matcher from it.

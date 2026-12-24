@@ -57,6 +57,7 @@ from agent.tool_rejection import (
     ERROR_EXECUTING_TOOL_PREFIX,
     INVALID_JSON_ARGS_PREFIX,
     LEGACY_SKIPPED_SIBLING_INVALID_NAME_PREFIX,
+    NOT_STARTED_RESULT_RE,
     ORPHAN_RECOVERY_PREFIX,
     REJECTED_STATUS,
     SKIPPED_SIBLING_INVALID_JSON_PREFIX,
@@ -1815,11 +1816,13 @@ _REJECTED_TOOL_CALL_RE = re.compile(
 _USER_DENY_OUTCOME = "rejected by approvals.deny: not run, re-issue is forbidden"
 
 
-def _not_run_outcome(status: str, error: str = "") -> str:
-    """Outcome for a call that never ran or whose result is unknown (cancelled/timeout/unknown)."""
-    if error.startswith(TOOL_EXECUTION_INTERRUPTED_PREFIX):
+def _not_run_outcome(status: str, result: str) -> str:
+    """Outcome for a cancelled, timed-out or lost call: "not run" only when ``result`` proves it never started."""
+    if result.startswith(TOOL_EXECUTION_INTERRUPTED_PREFIX):
         return "interrupted while running: effects unknown, check before you repeat it"
-    return f"{status}: not run, re-issue if still needed"
+    if NOT_STARTED_RESULT_RE.match(result):
+        return f"{status}: not run, re-issue if still needed"
+    return f"{status}: effects unknown, check before you repeat it"
 
 
 def _rejected_tool_call_outcome(content: str) -> str | None:
@@ -1847,19 +1850,21 @@ def _never_completed_tool_call_outcome(content: str) -> str | None:
     ``Error executing tool ...`` results (kept as text for ACP) and transcripts recorded before
     the structured statuses existed."""
     stripped = (content or "").lstrip()
-    if stripped.startswith((TOOL_EXECUTION_CANCELLED_PREFIX, TOOL_EXECUTION_SKIPPED_PREFIX)):
-        return _not_run_outcome(CANCELLED_STATUS)
+    if stripped.startswith(
+        (TOOL_EXECUTION_CANCELLED_PREFIX, TOOL_EXECUTION_SKIPPED_PREFIX, TOOL_EXECUTION_INTERRUPTED_PREFIX)
+    ):
+        return _not_run_outcome(CANCELLED_STATUS, stripped)
     if stripped.startswith(ERROR_EXECUTING_TOOL_PREFIX):
         first_line = stripped.split("\n", 1)[0]
         if ": timed out after " in first_line:
-            return _not_run_outcome(TIMEOUT_STATUS)
-        if first_line.endswith("tool was not started"):
-            return _not_run_outcome(CANCELLED_STATUS)
-        if first_line.endswith("thread did not return a result"):
-            return _not_run_outcome(UNKNOWN_STATUS)
+            return _not_run_outcome(TIMEOUT_STATUS, first_line)
+        if ": thread did not return a result" in first_line:
+            return _not_run_outcome(UNKNOWN_STATUS, first_line)
+        if NOT_STARTED_RESULT_RE.match(first_line):
+            return _not_run_outcome(CANCELLED_STATUS, first_line)
         return None
     if stripped.startswith(ORPHAN_RECOVERY_PREFIX):
-        return _not_run_outcome(UNKNOWN_STATUS)
+        return _not_run_outcome(UNKNOWN_STATUS, stripped)
     return None
 
 
