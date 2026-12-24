@@ -103,11 +103,11 @@ function CriterionDetail({ item }: { item: SessionControlSubgoalItem }) {
 
 function itemGlyph(status: SessionControlSubgoalItem['status']) {
   if (status === 'done') {
-    return <Codicon aria-hidden className="text-emerald-500/80" name="pass-filled" size="0.7rem" />
+    return <Codicon aria-hidden className="text-ds-success/80" name="pass-filled" size="0.7rem" />
   }
 
   if (status === 'owner' || status === 'blocked') {
-    return <Codicon aria-hidden className="text-amber-500" name="account" size="0.7rem" />
+    return <Codicon aria-hidden className="text-ds-warning" name="account" size="0.7rem" />
   }
 
   if (status === 'waiting') {
