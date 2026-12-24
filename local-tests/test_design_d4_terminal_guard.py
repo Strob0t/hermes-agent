@@ -9,6 +9,8 @@ from __future__ import annotations
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
+import pytest
+
 from hermes_cli import plugins
 from tools.context import propagate_context_to_thread
 
@@ -22,6 +24,95 @@ MUTATING = [
 READ_ONLY = [
     "cat f", "ls -la", "grep -n a f", "git status", "git log -3", "head -5 f", "wc -l f",
     "find . -name x", 'sqlite3 db "select 1"', "python3 --version",
+]
+
+# R1: a permitted command name with an option, operand or shell form that writes or starts a program.
+WRITES_THROUGH_A_READ_COMMAND = [
+    # an option names an output file or a program
+    "sort -o t f", "sort -ot f", "sort -uo t f", "sort f -o t", "sort --output=t f", "sort --outp=t f",
+    "sort --output t f", "sort --compress-program=sh f", "sort --compress-prog sh f", "sort -T d f",
+    "sort '-o' t f", 'sort "--output=t" f', "sort -\\o t f", "sort --files0-from=l",
+    "find . -fprint0 t", "find . -fprint t", "find . -fls t", "find . '-delete'", "find . -exec rm {} +",
+    "find . -ok rm x", "find -files0-from l", "find . -name x -o -delete",
+    "rg --pre sh x", "rg --pre=sh x", "rg --hostname-bin=sh x", "rg -z x", "rg --search-zip x",
+    "file -C -m magic", "file --compile -m magic", "file -bC", "file -z f",
+    "date -s 2020-01-01", "date --set=2020-01-01", "date --se=2020-01-01", "date -us 2020-01-01",
+    "date 010100002020", "date -f l",
+    "tail -f f", "tail --follow f", "tail -F f", "diff --output=t a b", "jq -f p f", "jq --from-file p f",
+    "column -o t f", "printf -v PATH x", "wc --files0-from=l", "du --files0-from=l",
+    "which -x y", "true x y", "whoami x", "test -f x -a", "python3 x.py", "python3 -Vc x", "python --version x",
+    # an operand is the output file
+    "uniq in out", "uniq -c in out", "uniq -- in out", "sort f | uniq - out",
+    # git
+    "git diff --output=t", "git diff --outpu=t", "git diff --output t", "git log --output=t", "git show --output=t",
+    "git grep -O x", "git grep -Osh x", "git grep -nOsh x", "git grep --open-files-in-pager=sh x",
+    "git diff --ext-diff", "git log -p --ext-diff", "git show --ext-diff", "git diff --textconv", "git show --textconv",
+    "git grep --textconv x", "git blame --textconv f", "git cat-file --textconv HEAD:f", "git cat-file --filters HEAD:f",
+    "git -c core.pager=sh log", "git -C d status", "git --git-dir=d log", "git -p log", "git --exec-path=d status",
+    "git rev-parse --parseopt", "git branch x", "git describe --dirty", "git blame --contents x f",
+    "git shortlog --output=t HEAD", "git log $'--output=t'", "git show-ref --exclude-existing",
+    # sqlite3
+    'sqlite3 db ".shell touch t"', "sqlite3 db '.output t' 'select 1'", "sqlite3 db ' .shell touch t'",
+    "sqlite3 db \"select 1;\n.shell touch t\"", "sqlite3 db \"select writefile('t','x')\"",
+    "sqlite3 db \"select WriteFile ('t','x')\"", "sqlite3 db \"select \"\"writefile\"\"('t','x')\"",
+    "sqlite3 db \"select edit('x','sh')\"", "sqlite3 db \"select load_extension('x')\"",
+    "sqlite3 db \"vacuum into 't'\"", "sqlite3 db \"attach 't' as t\"", "sqlite3 db 'select 1; vacuum'",
+    "sqlite3 -cmd '.shell touch t' db 'select 1'", "sqlite3 -init s db 'select 1'", "sqlite3 --init s db 'select 1'",
+    "sqlite3 db", "sqlite3 db 'with x as (select 1) insert into t select * from x'",
+    "sqlite3 db \"select fts3_tokenizer('x', y)\"", "sqlite3 '|sh' 'select 1'", "sqlite3 db < s",
+    # the shell runs a different command than the text shows
+    "sort {-o,t} f", "sort f {-o,t}", "sort $X f", 'sort "$X" f', "cat ${X:=y}", 'cat "$(touch t)"', "cat `touch t`",
+    'cat "`touch t`"', "cat <(touch t)", "cat f >(touch t)", "cat <> t", "cat << E\nx\nE", "cat <<< x",
+    "cat f # '\ntouch t #'", "cat f #\ntouch t", "PATH=. cat f", "GIT_EXTERNAL_DIFF=sh git diff",
+    "cat f \\\n| tee t", "cat f\ntouch t", "cat f\rtouch t", "sort -*", "sort *", "uniq *", "find *", "git diff *",
+    "sort ?o t", "sort [-]o t", "sort ~+", "cat 'a", 'cat "a', "cat a\\", "cat $'a'", 'cat $"a"',
+    "(touch t)", "( cat f )", "{ cat f; }", "! touch t", "cat f; touch t", "cat f & touch t", "cat f |& tee t",
+    "cat f &", "cat f &&", "| cat f", "cat f ;; cat g", "if true; then touch t; fi", "cat() { touch t; }",
+    "\\touch t", "'touch' t", "ca't' f; tou'ch' t", "./cat f", "/tmp/cat f",
+    # redirections
+    "cat f > t", "cat f >> t", "cat f >| t", "cat f &> t", "cat f >& t", "cat f 2> t", "cat f 2>t", "cat f>t",
+    "cat f >/dev/null/../t", "cat f > /dev/nullx", "cat f >/dev/null'x'", "cat f > /dev/sda", "cat f 2>&1x",
+    "cat f 1<>t", "echo x >&2t", "cat f {fd}>t", 'cat f > "t"',
+    "printf '%n' PATH", "printf '%5n' PATH", "test -v 'a[$(touch t)]'", "[ -v 'a[1]' ]", "[ -f x", "git log --show-signature",
+    "git log --format=%G?", "git log '--output' t", "find . -name *", "find . -name x *", "find . -newerXX y", "uniq in -c",
+    "uniq a*", "tr a b c", "sort -k '-o' t", "sort -k -ot f", "sort -t* f", "rg x *", "file *", "date '+%F' 0101", "sort \"\"* f",
+    "sqlite3 db 'select 1' '.shell x'", "sqlite3 db 'select 1 -- x'", "sqlite3 db \"select 'writefile'('a','b')\"",
+    "sqlite3 db 'select [writefile](1,2)'", "sqlite3 db 'select readfile(1)'", "sqlite3 -safe -cmd x db 'select 1'",
+    "sqlite3 db 'explain delete from t'", "sqlite3 .shell 'select 1'", "sort -- -o t && rm x", "cat\x00f", "cat f;;", "&& cat f",
+    "cat f |", "|", "", "  ", ";", "time cat f", "command rm x", "exec rm x", "eval 'rm x'", ". ./x", "source x", "cat f \\\nrm x",
+    "git diff -O f", "git log -Of", "git rev-list --use-bitmap-index HEAD", "git log --stdin", "git status -x", "git show --remerge-diff",
+    "diff -l a b", "diff --paginate a b", "ls\u2028; rm x", "cat f >/dev/null&touch t", "cat f 2>&1&touch t", "cat f 2>&12",
+    "cat f 12>/dev/null >t", "cat f >/dev/null>t", "jq -L d . f", "git grep --no-index -O x",
+]
+USUAL_READS = [
+    "grep 'a|b' f", "sort -k2 -n f | uniq -c | head -n 5", "git log --oneline -5", "git diff --stat A..B",
+    "git show HEAD:file", "grep -rn x .", "rg -n x", "find . -type f -name '*.py' -newer y", "jq .a f",
+    "stat -c %s f", "ls -la 2>/dev/null", "cat a && wc -l b", "test -f x",
+    "grep -E '^(a|b)$' f", 'grep -c "a > b" f', "grep -rn --include='*.py' 'def x' src", "grep -A3 -B 2 x f",
+    "grep -rl x a b 2>/dev/null | sort | head -20", "egrep -i 'a;b' f", "fgrep -q x f", "grep x *.py", "grep '$HOME' f",
+    "rg -n --glob '*.py' 'foo\\(' src", "rg -l -t py x src", "rg -i -C 3 'a b' .",
+    "find src -maxdepth 2 -name '*.md' -print0", "find . \\( -name a -o -name b \\) -not -path './x/*'",
+    "find . -mmin -5 -size +1k -printf '%p\\n'", "head -c 100 f", "head -n5 f", "tail -n 20 f", "tail -20 f",
+    "tail -n +5 f", "wc -c f", "wc -l a b c", "ls", "ls -lah --time-style=full-iso d",
+    "ls -1 *.txt", "ls -ld d 2>&1", "stat f", "stat --format='%a %U' f", "file f", "file -b --mime-type f",
+    "du -sh .", "du -h --max-depth=1 d", "df -h", "pwd", "echo done", "echo 'a > b'", "printf '%s\\n' a",
+    "sort -u f", "sort -t, -k1,1 -rn f", "sort -t ',' -k 2 f", "cut -d: -f1 f", "cut -d ' ' -f 2- f", "cat f | tr a-z A-Z",
+    "tr -d '\\n'", "diff -u a b", "diff -rq a b", "cmp a b", "cmp -s a b && echo same || echo different",
+    "basename a/b .py", "dirname a/b", "realpath a", "readlink -f a", "which git", "whoami", "date", "date +%s",
+    "date -u '+%Y-%m-%d %H:%M'", "date -d yesterday +%F", "[ -s f ]", "[ -d d ] && ls d", "test ! -e f",
+    'test "a" = "b" || echo no', "nl -ba f", "tac f", "column -t f", "jq -r '.a[] | .b' f", "jq -e '.a > 1' f",
+    "jq --arg x 1 '.a == $x' f", "sqlite3 db 'select count(*) from t where a > 1;'", "sqlite3 -readonly db \"SELECT a FROM t\"",
+    "sqlite3 -header -csv db 'with x as (select 1) select * from x'", "sqlite3 db \"select replace(a,'x','y') from t\"",
+    "git status --short", "git status -sb", "git diff", "git diff HEAD~1 -- a.py", "git diff --name-only main...HEAD",
+    "git diff --cached --name-status", "git log -n 3 --format='%h %s'", "git log -p -1 -- f", "git log --since=yesterday --stat",
+    "git show --stat HEAD", "git show -s --format=%H", "git blame -L 1,5 f", "git rev-parse HEAD",
+    "git rev-parse --abbrev-ref HEAD", "git ls-files", "git ls-files '*.py' | wc -l", "git ls-tree -r --name-only HEAD",
+    "git cat-file -p HEAD", "git describe --tags --always", "git shortlog -sn HEAD", "git grep -n 'x y' -- src",
+    "git rev-list --count HEAD", "git show-ref --heads", "cat a; cat b", "cat a\ncat b", "cat 'a b' >/dev/null 2>&1",
+    "sort -- *.txt", "sort ./*.txt", "cat ~/x", "cat f>/dev/null", "cat f&>/dev/null", "cat f 1>&2", "cat a;\ncat b\n", "tail -n 5 *.log",
+    "jq .a *.json", "git diff HEAD -- *.py", "grep -e -x f", "sqlite3 db \"select name from pragma_table_info('t')\"",
+    "sqlite3 db \"select count(*) from t where a in ('x','y') group by b;\"", "find . -newermt '2026-12-24' -type f",
+    "grep -c x f || true", "ls -la | grep x", "sqlite3 db \"select 'a;b', 'drop' from t\"", "sort -- -o f",
 ]
 
 
@@ -63,6 +154,16 @@ class TestD4TerminalGuard(unittest.TestCase):
         refused = [c for c in READ_ONLY if _guard_blocks(c)]
 
         assert not refused, f"read-only command(s) refused: {refused}"
+
+
+@pytest.mark.parametrize("command", WRITES_THROUGH_A_READ_COMMAND)
+def test_r1_guard_refuses_a_write_through_a_read_command(command):
+    assert _guard_blocks(command)
+
+
+@pytest.mark.parametrize("command", USUAL_READS)
+def test_r1_guard_permits_the_usual_reads_of_a_verifier(command):
+    assert not _guard_blocks(command)
 
 
 class TestD4GuardOnToolWorkers(unittest.TestCase):
