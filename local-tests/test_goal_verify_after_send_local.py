@@ -21,6 +21,8 @@ from gateway.run import GatewayRunner
 from gateway.run_post_turn import await_previous_post_turn, run_post_turn_hooks
 from gateway.session import SessionSource
 from gateway.session_contract import Submission
+from hermes_cli.goals import GoalManager, GoalState
+from hermes_cli.loops import LoopState
 from persistence_assembly import close_stores_under
 
 CONTINUATION = "[Continuing toward your standing goal]\nGoal: ship it"
@@ -106,11 +108,22 @@ class _Harness:
         return sum("goal-continuation" in str(row.request_id) for row in rows)
 
 
+_STORED = {
+    "goal": lambda: GoalState(goal="ship it").to_json(),
+    "loop": lambda: LoopState(prompt="look again").to_json(),
+}
+
+
 @pytest_asyncio.fixture
 async def local(tmp_path, monkeypatch):
     runner, authority, ref, actor = await _local(tmp_path, monkeypatch)
     authority.sessions[ref.session_id].subscribers["desktop"] = actor
-    yield lambda **kw: _Harness(runner, authority, ref, actor, **kw)
+
+    def harness(*, stored: str | None = "goal", **kw):
+        if stored:  # the slow verifier stands for a session that has something to judge
+            authority.persistence.state_meta.set(f"{stored}:{ref.session_id}", _STORED[stored]())
+        return _Harness(runner, authority, ref, actor, **kw)
+    yield harness
     close_stores_under(authority.persistence.scope.profile_dir)
 
 
@@ -201,6 +214,74 @@ async def test_local_next_turn_waits_for_the_previous_hooks(local, monkeypatch):
     h.release.set()
     await asyncio.wait_for(drain, 10)
     assert h.order() == ["answer-1", NOTICE, "answer-2", NOTICE]
+
+
+def _record_hooks(h) -> list[tuple[list, bool]]:
+    """Replace the verifier: per run, the answers the viewers had by then and whether a hook task was open."""
+    runs: list[tuple[list, bool]] = []
+
+    async def hooks(**kwargs):
+        runs.append((h.order(), bool(vars(h.runner).get("_post_turn_tasks"))))
+    h.runner._run_post_turn_hooks = hooks
+    return runs
+
+
+@pytest.mark.asyncio
+async def test_local_turn_without_goal_or_loop_leaves_no_hook_task(local):
+    h = local(stored=None)
+    runs = _record_hooks(h)
+    await h.submit("do it")
+    await asyncio.wait_for(h.drain(), 10)
+    assert runs == [([], False)], "nothing can delay the answer: the hooks end with the turn"
+    assert h.order() == ["answer-1"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stored", ["goal", "loop"])
+async def test_local_turn_with_a_goal_or_a_loop_keeps_the_late_hooks(local, stored):
+    h = local(stored=stored)
+    runs = _record_hooks(h)
+    await h.submit("do it")
+    await asyncio.wait_for(h.drain(), 10)
+    assert runs == [(["answer-1"], True)], "the answer is out before the judge runs"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("doubt", ["ended row", "unreadable store"])
+async def test_local_turn_keeps_the_late_hooks_when_the_store_gives_no_proof(local, monkeypatch, doubt):
+    h = local(stored=None)
+    runs = _record_hooks(h)
+    if doubt == "ended row":  # compressed or replaced: the hooks may resolve another session
+        end = h.runner._handle_message
+
+        async def ended(event):
+            h.authority.persistence.sessions.end(h.ref.session_id, "compression")
+            return await end(event)
+        h.runner._handle_message = ended
+    else:
+        monkeypatch.setattr("hermes_cli.goals.manager._get_session_db", lambda: None)
+    await h.submit("do it")
+    await asyncio.wait_for(h.drain(), 10)
+    assert runs == [(["answer-1"], True)]
+
+
+@pytest.mark.asyncio
+async def test_goal_set_after_the_check_does_not_hold_the_answer(local, monkeypatch):
+    """The answer waits for the inline hooks: a goal set a moment later must not start a judge there."""
+    judged: list[str] = []
+    monkeypatch.setattr(GoalManager, "evaluate_after_turn", lambda self, *a, **k: judged.append("judge") or {})
+    h = local(stored=None)
+    real = GatewayRunner._run_post_turn_hooks
+
+    async def hooks(**kwargs):
+        await asyncio.to_thread(lambda: GoalManager(session_id=h.ref.session_id).set("ship it"))
+        await real(h.runner, **kwargs)
+    h.runner._run_post_turn_hooks = hooks
+    await h.submit("do it")
+    await asyncio.wait_for(h.drain(), 10)
+    assert h.order() == ["answer-1"]
+    assert h.authority.persistence.state_meta.get(f"goal:{h.ref.session_id}"), "the goal is stored"
+    assert judged == [], "its client submits the kickoff"
 
 
 @pytest.mark.asyncio

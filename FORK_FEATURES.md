@@ -613,7 +613,7 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - decision: fork (no upstream equivalent known; merge v1.0.8: the classic CLI on a gateway gets the park through `gateway/session_viewer_automation.py`)
 
 ## Goal loop: hooks after the delivery
-- purpose: The answer of a turn is delivered before the post-turn hooks (goal judge or verifier) run. Without a delivery signal of the adapter, the hooks run inline.
+- purpose: The answer of a turn is delivered before the post-turn hooks (goal judge or verifier) run. The hooks run inline, as in upstream, without a delivery signal of the adapter and for a session without a stored goal or loop (nothing can delay its answer, and the late path kept the drain busy after the settlement). If the store gives no proof of that, they run after the delivery.
 - commits: 7301ffa4be2 44b134e4326 1fe701973cd
 - files: A gateway/run_post_turn.py; M gateway/run_goals.py; M gateway/run_inbound.py; A local-tests/test_goal_verify_after_send.py; A local-tests/test_goal_verify_after_send_local.py
 - tests: local-tests/test_goal_verify_after_send.py local-tests/test_goal_verify_after_send_local.py

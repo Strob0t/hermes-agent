@@ -14,6 +14,9 @@ A local (desktop) turn is an authority admission: the drain takes the slot off t
 (``fire_post_delivery``). Its continuation is an authority admission (``admit_route_wake``), queued
 behind any input committed meanwhile. Webhook routes and adapters that cannot push keep the inline
 hooks: a webhook finalizer waits for the continuation admission the turn's settlement must see.
+
+A session without a stored goal or loop also runs them inline: no judge can hold its answer back, and
+the late path only kept the drain busy after the settlement, so queued notices were joined into 1 turn.
 """
 from __future__ import annotations
 
@@ -52,6 +55,32 @@ def _deferring_adapter(runner: Any, source: Any) -> Any:
     return adapter if callable(getattr(adapter, "register_post_delivery_callback", None)) else None
 
 
+def _stores_no_goal_or_loop(session_id: str) -> bool:
+    """Read raw: the managers' loaders answer an unreadable store with "no goal"."""
+    from hermes_cli.goals.manager import _get_session_db
+    from persistence.core.identity import SessionId
+    db = _get_session_db()
+    row = db.sessions.get(SessionId(session_id)) if db is not None else None
+    if db is None or row is None or row.ended_at is not None:
+        return False  # an ended row: the hooks resolve its continuation, which may hold the goal
+    return not any(db.state_meta.get(f"{kind}:{session_id}") for kind in ("goal", "loop"))
+
+
+async def _nothing_to_judge(runner: Any, session_key: str | None, event: Any) -> bool:
+    """True only on proof that the hooks of this turn cannot start a judge. Any stored goal or loop
+    counts, also a paused or finished one: a ``/goal resume`` may revive it while the hooks run. A goal
+    set after this check is younger than the turn, and ``_post_turn_goal_continuation`` skips it."""
+    if getattr(event, "_setup_ended", False) is True:
+        return False  # the hooks then work on the session the setup ended, not on the routed one
+    try:
+        entry = runner.session_store.lookup_by_session_key(session_key)
+        return entry is not None and await runner._run_in_executor_with_context(
+            _stores_no_goal_or_loop, entry.session_id)
+    except Exception:  # health: allow BLE001 -- no proof: the late path is always correct; traceback logged
+        logger.debug("post-turn hooks: goal check failed, running them after delivery", exc_info=True)
+        return False
+
+
 async def run_post_turn_hooks(runner: Any, *, goal_turn_sid: str, turn_result: Any, **hook_kwargs: Any) -> bool:
     """Run or schedule the turn's post-turn hooks. True when the hook task took over the
     goal-turn marker (``note_goal_turn_end``); False when the hooks already ran inline."""
@@ -63,7 +92,7 @@ async def run_post_turn_hooks(runner: Any, *, goal_turn_sid: str, turn_result: A
         adapter = _deferring_adapter(runner, source) if generation is not None and session_key else None
     except Exception:
         logger.debug("post-turn hooks: no deferring adapter, running them inline", exc_info=True)
-    if adapter is None:
+    if adapter is None or await _nothing_to_judge(runner, session_key, event):
         try:
             await runner._run_post_turn_hooks(**hook_kwargs)
         except Exception:
