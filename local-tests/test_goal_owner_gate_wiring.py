@@ -536,6 +536,72 @@ class TestGatewaySessionLimit(_HomeCase):
         assert [(step, event.text) for step, event, _ in self.steps] == [
             ("hook", OWNER_OTHER), ("turn", f"{OWNER_GO}\n{OWNER_OTHER}")]
 
+    def _merge_photo(self, parked: MessageEvent, caption: str) -> None:
+        """A photo that arrives meanwhile: the real merge joins its caption with ``_merge_caption``."""
+        photo = dataclasses.replace(
+            _chat_event(caption, "new"), message_type=MessageType.PHOTO, media_urls=["/tmp/a.jpg"], media_types=["image/jpeg"])
+        merge_pending_message_event({self.key: parked}, self.key, photo)
+
+    def _park_text(self, text: str) -> tuple:
+        """Parks ``text`` behind an orphan; returns the event and the texts of the hook at each call."""
+        texts: list = []
+        recorded = self.runner._apply_owner_message_to_goal
+
+        async def hook(event):
+            texts.append(event.text)  # a later merge changes the event
+            await recorded(event)
+
+        self.runner._apply_owner_message_to_goal = hook
+        self.runner._post_turn_goal_continuation = AsyncMock()  # the judge of the turn has no provider here
+        self.event = _chat_event(text, "new")
+        self.runner._session_state(self.key).conversation.queued_events.append(_chat_event("queued earlier", "new"))
+        assert self._run() == "answer"
+        parked = self.runner.adapters[Platform.TELEGRAM]._pending_messages.pop(self.key)
+        assert parked is self.event and texts == [text]
+        return parked, texts
+
+    def _check_merged_caption_pauses(self, first: str) -> None:
+        _config(self.home, True)
+        goals.GoalManager(session_id=SID).set("write the report")
+        self.runner.session_store.get_or_create_session.return_value = SimpleNamespace(
+            session_id=SID, session_key=self.key)
+        parked, texts = self._park_text(first)
+        assert goals.GoalManager(session_id=SID).state.status == "active"
+
+        self._merge_photo(parked, "stop, wait")
+        assert self._run() == "answer"
+
+        assert texts == [first, "stop, wait"]
+        state = goals.GoalManager(session_id=SID).state
+        assert (state.status, state.paused_reason) == ("paused", goals.PAUSED_BY_OWNER_MESSAGE)
+
+    def test_a_caption_merged_into_a_text_with_a_leading_space_pauses_the_goal(self):
+        self._check_merged_caption_pauses(" go")
+
+    def test_a_caption_merged_into_a_text_with_a_leading_new_line_pauses_the_goal(self):
+        self._check_merged_caption_pauses("\ngo")
+
+    def test_a_caption_merged_into_a_text_without_outer_spaces_pauses_the_goal(self):
+        self._check_merged_caption_pauses("go")
+
+    def test_a_parked_text_with_outer_spaces_that_comes_back_unchanged_reaches_the_hook_only_once(self):
+        parked, texts = self._park_text(" go\n")
+        assert self._run() == "answer"
+        self._merge_photo(parked, "go")  # the same caption again adds no owner text
+        assert self._run() == "answer"
+        parked.text = parked.text.strip()
+        assert self._run() == "answer"
+
+        assert texts == [" go\n"]
+
+    def test_a_parked_text_that_does_not_start_with_the_applied_text_reaches_the_hook_in_full(self):
+        parked, texts = self._park_text("go")
+        parked.text = " stop, wait"
+
+        assert self._run() == "answer"
+
+        assert [text.strip() for text in texts] == ["go", "stop, wait"]
+
     def test_an_owner_message_during_the_judge_stops_the_continuation_that_the_judge_queues(self):
         _config(self.home, True)
         goals.GoalManager(session_id=SID).set("write the report")

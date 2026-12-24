@@ -1385,7 +1385,8 @@ class GatewayInboundMixin(
             event._goal_hook_text = event.text or ""  # ty: ignore[unresolved-attribute]  # transient, like _stop_epoch
         else:
             applied, seen._goal_hook_text = seen._goal_hook_text, seen.text or ""
-            merged = seen.text[len(applied):].strip() if (seen.text or "").startswith(applied) else ""
+            # A caption merge strips the joined text. Without the applied text in front, all of it counts.
+            merged = (seen.text or "").strip().removeprefix(applied.strip()).strip()
             if not merged:
                 return
             event = dataclasses.replace(event, text=merged)
