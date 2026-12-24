@@ -35,7 +35,7 @@ from agent.display import (
 from agent import camel_guard
 from agent.interrupt_control import _REASON_USER_INTERRUPT, cancellation_cause, cancellation_metadata, interrupt_skip_wording
 from agent.tool_rejection import (
-    CANCELLED_STATUS, NOT_STARTED_SUFFIX, TOOL_EXECUTION_INTERRUPTED_PREFIX, outcome_result,
+    CANCELLED_STATUS, NOT_STARTED_SUFFIX, TOOL_EXECUTION_DEFERRED_PREFIX, TOOL_EXECUTION_INTERRUPTED_PREFIX, outcome_result,
 )
 from session_rules.turns import coalesce_tool_call_id
 from agent.onboarding import observe_tool_result as observe_onboarding_result
@@ -334,7 +334,7 @@ class _ToolCallRef:
 
 
 _STEER_DEFERRED_TEXT = (
-    "[Tool execution deferred — {name} was not started. "
+    TOOL_EXECUTION_DEFERRED_PREFIX + "{name} was not started. "
     "User guidance arrived and must be processed first]"
 )
 _CONCURRENT_WAIT_POLL_INTERVAL_S = 0.25

@@ -51,6 +51,7 @@ def outcome_result(status: str, message: str) -> str:
 # Prose shapes. The compressor builds its matchers from these constants.
 TOOL_EXECUTION_CANCELLED_PREFIX = "[Tool execution cancelled — "
 TOOL_EXECUTION_SKIPPED_PREFIX = "[Tool execution skipped — "
+TOOL_EXECUTION_DEFERRED_PREFIX = "[Tool execution deferred — "
 # Carries ``cancelled`` too, but the call had started: its effects are unknown, never "not run".
 TOOL_EXECUTION_INTERRUPTED_PREFIX = "[Tool execution interrupted — "
 ERROR_EXECUTING_TOOL_PREFIX = "Error executing tool"
@@ -61,6 +62,7 @@ ORPHAN_RECOVERY_PREFIX = "[Orphan recovery: "
 NOT_STARTED_SUFFIX = "; tool was not started"
 NOT_STARTED_RESULT_RE = re.compile(
     r"\[Tool execution (?:cancelled|skipped) — \S+ was not started\b"
+    rf"|{re.escape(TOOL_EXECUTION_DEFERRED_PREFIX)}\S+ was not started\b"
     rf"|{ERROR_EXECUTING_TOOL_PREFIX}[^\n]*{NOT_STARTED_SUFFIX}(?=\n|$)"
     rf"|{re.escape(ORPHAN_RECOVERY_PREFIX)}(?:interrupted|this) read-only tool "
 )

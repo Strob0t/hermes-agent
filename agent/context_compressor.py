@@ -63,6 +63,7 @@ from agent.tool_rejection import (
     SKIPPED_SIBLING_INVALID_JSON_PREFIX,
     TIMEOUT_STATUS,
     TOOL_EXECUTION_CANCELLED_PREFIX,
+    TOOL_EXECUTION_DEFERRED_PREFIX,
     TOOL_EXECUTION_INTERRUPTED_PREFIX,
     TOOL_EXECUTION_SKIPPED_PREFIX,
     UNKNOWN_STATUS,
@@ -1485,7 +1486,16 @@ def _summarize_tool_result(tool_name: str, tool_args: str, tool_content: str) ->
 
 
 def _sum_terminal(name, args, content, content_len, line_count):
+    # A finished command always reports an exit_code: an error without one is a blocked or broken call.
+    body = _json_dict(content)
+    if "exit_code" not in body and body.get("executed") is not False and (failed := _result_failure_suffix(content)):
+        command = " ".join(_str_arg(args, "command").split())
+        return f"[terminal] `{command if len(command) <= 80 else command[:77] + '...'}`{failed}"
     return terminal_stub(args, content, line_count)
+
+
+def _sum_todo_list(name, args, content, content_len, line_count):
+    return f"[todo]{_result_failure_suffix(content) or ' updated task list'}"
 
 
 def _sum_write_file(name, args, content, content_len, line_count):
@@ -1640,6 +1650,9 @@ def _sum_clarify(name, args, content, content_len, line_count):
             answers.extend(values)
     answers = [answer for answer in answers if isinstance(answer, str) and answer]
     if not answers:
+        # The error text stays out of the summary. Only this error of the tool proves that the user was asked.
+        if (failed := _result_failure_suffix(content)) and "Failed to get user input" not in failed:
+            return "[clarify] FAILED: no answer from the user"
         return "[clarify] asked user a question"
     # Escape lone UTF-16 surrogates so the message stays UTF-8/SQLite safe.
     serialized = json.dumps(answers[0] if len(answers) == 1 else answers,
@@ -1717,7 +1730,7 @@ def _sum_cronjob_manage(name, args, content, content_len, line_count):
     """
     stub = f"[cronjob] {args.get('action', '?')}"
     payload = _json_dict(content)
-    suffix = _payload_failure_suffix(payload)
+    suffix = _result_failure_suffix(content)
     if not suffix:
         job = payload.get("job")
         job = job if isinstance(job, dict) else {}
@@ -1739,7 +1752,7 @@ def _sum_process_manage(name, args, content, content_len, line_count):
     """
     stub = f"[process] {args.get('action', '?')} session={args.get('session_id', '?')}"
     payload = _json_dict(content)
-    suffix = _payload_failure_suffix(payload)
+    suffix = _result_failure_suffix(content)
     if not suffix:
         exit_code = payload.get("exit_code")
         # A process the agent killed itself exits non-zero by design; that is not a failure.
@@ -1791,7 +1804,7 @@ _TOOL_RESULT_SUMMARIZERS = {
         + _result_failure_suffix(content)
     ),
     "memory": _sum_template("[memory] {action} on {target}", action="?", target="?"),
-    "todo_list": lambda *a: "[todo] updated task list",
+    "todo_list": _sum_todo_list,
     "clarify": _sum_clarify,
     "text_to_speech": _sum_template("[text_to_speech] generated audio ({content_len:,} chars)"),
     "cronjob_manage": _sum_cronjob_manage,
@@ -1846,12 +1859,13 @@ def _rejected_tool_call_outcome(content: str) -> str | None:
 
 def _never_completed_tool_call_outcome(content: str) -> str | None:
     """Outcome for a call the execution layer never completed, read from its prose: interrupt
-    skip, timeout, a worker that vanished, or an orphan recovered on resume. Covers the plain
+    skip, /steer deferral, timeout, a worker that vanished, or an orphan recovered on resume. Covers the plain
     ``Error executing tool ...`` results (kept as text for ACP) and transcripts recorded before
     the structured statuses existed."""
     stripped = (content or "").lstrip()
     if stripped.startswith(
-        (TOOL_EXECUTION_CANCELLED_PREFIX, TOOL_EXECUTION_SKIPPED_PREFIX, TOOL_EXECUTION_INTERRUPTED_PREFIX)
+        (TOOL_EXECUTION_CANCELLED_PREFIX, TOOL_EXECUTION_SKIPPED_PREFIX, TOOL_EXECUTION_DEFERRED_PREFIX,
+         TOOL_EXECUTION_INTERRUPTED_PREFIX)
     ):
         return _not_run_outcome(CANCELLED_STATUS, stripped)
     if stripped.startswith(ERROR_EXECUTING_TOOL_PREFIX):
@@ -1905,20 +1919,28 @@ def _summarize_refused_tool_result(tool_name: str, args: dict, content: str) -> 
     return f"[{tool_name}]{target} {outcome}"[:_PRUNE_MIN_CHARS - 1]
 
 
+# The block that ``make_tool_result_message`` puts around the result of a web, browser or MCP tool.
+_UNTRUSTED_BLOCK_RE = re.compile(
+    r'\A<untrusted_tool_result source="[^"\n]*">\n[^\n]*\n\n(.*)\n</untrusted_tool_result>', re.DOTALL)
+
+
 def _summarize_tool_result_unguarded(tool_name: str, tool_args: str, tool_content: str) -> str:
     """Build the summary line (unguarded; see ``_summarize_tool_result``)."""
     args = _json_dict(tool_args)
     content = tool_content or ""
-    if (refused := _summarize_refused_tool_result(tool_name, args, content)) is not None:
+    block = _UNTRUSTED_BLOCK_RE.match(content)
+    if (refused := _summarize_refused_tool_result(tool_name, args, block[1] if block else content)) is not None:
         return refused
+    # The error text of an untrusted block must not leave it: only the verdict does.
+    untrusted_failure = " FAILED" if block and _result_failure_suffix(block[1]) else ""
     content_len = len(content)
     output_text = tool_output_text(tool_name, content)
     line_count = output_text.count("\n") + 1 if output_text.strip() else 0
     summarizer = _TOOL_RESULT_SUMMARIZERS.get(tool_name)
     if summarizer is not None:
-        return summarizer(tool_name, args, content, content_len, line_count)
+        return summarizer(tool_name, args, content, content_len, line_count) + untrusted_failure
     first_arg = stub_arguments(args)
-    return f"[{tool_name}]{first_arg} ({content_len:,} chars result)" + _result_failure_suffix(content)
+    return f"[{tool_name}]{first_arg} ({content_len:,} chars result)" + _result_failure_suffix(content) + untrusted_failure
 
 
 def _model_threshold_key_rank(key: str, model: str, provider: str) -> tuple[int, int] | None:
