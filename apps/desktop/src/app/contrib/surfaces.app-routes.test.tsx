@@ -22,7 +22,8 @@ vi.mock('@/store/session-focus', () => ({
 }))
 vi.mock('@/store/session', () => ({
   $freshDraftReady: atom(false),
-  $gatewayState: atom('open')
+  $gatewayState: atom('open'),
+  $sessions: atom([])
 }))
 vi.mock('../chat', () => ({ ChatView: () => <div data-testid="chat-view" /> }))
 vi.mock('../page-views', () => ({

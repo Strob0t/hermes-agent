@@ -1003,7 +1003,7 @@ describe('useComposerSubmit with a clarify parked on the session', () => {
     })
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('/status', expect.anything()))
-    expect(respond).toHaveBeenCalledWith({})
+    expect(respond).toHaveBeenCalledWith({ cancelled: true })
     expect(hasOpenServerRequest('req-runtime-session')).toBe(false)
   })
 

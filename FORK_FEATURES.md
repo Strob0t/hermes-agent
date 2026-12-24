@@ -1226,3 +1226,11 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - tests: apps/desktop/src/app/routes.test.ts; apps/desktop/src/app/use-routed-session-id.test.tsx; apps/desktop/src/app/chat/chat-surface-state.test.tsx
 - keywords: desktop, plugin route, chat bar, composer, session loader, disk plugin scan, isRoutePendingPluginScan, first-mate
 - decision: fork (owner A 2026-12-22)
+
+## Clarify skip sends an explicit cancel marker
+- purpose: A clarify batch that the gateway sent again to a viewer (replay) ends only on answers or on `{"cancelled": true}`. An empty or error frame leaves it open for the next viewer (`resolve` in `gateway/session_server_requests.py`). Thus a skip in the desktop app (`skipClarify`) and in the TUI must send `{ cancelled: true }`, not `{}`.
+- commits: 84c3af366d2
+- files: A local-tests/test_clarify_cancel_guard.py; M gateway/session_server_requests.py; M apps/desktop/src/store/clarify.ts; M apps/desktop/src/store/clarify.test.ts; M ui-tui/src/app/useMainApp.ts; M apps/desktop/src/app/chat/composer/hooks/use-composer-submit.test.tsx; M apps/desktop/src/components/assistant-ui/clarify/clarify-tool.test.tsx
+- tests: local-tests/test_clarify_cancel_guard.py; apps/desktop/src/app/chat/composer/hooks/use-composer-submit.test.tsx; apps/desktop/src/components/assistant-ui/clarify/clarify-tool.test.tsx
+- keywords: clarify, skip, cancelled, replay, server request
+- decision: fork (merge v1.0.8: the 2 desktop tests of upstream expect `{ cancelled: true }` in place of `{}`)

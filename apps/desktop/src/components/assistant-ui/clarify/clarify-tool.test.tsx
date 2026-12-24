@@ -1232,13 +1232,13 @@ describe('ClarifyTool batch card', () => {
     expect(screen.getByRole('button', { name: /red/ }).getAttribute('aria-pressed')).toBe('false')
   })
 
-  it('Skip cancels the whole batch with an empty response (no answers)', async () => {
+  it('Skip cancels the whole batch with the cancel marker (no answers)', async () => {
     const { request, respond } = renderLiveBatch()
 
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
 
     await waitFor(() => {
-      expect(respond).toHaveBeenCalledWith({})
+      expect(respond).toHaveBeenCalledWith({ cancelled: true })
     })
     expect(request).not.toHaveBeenCalled()
   })
@@ -1455,7 +1455,7 @@ describe('ClarifyTool owner routing', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
 
     await waitFor(() => {
-      expect(respond).toHaveBeenCalledWith({})
+      expect(respond).toHaveBeenCalledWith({ cancelled: true })
     })
     expect(gatewayMocks.requestGatewayForAgent).not.toHaveBeenCalled()
     expect(ambient).not.toHaveBeenCalled()
