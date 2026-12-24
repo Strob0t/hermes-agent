@@ -2106,7 +2106,7 @@ _RunResult = tuple[bool, str, str, Optional[str]]
 def _prepare_job_prompt(
     job: dict, job_id: str, job_name: str, extra_prompt: Optional[str], cancel_event,
     prepared: Optional[dict] = None,
-    *, bound_skills_out: Optional[list] = None,
+    bound_skills_out: Optional[list] = None,
 ) -> tuple[Optional[_RunResult], Optional[str]]:
     """Run every pre-agent gate and build the prompt. Returns ``(early_result, prompt)``: an early
     result short-circuits ``run_job`` (no_agent job, config refusal, empty payload, monitor gate,
@@ -2419,7 +2419,7 @@ def run_job(
     try:
         early, prompt = _prepare_job_prompt(job, job_id, job_name, extra_prompt, cancel_event,
                                             owner_prepared(owner_execution, job, extra_prompt),
-                                            bound_skills_out=_bound_skills_out)
+                                            _bound_skills_out)
         if early is not None:
             return early
         prompt_text = prompt or ""
