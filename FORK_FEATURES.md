@@ -473,13 +473,13 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - 63c43c585f build(dev): add agent-client-protocol 0.9.0 to the dev group, the acp_adapter tests import acp
 
 ## Goal judge response window
-- purpose: Opt-in head+tail window of the worker's last message for the goal judge, so a long reply keeps its tail.
+- purpose: Opt-in cut marker of the fork in the window of the worker's last message for the goal judge. Since v1.0.8 upstream keeps the head and the tail too; only the cut marker differs.
 - commits: 48b83a2b1d
 - files: A local-tests/test_goal_judge_window.py; M hermes_cli/config_defaults.py; M hermes_cli/goals.py
 - tests: local-tests/test_goal_judge_window.py
 - config: goals.judge.response_window
 - keywords: goal judge, response window, head tail, truncation, snippet
-- decision: fork (upstream /goal has no equivalent; see /opt/data notes RESEARCH.md)
+- decision: fork (before v1.0.8 upstream /goal had no equivalent; since v1.0.8 it has the same head+tail window, only the cut marker differs; see /opt/data notes RESEARCH.md)
 - decision (First Mate, 2026-12-23, sync v1.0.8; not confirmed by the owner, who can change it): `response_window: head` keeps the upstream behaviour (first 2000 + last 2000 chars); `head_tail` differs only in the cut marker.
 
 ## Goal judge feedback relay
