@@ -58,6 +58,7 @@ from agent.tool_rejection import (
     INVALID_JSON_ARGS_PREFIX,
     LEGACY_SKIPPED_SIBLING_INVALID_NAME_PREFIX,
     NOT_STARTED_RESULT_RE,
+    NOT_STARTED_SUFFIX,
     ORPHAN_RECOVERY_PREFIX,
     REJECTED_STATUS,
     SKIPPED_SIBLING_INVALID_JSON_PREFIX,
@@ -1914,6 +1915,10 @@ def _summarize_refused_tool_result(tool_name: str, args: dict, content: str) -> 
             outcome += "; the user did NOT consent, do not retry or reach the same outcome another way"
     else:
         return None
+    return _refused_summary(tool_name, args, outcome)
+
+
+def _refused_summary(tool_name: str, args: dict, outcome: str) -> str:
     target = _str_arg(args, "command") or _str_arg(args, "path")
     target = f" `{target if len(target) <= 60 else target[:57] + '...'}`" if target else ""
     return f"[{tool_name}]{target} {outcome}"[:_PRUNE_MIN_CHARS - 1]
@@ -1922,6 +1927,36 @@ def _summarize_refused_tool_result(tool_name: str, args: dict, content: str) -> 
 # The block that ``make_tool_result_message`` puts around the result of a web, browser or MCP tool.
 _UNTRUSTED_BLOCK_RE = re.compile(
     r'\A<untrusted_tool_result source="[^"\n]*">\n[^\n]*\n\n(.*)\n</untrusted_tool_result>', re.DOTALL)
+
+# The complete forms that the executor writes for a call it did not complete; any other block text is external.
+_EXECUTOR_REASON = r"[^\]\n]*\]"
+_EXECUTOR_PLAIN_FORM_RE = re.compile(
+    re.escape(TOOL_EXECUTION_DEFERRED_PREFIX) + r"\S+ was not started\. " + _EXECUTOR_REASON
+    + "|" + re.escape(ERROR_EXECUTING_TOOL_PREFIX) + r" '[^'\n]*': "
+    r"(?:timed out after [^;\n]*|thread did not return a result|Python interpreter is shutting down)"
+    + f"(?:{re.escape(NOT_STARTED_SUFFIX)})?"
+)
+_EXECUTOR_ERROR_FORM_RE = re.compile(
+    r"\[Tool execution (?:(?:cancelled|skipped|deferred) — \S+ was not started\b"
+    r"|interrupted — \S+ was already running\b)" + _EXECUTOR_REASON
+    + "|" + re.escape(ORPHAN_RECOVERY_PREFIX) + _EXECUTOR_REASON
+    + r"|Tool execution cancelled\. [^\]\n]*"
+)
+_SUBDIRECTORY_HINTS_SEPARATOR = "\n\n[Subdirectory context discovered: "
+
+
+def _untrusted_block_outcome(block_text: str) -> str | None:
+    """Outcome for the text of an untrusted block, else None. A web page or MCP server writes this text, so it
+    selects no BLOCKED or approval verdict: only a complete executor form says that the call did not complete."""
+    text = block_text.partition(_SUBDIRECTORY_HINTS_SEPARATOR)[0]
+    if _EXECUTOR_PLAIN_FORM_RE.fullmatch(text):
+        return _never_completed_tool_call_outcome(text)
+    payload = _json_dict(text)
+    status, error = payload.get("status"), payload.get("error")
+    if (payload.keys() == {"status", "error"} and status in (CANCELLED_STATUS, UNKNOWN_STATUS)
+            and isinstance(error, str) and _EXECUTOR_ERROR_FORM_RE.fullmatch(error)):
+        return _not_run_outcome(status, error)
+    return None
 
 
 def _without_appended_notes(content: str) -> str:
@@ -1942,7 +1977,10 @@ def _summarize_tool_result_unguarded(tool_name: str, tool_args: str, tool_conten
     content = _without_appended_notes(tool_content or "")
     block = _UNTRUSTED_BLOCK_RE.match(content)
     block_text = _without_appended_notes(block[1]) if block else ""
-    if (refused := _summarize_refused_tool_result(tool_name, args, block_text if block else content)) is not None:
+    if block:
+        if (outcome := _untrusted_block_outcome(block_text)) is not None:
+            return _refused_summary(tool_name, args, outcome)
+    elif (refused := _summarize_refused_tool_result(tool_name, args, content)) is not None:
         return refused
     # The error text of an untrusted block must not leave it: only the verdict does.
     untrusted_failure = " FAILED" if _result_failure_suffix(block_text) else ""
