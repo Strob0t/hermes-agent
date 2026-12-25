@@ -25,6 +25,7 @@ class _Word:
     plain: bool = True  # no quote and no backslash
     glob: bool = False  # has an unquoted glob character
     glob_first: bool = False  # ... as its first character: it can expand to an option
+    status: bool = False  # has ``$?``, which only ``echo`` may get
 
 
 _REDIRECT_RE = re.compile(r"(?:(?:[12]?>>?|&>>?)[ \t]*/dev/null|[12]?>&[12])(?=[ \t\n;&|]|$)")
@@ -36,15 +37,30 @@ class _Refused(Exception):
     """The text has a form that this module does not read as bash does."""
 
 
-def _double_quoted(text: str, start: int) -> tuple[str, int]:
-    """The value of the double-quoted part after ``start`` and the index after its closing quote."""
-    out, i = [], start
+def _dollar(text: str, i: int, quoted: bool) -> bool:
+    """Read the ``$`` at ``i``: True for ``$?``, False for a literal ``$``. Each other expansion is refused."""
+    after = text[i + 1:i + 2]
+    if after == "?":
+        return True
+    if quoted and after in ('"', " ", "|", ")"):
+        return False
+    raise _Refused
+
+
+def _double_quoted(text: str, start: int) -> tuple[str, int, bool]:
+    """The value of the double-quoted part after ``start``, the index after its closing quote, and if it has
+    ``$?``. Bash keeps a ``$`` before ``"``, a space, ``|`` or ``)`` as it is."""
+    out, i, status = [], start, False
     while i < len(text):
         char = text[i]
         if char == '"':
-            return "".join(out), i + 1
-        if char in "$`":
+            return "".join(out), i + 1, status
+        if char == "`":
             raise _Refused
+        if char == "$" and _dollar(text, i, quoted=True):
+            out.append("$?")
+            status, i = True, i + 2
+            continue
         if char == "\\" and text[i + 1:i + 2] in ("$", "`", '"', "\\", "\n"):
             if text[i + 1] == "\n":
                 raise _Refused
@@ -58,10 +74,14 @@ def _double_quoted(text: str, start: int) -> tuple[str, int]:
 def _word(text: str, start: int) -> tuple[_Word, int]:
     """Read the word at ``start``. Each character that starts an expansion or a compound command is refused."""
     out: list[str] = []
-    plain, glob, glob_first, i = True, False, False, start
+    plain, glob, glob_first, status, i = True, False, False, False, start
     while i < len(text) and text[i] not in " \t\n;&|<>":
         char = text[i]
-        if char in "$`(){}" or (i == start and char == "#"):
+        if char == "$" and _dollar(text, i, quoted=False):
+            out.append("$?")
+            plain, status, i = False, True, i + 2
+            continue
+        if char in "`(){}" or (i == start and char == "#"):
             raise _Refused
         if char == "~" and i == start and text[i + 1:i + 2] not in ("", "/", " ", "\t", "\n"):
             raise _Refused
@@ -72,9 +92,9 @@ def _word(text: str, start: int) -> tuple[_Word, int]:
             out.append(text[i + 1:end])
             plain, i = False, end + 1
         elif char == '"':
-            value, i = _double_quoted(text, i + 1)
+            value, i, has_status = _double_quoted(text, i + 1)
             out.append(value)
-            plain = False
+            plain, status = False, status or has_status
         elif char == "\\":
             if text[i + 1:i + 2] in ("", "\n"):
                 raise _Refused
@@ -86,15 +106,38 @@ def _word(text: str, start: int) -> tuple[_Word, int]:
                 glob, glob_first = True, glob_first or not "".join(out)
             out.append(char)
             i += 1
-    return _Word("".join(out), plain, glob, glob_first), i
+    return _Word("".join(out), plain, glob, glob_first, status), i
 
 
-def _split(command: str) -> list[list[_Word]]:
-    """The words of each simple command. Only ``&& || | ;`` and a new line join commands; the only redirections
-    are the ones to ``/dev/null`` and between stdout and stderr."""
-    commands: list[list[_Word]] = []
+def _input_redirect(command: str, i: int) -> int:
+    """The index after ``< word`` at ``i``. ``<`` must be at the start or after a blank, and the word is a plain
+    file: not empty, no glob, no ``$?``, and no ``/dev/`` path other than ``/dev/null`` (``/dev/tcp/...`` opens a
+    network connection)."""
+    if (i and command[i - 1] not in " \t") or command[i + 1:i + 2] in ("<", ">", "&", "("):
+        raise _Refused
+    i += 1
+    while command[i:i + 1] in (" ", "\t"):
+        i += 1
+    word, end = _word(command, i)
+    if end == i or not word.text or word.glob or word.status:
+        raise _Refused
+    if "/dev/" in f"/{word.text}" and word.text != "/dev/null":
+        raise _Refused
+    return end
+
+
+@dataclass(frozen=True)
+class _Command:
+    words: list[_Word]
+    stdin: bool  # has ``< file``
+
+
+def _split(command: str) -> list[_Command]:
+    """The simple commands of the text. Only ``&& || | ;`` and a new line join commands; the only redirections
+    are the ones to ``/dev/null``, between stdout and stderr, and ``< file``."""
+    commands: list[_Command] = []
     words: list[_Word] = []
-    before, i = "\n", 0
+    before, stdin, i = "\n", False, 0
     while i <= len(command):
         rest = command[i:i + 1]
         if rest and rest in " \t":
@@ -104,18 +147,21 @@ def _split(command: str) -> list[list[_Word]]:
             i = redirect.end()
             continue
         separator = _SEPARATOR_RE.match(command, i)
+        if rest == "<":
+            i, stdin = _input_redirect(command, i), True
+            continue
         if rest and not separator:
-            if rest in "&<>":
+            if rest in "&>":
                 raise _Refused
             word, i = _word(command, i)
             words.append(word)
             continue
         after = separator.group() if separator else "\n"
         if words:
-            commands.append(words)
-        elif before not in ("\n", ";") or after != "\n":
+            commands.append(_Command(words, stdin))
+        elif before not in ("\n", ";") or after != "\n" or stdin:
             raise _Refused
-        words, before = [], after
+        words, before, stdin = [], after, False
         i = separator.end() if separator else i + 1
     return commands
 
@@ -376,6 +422,9 @@ _GIT_SIGNATURE_RE = re.compile(r"%[-+ ]?G")
 
 
 def _git(words: list[_Word]) -> bool:
+    """``--no-pager`` is the only global option, 1 time and before the subcommand."""
+    if words[:1] and words[0].plain and words[0].text == "--no-pager":
+        words = words[1:]
     if not words or not words[0].plain or words[0].text not in _GIT_SUBCOMMANDS:
         return False
     if any(_GIT_SIGNATURE_RE.search(word.text) for word in words):
@@ -484,6 +533,40 @@ _SQL_BEFORE_PAREN = frozenset(
     "typeof unicode unixepoch upper".split())
 
 
+def _in_with_clause(tokens: list[tuple[Optional[str], str]], index: int) -> bool:
+    """True if the token at ``index`` is outside parentheses and before the main SELECT of a WITH statement."""
+    if tokens[0][1].lower() != "with":
+        return False
+    depth = 0
+    for _, token in tokens[1:index]:
+        depth += {"(": 1, ")": -1}.get(token, 0)
+        if depth == 0 and token.lower() == "select":
+            return False
+    return depth == 0
+
+
+def _cte_columns(tokens: list[tuple[Optional[str], str]], index: int) -> bool:
+    """True if the name at ``index`` starts ``name ( column [, column]* ) as [not] [materialized] (`` after
+    ``with``, ``recursive`` or ``,`` of the WITH clause: a CTE with a column list, not a function call."""
+    if index == 0 or tokens[index - 1][1].lower() not in ("with", "recursive", ","):
+        return False
+    if not _in_with_clause(tokens, index):
+        return False
+    i = index + 2
+    while i + 1 < len(tokens) and tokens[i][0] == "name" and tokens[i + 1] == ("other", ","):
+        i += 2
+    if i + 1 >= len(tokens) or tokens[i][0] != "name" or tokens[i + 1] != ("other", ")"):
+        return False
+    rest = [token.lower() for _, token in tokens[i + 2:i + 6]]
+    if rest[:1] != ["as"]:
+        return False
+    rest = rest[1:]
+    for optional in ("not", "materialized"):
+        if rest[:1] == [optional]:
+            rest = rest[1:]
+    return rest[:1] == ["("]
+
+
 def _sql_is_one_select(sql: str) -> bool:
     """1 statement, SELECT or WITH ... SELECT, no comment, and only known functions."""
     tokens = [(match.lastgroup, match.group()) for match in _SQL_TOKEN_RE.finditer(sql)
@@ -500,9 +583,18 @@ def _sql_is_one_select(sql: str) -> bool:
         if kind == "name" and token[0] not in '"`[':
             if name in _SQL_WRITE_WORDS or (name == "replace" and not before_paren):
                 return False
-        if before_paren and (kind == "string" or (kind == "name" and name not in _SQL_BEFORE_PAREN)):
+        if before_paren and (kind == "string" or (kind == "name" and name not in _SQL_BEFORE_PAREN
+                                                  and not _cte_columns(tokens, index))):
             return False
     return True
+
+
+# The dot commands of the sqlite3 shell that only list the schema; each other dot command is refused.
+_SQLITE_DOT_RE = re.compile(r"\.(?:tables|schema|indexes)(?: [A-Za-z0-9_]+)?")
+
+
+def _sqlite_reads(operand: str) -> bool:
+    return bool(_SQLITE_DOT_RE.fullmatch(operand)) or _sql_is_one_select(operand)
 
 
 def _sqlite3(words: list[_Word]) -> bool:
@@ -524,7 +616,7 @@ def _sqlite3(words: list[_Word]) -> bool:
         elif name not in _SQLITE_FLAGS:
             return False
     # ``|cmd`` as the database name starts a program in some shells of sqlite.
-    return len(operands) == 2 and bool(operands[0]) and operands[0][0] not in "|." and _sql_is_one_select(operands[1])
+    return len(operands) == 2 and bool(operands[0]) and operands[0][0] not in "|." and _sqlite_reads(operands[1])
 
 
 _RULES: dict[str, Callable[[list[_Word]], bool]] = {
@@ -541,12 +633,13 @@ def command_is_read_only(command: str) -> bool:
         commands = _split(command)
     except _Refused:
         return False
-    for words in commands:
-        name, args = words[0], words[1:]
-        if not name.plain:
+    for simple in commands:
+        name, args = simple.words[0], simple.words[1:]
+        if not name.plain or (name.text != "echo" and any(word.status for word in args)):
             return False
         if rule := _RULES.get(name.text):
-            if not rule(args):
+            # ``< file`` only for a plain command: ``sqlite3`` and ``python`` run what they read from stdin.
+            if simple.stdin or not rule(args):
                 return False
         elif name.text not in _COMMANDS or _operands(args, _COMMANDS[name.text]) is None:
             return False

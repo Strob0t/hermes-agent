@@ -84,6 +84,20 @@ WRITES_THROUGH_A_READ_COMMAND = [
     "diff -l a b", "diff --paginate a b", "ls\u2028; rm x", "cat f >/dev/null&touch t", "cat f 2>&1&touch t", "cat f 2>&12",
     "cat f 12>/dev/null >t", "cat f >/dev/null>t", "jq -L d . f", "git grep --no-index -O x",
     "git log --format=%+G?", "git log --format=%-GS", "git show '--format=% GK'", "git log --pretty=format:%h%+GG",
+    # N2: the forms that the repair permits, with a write or a program in them
+    'cat "$HOME/x"', 'cat "$(touch t)$"', 'cat "a$b"', 'grep "$\'x\'" f', 'cat "$[1]"', "cat < $X", "cat < $(touch t)",
+    "cat < <(touch t)", "cat 3<f", "cat a<f", "cat <&3", "cat <", "cat < ; touch t", "cat < *.txt",
+    "cat < /dev/tcp/h/1", 'cat < "/dev/tcp/h/1"', "cat < /dev/udp/h/1", "< f touch t", "cat < f > t", "cat < f >t",
+    "sh < f", "python3 < f", "sqlite3 db < f", "sort -o $? f", "cat $?", "printf $?", "echo $? > t",
+    "echo $?x$(touch t)", "$? f", "git --no-pager -c core.pager=x log", "git --no-pager --no-pager log",
+    "git --no-pager push", "git --no-pager", "git --no-pager diff --output=t", "sqlite3 db '.shell touch t'",
+    "sqlite3 db '.output t'", "sqlite3 db '.once t'", "sqlite3 db '.tables; .shell x'", "sqlite3 db .import",
+    "sqlite3 db .read", "sqlite3 db .dump", 'sqlite3 db "select load_extension(a) from t"',
+    "sqlite3 db \"with t(a) as (select writefile('x','y')) select a from t\"",
+    "sqlite3 db \"with t(writefile('x','y')) as (select 1) select 1\"", "sqlite3 db '.tables\n.shell touch t'",
+    "cat < f\ntouch t",
+    # G23 probe: stdin for a command with its own rule, which can run what it reads
+    "sqlite3 db .tables < f", "python3 --version < f",
 ]
 USUAL_READS = [
     "grep 'a|b' f", "sort -k2 -n f | uniq -c | head -n 5", "git log --oneline -5", "git diff --stat A..B",
@@ -115,6 +129,12 @@ USUAL_READS = [
     "sqlite3 db \"select count(*) from t where a in ('x','y') group by b;\"", "find . -newermt '2026-12-24' -type f",
     "grep -c x f || true", "ls -la | grep x", "sqlite3 db \"select 'a;b', 'drop' from t\"", "sort -- -o f",
     "git log --format=%h%x09%an", "git log --format=%+s", "git log '--format=%h Grund'",
+    # N2: a literal ``$`` in double quotes, input redirection, ``$?`` for echo, ``git --no-pager``, sqlite3 dot commands
+    'grep -n "foo$" f', 'grep -E "^(a|b)$" f', 'grep -E "a$|b" f', 'rg "end$" src', "wc -l < f", "wc -l <f",
+    "tr a b < f", 'sort < "a b" | head', "cat < /dev/null", "test -f x; echo $?", 'cmp -s a b; echo "rc=$?"',
+    "git --no-pager log -3", "git --no-pager diff --stat", "sqlite3 db .tables", "sqlite3 db '.schema t'",
+    "sqlite3 -readonly db .indexes", "sqlite3 db 'with t(a) as (select 1) select a from t'",
+    "sqlite3 db 'with t(a, b) as (select 1, 2) select a from t'",
 ]
 
 
