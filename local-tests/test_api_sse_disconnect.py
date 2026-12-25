@@ -22,6 +22,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from _settle_writers import wait_for_status_writer
+
 
 class ControlledAgent:
     """The canonical turn's agent: blocks until released or interrupted."""
@@ -98,6 +100,7 @@ class SSEDisconnectBase(unittest.IsolatedAsyncioTestCase):
         self.api._response_store.close()
         self.api._run_idempotency_store.close()
         self.persistence.close()
+        wait_for_status_writer()
         shutil.rmtree(self.home, ignore_errors=True)
 
     def install_execute(self):

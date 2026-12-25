@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from _settle_writers import wait_for_detached_children
 from hermes_cli.config_defaults import DEFAULT_CONFIG
 from tools.memory_tool import ENTRY_DELIMITER, MemoryStore
 
@@ -20,6 +21,7 @@ class TieredMemoryIndexTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(dir="/tmp")
         self.addCleanup(tmp.cleanup)
+        self.addCleanup(wait_for_detached_children)
         self.home = Path(tmp.name) / ".hermes"
         (self.home / "memories").mkdir(parents=True)
         (self.home / "memories" / "MEMORY.md").write_text(ENTRY_DELIMITER.join(ENTRIES), encoding="utf-8")

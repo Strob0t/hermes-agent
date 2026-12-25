@@ -26,6 +26,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from gateway.config import PlatformConfig
 from gateway.platforms.webhook import WebhookAdapter
 from gateway.session_envelope import restore_native
+from _settle_writers import wait_for_status_writer
 from _webhook_route_authority import mount_authority
 
 CONT_PROMPT = "Still open: item 2. Continue with it."
@@ -49,6 +50,7 @@ class WebhookContinuationTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         tmp = tempfile.TemporaryDirectory(dir="/tmp")
         self.addCleanup(tmp.cleanup)
+        self.addCleanup(wait_for_status_writer)
         home = Path(tmp.name) / ".hermes"
         home.mkdir()
         env = patch.dict(os.environ, {"HERMES_HOME": str(home)})
