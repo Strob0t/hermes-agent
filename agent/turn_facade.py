@@ -45,6 +45,8 @@ class TurnFacadeMixin:
     _opt_in_turn_settings: tuple[bool, float] | None = None
     _oneshot_mcp_waited: bool = False  # a one-shot session waits for MCP discovery once
     compression_turn_end: bool = False  # compression.turn_end; agent_init sets the configured value
+    # Set with the first ``_rate_limited_until`` (fallback_cooldown); that attribute is absent before.
+    _rate_limit_cooldown_armed: bool = False
 
     def run_conversation(
         self, user_message: Any, system_message: str | None=None,

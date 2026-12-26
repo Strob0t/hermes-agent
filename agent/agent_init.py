@@ -492,7 +492,6 @@ _TURN_STATE: dict[str, Any] = {
     # a stale rebuild instead of clobbering a newer one.
     "_tool_snapshot_generation": 0,
     "_rate_limit_state": None,  # from x-ratelimit-* headers; read by /usage
-    "_rate_limited_until": 0,  # deadline-clock end of the primary's rate-limit cooldown (fallback_cooldown)
     "_turn_preflight_passes": 0,  # preflight passes this turn; the turn-end pass shares their cap
     # Credits tracking (dev-only, HERMES_DEV_CREDITS) from x-nous-credits-* headers; session
     # start is latched on the first header so cumulative spend can be reported.

@@ -25,6 +25,8 @@ from unittest.mock import patch
 
 import agent.turn_iteration_prep as tip
 from agent.conversation_loop import _LoopState, _run_phase
+from agent.error_classifier import FailoverReason
+from agent.fallback_cooldown import _arm_rate_limit_cooldown, _fallback_chain_exhausted
 from agent.turn_iteration_prep import apply_retry_restarts
 
 MAX_RETRIES = 3
@@ -59,8 +61,10 @@ class FakeBudget:
 class FakeAgent:
     """Minimal agent for the rebuilt-restart branch: a cooldown slot, an interrupt flag, counters."""
 
-    def __init__(self, rate_limited_until=0.0):
-        self._rate_limited_until = rate_limited_until
+    def __init__(self, rate_limited_until=None):
+        self._rate_limit_cooldown_armed = rate_limited_until is not None
+        if rate_limited_until is not None:  # a never-armed agent has no such attribute
+            self._rate_limited_until = rate_limited_until
         self._interrupt_requested = False
         self._tool_interrupt_reason = None
         self.iteration_budget = FakeBudget()
@@ -138,6 +142,26 @@ class KeyOffTest(_ConfigCase):
 
 class ShortCooldownTest(_ConfigCase):
     key = 30
+
+    def test_never_armed_ends_turn_without_wait(self):
+        agent = FakeAgent()
+        state = _phase_state()
+        verdict = self.run_limit(agent, state)
+        self.assertEqual(verdict.action, "break")
+        self.assertEqual(state._turn_exit_reason, "rebuilt_restart_limit_exceeded")
+        self.assertEqual(self.clock.sleeps, [])
+        self.assertFalse(state._rate_limit_tail_wait_used)
+
+    def test_both_arming_paths_mark_the_cooldown_that_the_wait_reads(self):
+        for arm in (
+            lambda a: _arm_rate_limit_cooldown(a, FailoverReason.rate_limit),
+            lambda a: _fallback_chain_exhausted(a, FailoverReason.timeout),
+        ):
+            agent = FakeAgent()
+            agent._fallback_chain = [{"provider": "p", "model": "m"}]
+            arm(agent)
+            self.assertTrue(agent._rate_limit_cooldown_armed)
+            self.assertGreater(agent._rate_limited_until, 0)
 
     def test_waits_once_then_retries_once(self):
         agent = FakeAgent(rate_limited_until=self.clock.now + 10)

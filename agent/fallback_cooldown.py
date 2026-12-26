@@ -26,6 +26,7 @@ def _fallback_chain_exhausted(agent, reason: FailoverReason | None) -> bool:
     if agent._fallback_chain and reason not in _RATE_LIMIT_FAILOVER_REASONS:
         agent._rate_limited_until = max(
             getattr(agent, "_rate_limited_until", 0) or 0, hermes_time.deadline_clock() + _FALLBACK_EXHAUSTED_COOLDOWN_S)
+        agent._rate_limit_cooldown_armed = True
     return False
 
 
@@ -103,6 +104,7 @@ def _arm_rate_limit_cooldown(
         backoff_seconds = min(60 * (2 ** backoff_count), 14400)
         source = "exponential fallback"
     agent._rate_limited_until = hermes_time.deadline_clock() + backoff_seconds
+    agent._rate_limit_cooldown_armed = True
     logging.info(
         "Rate-limit backoff level %d: cooldown %d s (%.1f min, backoff#%d, %s)",
         backoff_count, backoff_seconds, backoff_seconds / 60, backoff_count + 1, source,

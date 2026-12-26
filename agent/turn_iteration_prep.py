@@ -579,7 +579,8 @@ def apply_retry_restarts(
             # then the primary is restored and the iteration re-issued (the manual remedy is
             # "send continue"). A second rate limit in the same turn ends the turn as before.
             limit_s = 0.0 if _rate_limit_tail_wait_used else rate_limit_tail_wait_seconds()
-            cooldown_s = (agent._rate_limited_until or 0) - time.monotonic() if limit_s > 0 else 0.0
+            armed = limit_s > 0 and agent._rate_limit_cooldown_armed
+            cooldown_s = (agent._rate_limited_until or 0) - time.monotonic() if armed else 0.0
             if 0 < cooldown_s <= limit_s:
                 _rate_limit_tail_wait_used = True
                 logger.info(
