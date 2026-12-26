@@ -65,6 +65,7 @@ class FakeAgent:
         self._rate_limit_cooldown_armed = rate_limited_until is not None
         if rate_limited_until is not None:  # a never-armed agent has no such attribute
             self._rate_limited_until = rate_limited_until
+        self._fallback_chain = [{"provider": "p", "model": "m"}]
         self._interrupt_requested = False
         self._tool_interrupt_reason = None
         self.iteration_budget = FakeBudget()
@@ -158,7 +159,6 @@ class ShortCooldownTest(_ConfigCase):
             lambda a: _fallback_chain_exhausted(a, FailoverReason.timeout),
         ):
             agent = FakeAgent()
-            agent._fallback_chain = [{"provider": "p", "model": "m"}]
             arm(agent)
             self.assertTrue(agent._rate_limit_cooldown_armed)
             self.assertGreater(agent._rate_limited_until, 0)
