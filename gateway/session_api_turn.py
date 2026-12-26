@@ -593,16 +593,16 @@ def wire_api_observers(agent, owner, want_interim):
     # The canonical turn's agent for the observers that asked for it. Identity only: the request's
     # own ``agent_ref`` stays None here on purpose, so nothing reached through this can interrupt
     # the shielded canonical turn.
-    with authority.sessions[session_id].event_stream.lock:
-        try:
-            authority.check_approval_generation(session_id, generation)
-        except AuthorityRefusal:
-            pass
-        else:
-            for observer in _api_observers(authority, session_id):
-                ref = observer.get(_TURN_AGENT_KEY)
-                if isinstance(ref, list) and ref:
-                    ref[0] = agent
+    def hand_turn_agent():
+        for observer in _api_observers(authority, session_id):
+            ref = observer.get(_TURN_AGENT_KEY)
+            if isinstance(ref, list) and ref:
+                ref[0] = agent
+
+    try:
+        authority.with_running_generation(session_id, generation, hand_turn_agent)
+    except AuthorityRefusal:
+        pass
 
     status, interim = agent.status_callback, agent.interim_assistant_callback
 
