@@ -51,6 +51,7 @@ DEFAULT_LOOP_WATCHDOG_MAX_STRIKES = 3
 # _FIRE_SAMPLE_BUDGET_S so a stalled procfs read still leaves time for the dump and stamp (#148527).
 _FIRE_FORENSICS_BUDGET_S = 5.0
 _FIRE_SAMPLE_BUDGET_S = 2.0
+_PROBE_LOG_BUDGET_S = 1.0  # wait for the probe log line; a writer that hangs is waited on only once
 _DECISION_LOCK_S = 0.1  # commit-vs-stand-down lock: held only for a flag check
 # Bound on the pre-``os._exit`` drain of the async file-log queue (both watchdogs).
 _LOG_DRAIN_S = 1.0
@@ -139,15 +140,13 @@ def start_loop_liveness_watchdog(
             else:
                 return
             if probe_event.is_set():
-                with contextlib.suppress(Exception):
-                    loop_health.record_probe(misses=0, response_seconds=time.perf_counter() - probe_started)
+                _record_probe(0, probe_started)
                 strikes = 0
                 continue
             if stop_event.is_set():  # re-checked before each irreversible step: a late stop() wins
                 return
             strikes += 1
-            with contextlib.suppress(Exception):
-                loop_health.record_probe(misses=strikes, response_seconds=time.perf_counter() - probe_started)
+            _record_probe(strikes, probe_started)
             if strikes < max_strikes:
                 continue
             if stop_event.is_set():
@@ -163,6 +162,15 @@ def start_loop_liveness_watchdog(
         logger.debug("Failed to start gateway loop liveness watchdog", exc_info=True)
         return None
     return _LoopLivenessWatchdogHandle(stop_event, thread)
+
+
+def _record_probe(misses: int, started: float) -> None:
+    """Publish one probe result, then log it in a worker for at most ``_PROBE_LOG_BUDGET_S``. The
+    wait keeps the line ahead of the forensics lines and of ``os._exit``. Never raises."""
+    with contextlib.suppress(Exception):
+        loop_health.record_probe(misses=misses, response_seconds=time.perf_counter() - started)
+        if loop_health.needs_writer():
+            _run_bounded_worker(loop_health.write_log, "gateway-loop-health-log", _PROBE_LOG_BUDGET_S)
 
 
 def _run_liveness_forensics(stop_event: threading.Event, *, strikes: int, exit_code: int,

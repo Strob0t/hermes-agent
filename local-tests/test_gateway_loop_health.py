@@ -9,9 +9,12 @@ A loop liveness error text is classified as ``loop_unresponsive``. The tests sho
  - after 3 recorded probes with known lag values, the export holds the values of the last probe;
  - with no recorded probe, the export has no loop metrics and is otherwise unchanged;
  - the real watchdog records answered probes (0 misses) and counts missed probes;
+ - the 2 probe messages come once and in sequence, and a blocked log handler stops neither the exit
+   nor the next probes, and collects no threads;
  - a loop liveness error text classifies as ``loop_unresponsive``.
 """
 import asyncio
+import logging
 import os
 import tempfile
 import threading
@@ -131,6 +134,109 @@ class WatchdogRecordTest(EnvCase):
         self.assertGreaterEqual(snap.misses, 2)
         self.assertGreaterEqual(snap.response_seconds, 0.03)
         hard_exit.assert_not_called()
+
+
+class _ScriptedLoop:
+    """Loop double that answers a probe only when the script says so; answers after the script."""
+
+    def __init__(self, *answers):
+        self._answers = list(answers)
+
+    def call_soon_threadsafe(self, cb):
+        if not self._answers or self._answers.pop(0):
+            cb()
+
+
+class _Capture(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.lines = []
+
+    def emit(self, record):
+        self.lines.append((record.levelname, record.getMessage()))
+
+
+class _Blocked(logging.Handler):
+    """Log handler that hangs until the test releases it."""
+
+    def __init__(self):
+        super().__init__()
+        self.entered = threading.Event()
+        self.release_all = threading.Event()
+
+    def emit(self, record):
+        self.entered.set()
+        self.release_all.wait()
+
+
+def log_workers():
+    return [t for t in threading.enumerate() if t.name == "gateway-loop-health-log"]
+
+
+class WatchdogLogTest(EnvCase):
+    def attach(self, handler):
+        level = loop_health.logger.level
+        loop_health.logger.setLevel(logging.INFO)
+        loop_health.logger.addHandler(handler)
+        self.addCleanup(loop_health.logger.setLevel, level)
+        self.addCleanup(loop_health.logger.removeHandler, handler)
+        return handler
+
+    def attach_blocked(self):
+        handler = self.attach(_Blocked())
+        self.addCleanup(wait_for, lambda: not log_workers())
+        self.addCleanup(handler.release_all.set)
+        return handler
+
+    def watch(self, loop, **kwargs):
+        handle = start_loop_liveness_watchdog(loop, probe_interval=0.01, probe_timeout=0.03, **kwargs)
+        self.addCleanup(handle.join, 5)
+        self.addCleanup(handle.stop)
+        return handle
+
+    def test_messages_come_once_and_in_sequence(self):
+        capture = self.attach(_Capture())
+        self.watch(_ScriptedLoop(True, False, False, True), max_strikes=1000)
+        self.assertTrue(wait_for(lambda: len(capture.lines) >= 3))
+        time.sleep(0.2)  # good probes go on: they add no line and no thread
+        self.assertEqual([level for level, _ in capture.lines], ["WARNING", "WARNING", "INFO"])
+        for misses in (1, 2):
+            self.assertRegex(capture.lines[misses - 1][1],
+                             rf"^Gateway event loop liveness probe timed out: consecutive_misses={misses} "
+                             r"response_seconds=\d+\.\d{3}$")
+        self.assertEqual(capture.lines[2][1], "Gateway event loop liveness recovered after 2 missed probe(s)")
+        self.assertEqual(log_workers(), [])
+
+    def test_blocked_log_does_not_stop_the_exit(self):
+        blocked = self.attach_blocked()
+        exited = threading.Event()
+        with patch("gateway.shutdown_watchdog._run_liveness_forensics", return_value=True), \
+                patch("gateway.shutdown_watchdog._hard_exit", side_effect=lambda _code: exited.set()):
+            handle = self.watch(_DeafLoop(), max_strikes=3)
+            self.assertTrue(exited.wait(10))
+            handle.stop()
+            handle.join(5)
+        self.assertTrue(blocked.entered.is_set())
+
+    def test_blocked_log_keeps_one_worker_and_a_current_snapshot(self):
+        blocked = self.attach_blocked()
+        self.watch(_DeafLoop(), max_strikes=1000)
+        self.assertTrue(wait_for(lambda: (loop_health.probe_snapshot() or
+                                          loop_health.ProbeSnapshot(0, 0)).misses >= 10))
+        self.assertTrue(blocked.entered.is_set())
+        self.assertEqual(len(log_workers()), 1)
+
+    def test_blocked_recovery_message_does_not_stop_the_watchdog(self):
+        blocked = _Blocked()
+        blocked.setLevel(logging.INFO)
+        blocked.addFilter(lambda record: record.levelno == logging.INFO)
+        self.attach(blocked)
+        self.addCleanup(wait_for, lambda: not log_workers())
+        self.addCleanup(blocked.release_all.set)
+        self.watch(_ScriptedLoop(False, True, False, False, True), max_strikes=1000)
+        self.assertTrue(blocked.entered.wait(5))
+        self.assertTrue(wait_for(lambda: loop_health.probe_snapshot().misses == 2))
+        self.assertTrue(wait_for(lambda: loop_health.probe_snapshot().misses == 0))
 
 
 class ClassifyTest(unittest.TestCase):
