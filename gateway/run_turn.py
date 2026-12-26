@@ -1680,7 +1680,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
                     run_generation=run_generation, _interrupt_depth=_interrupt_depth + 1,
                     # The chain's TERMINAL turn is the one the post-turn hooks judge, so it owns the
                     # ref: each nested turn overwrites it with its own agent.
-                    turn_agent_ref=turn_ctx.turn_agent_ref,
+                    turn_agent_ref=getattr(turn_ctx, "turn_agent_ref", None),
                     event_message_id=next_message_id, inbound_message_id=next_inbound_id,
                     channel_prompt=next_channel_prompt, message_type=next_message_type,
                     persist_user_message=next_persist_message, persist_user_display_kind=next_display_kind,
