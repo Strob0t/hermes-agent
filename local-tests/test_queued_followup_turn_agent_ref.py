@@ -10,14 +10,12 @@ from gateway.session import SessionSource
 from gateway.turn_context import TurnContext
 
 
-def _runner() -> GatewayRunner:
+def _runner(run_agent: AsyncMock) -> GatewayRunner:
     runner = object.__new__(GatewayRunner)
     runner.config = GatewayConfig(group_sessions_per_user=False)
     runner.adapters = {}
-    runner._model = "test-model"
-    runner._base_url = ""
     runner._MAX_INTERRUPT_DEPTH = 8
-    runner._run_agent = AsyncMock(return_value={"final_response": "done", "messages": []})
+    runner._run_agent = run_agent
     runner._run_agent_deliver_first_response = AsyncMock()
     runner._is_goal_continuation_event = MagicMock(return_value=False)
     runner._session_key_for_source = MagicMock(return_value="agent:main:discord:dm:dm1")
@@ -31,7 +29,8 @@ def _runner() -> GatewayRunner:
 
 @pytest.mark.asyncio
 async def test_queued_followup_hands_turn_agent_ref_of_real_turn_context():
-    runner = _runner()
+    run_agent = AsyncMock(return_value={"final_response": "done", "messages": []})
+    runner = _runner(run_agent)
     source = SessionSource(platform=Platform.DISCORD, chat_id="dm1", chat_type="dm", user_id="u1", user_name="Owen")
     ref: list = [None]
     turn_ctx = TurnContext(
@@ -48,4 +47,6 @@ async def test_queued_followup_hands_turn_agent_ref_of_real_turn_context():
         response="resp", result={"interrupted": True, "messages": []}, stream_task=None,
     )
 
-    assert runner._run_agent.await_args.kwargs["turn_agent_ref"] is ref
+    call = run_agent.await_args
+    assert call is not None
+    assert call.kwargs["turn_agent_ref"] is ref
