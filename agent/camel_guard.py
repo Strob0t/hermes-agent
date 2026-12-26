@@ -14,6 +14,7 @@ import logging
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import Any, Dict, Iterable, List, Optional, Sequence, TypeGuard
 
 from session_rules.turns import flatten_message_text
@@ -21,8 +22,17 @@ from session_rules.turns import flatten_message_text
 logger = logging.getLogger(__name__)
 
 CAMEL_UNTRUSTED_PREFIX = "[CaMeL: UNTRUSTED TOOL DATA]"
-# Per-message bookkeeping on tool rows; never sent to a provider.
-API_BOOKKEEPING_KEYS = ("_camel_untrusted", "_camel_source")
+# Per-message bookkeeping on tool rows; never sent to a provider and not kept by the session store.
+API_BOOKKEEPING_KEYS = ("_camel_untrusted", "_camel_source", "_camel_raw_key")
+
+
+class GuardMark(Enum):
+    """What a tool row records about the guard's mark. A stored or resumed row has lost it: ``NONE``."""
+
+    NONE = "none"
+    WRITTEN = "written"
+    RAW_KEY = "raw_key"  # written, but the tool output already held the JSON mark's key
+
 
 _TRUSTED_CONTROL_TOOLS = {
     "clarify",
@@ -402,6 +412,39 @@ def unmark_tool_result(tool_name: str, content: str) -> str:
     if not content[:end].endswith(tail):
         return content
     return content[:end - len(tail)] + "}" + content[end:]
+
+
+def without_guard_mark(tool_name: str, content: str, mark: GuardMark, *, external: bool) -> str:
+    """``unmark_tool_result`` only for a mark the guard wrote. An external result (web, browser, MCP) can copy the
+    public mark, so it is unmarked only on a row the executor marked; no row is unmarked when the tool output held
+    the mark's key itself. An own tool's raw text selects its verdict, so its stored row is still unmarked."""
+    if mark is GuardMark.RAW_KEY or (external and mark is not GuardMark.WRITTEN):
+        return content
+    return unmark_tool_result(tool_name, content)
+
+
+def guard_mark_of(row: Any) -> GuardMark:
+    if not isinstance(row, dict) or not row.get("_camel_untrusted"):
+        return GuardMark.NONE
+    return GuardMark.RAW_KEY if row.get("_camel_raw_key") else GuardMark.WRITTEN
+
+
+def _has_mark_key(content: Any) -> bool:
+    """The tool output is a JSON object that holds the mark's key (``wrap_tool_result`` overwrites its value)."""
+    if not isinstance(content, str) or _JSON_MARK_KEY not in content:
+        return False
+    try:
+        parsed = json.loads(content)
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(parsed, dict) and _JSON_MARK_KEY in parsed
+
+
+def stamp_marked_row(row: dict[str, Any], tool_name: str, raw_content: Any) -> None:
+    """Record on a row that the guard marked it, and whether the unmarked tool output held the mark's key."""
+    row["_camel_untrusted"], row["_camel_source"] = True, tool_name
+    if _has_mark_key(raw_content):
+        row["_camel_raw_key"] = True
 
 
 # ── Agent integration (agent/tool_executor.py) ───────────────────────────────

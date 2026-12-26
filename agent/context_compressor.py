@@ -31,7 +31,7 @@ from agent.auxiliary_client import (
     call_llm,
     extract_content_or_reasoning,
 )
-from agent.camel_guard import unmark_tool_result
+from agent.camel_guard import GuardMark, guard_mark_of, without_guard_mark
 from agent.context_engine import ContextEngine, sanitize_memory_context
 from agent.context_compressor_durable import DurableStateMixin
 from agent.context_compressor_refill import RAPID_REFILL_REASON, RefillWatch
@@ -52,7 +52,7 @@ from agent.context_compressor_tail import (
 )
 from agent.context_compressor_telemetry import CompressionTelemetryMixin
 from agent.error_classifier import ClassifiedError, FailoverReason, classify_api_error
-from agent.tool_dispatch_helpers import UNTRUSTED_WRAP_MIN_CHARS
+from agent.tool_dispatch_helpers import UNTRUSTED_WRAP_MIN_CHARS, _is_untrusted_tool
 from agent.tool_rejection import (
     CANCELLED_STATUS,
     EMPTY_TOOL_NAME_PREFIX,
@@ -1478,10 +1478,10 @@ def _str_arg(args: dict, key: str, default: str = "") -> str:
     return val if isinstance(val, str) else default if val is None else str(val)
 
 
-def _summarize_tool_result(tool_name: str, tool_args: str, tool_content: str) -> str:
-    """1-line summary of a tool call + result. Never raises: a malformed historical call must not crash-loop compression."""
+def _summarize_tool_result(tool_name: str, tool_args: str, tool_content: str, mark: GuardMark = GuardMark.NONE) -> str:
+    """1-line summary of a tool call + result (``mark``: ``guard_mark_of`` the row). Never raises: a malformed call must not crash-loop compression."""
     try:
-        return _summarize_tool_result_unguarded(tool_name, tool_args, tool_content)
+        return _summarize_tool_result_unguarded(tool_name, tool_args, tool_content, mark)
     except Exception as exc:
         logger.debug("Tool-result summary failed for %s: %s", tool_name, exc)
         _len = len(tool_content) if isinstance(tool_content, str) else 0
@@ -1961,12 +1961,12 @@ def _untrusted_block_outcome(block_text: str) -> str | None:
     return None
 
 
-def _without_camel_mark(tool_name: str, content: str) -> str:
+def _without_camel_mark(tool_name: str, content: str, mark: GuardMark) -> str:
     """The row without the CaMeL guard's mark (at the start, or at the start of the untrusted block text), so a
-    marked row gets the same verdict as the same row without the guard."""
+    marked row gets the same verdict as the same row without the guard; see ``without_guard_mark``."""
     if (block := _UNTRUSTED_BLOCK_RE.match(content)) is None:
-        return unmark_tool_result(tool_name, content)
-    if (text := unmark_tool_result(tool_name, block[1])) == block[1]:
+        return without_guard_mark(tool_name, content, mark, external=_is_untrusted_tool(tool_name))
+    if (text := without_guard_mark(tool_name, block[1], mark, external=True)) == block[1]:
         return content
     # Only the mark made the result long enough for the block: without the guard the row is the bare result.
     if len(text) < UNTRUSTED_WRAP_MIN_CHARS:
@@ -1986,10 +1986,10 @@ def _without_appended_notes(content: str) -> str:
     return content[:end] if content.startswith("\n\n", end) else content
 
 
-def _summarize_tool_result_unguarded(tool_name: str, tool_args: str, tool_content: str) -> str:
+def _summarize_tool_result_unguarded(tool_name: str, tool_args: str, tool_content: str, mark: GuardMark) -> str:
     """Build the summary line (unguarded; see ``_summarize_tool_result``)."""
     args = _json_dict(tool_args)
-    content = _without_appended_notes(_without_camel_mark(tool_name, tool_content or ""))
+    content = _without_appended_notes(_without_camel_mark(tool_name, tool_content or "", mark))
     block = _UNTRUSTED_BLOCK_RE.match(content)
     block_text = _without_appended_notes(block[1]) if block else ""
     if block:
@@ -3152,7 +3152,7 @@ class ContextCompressor(
         tool_name, tool_args = call_id_to_tool.get(msg.get("tool_call_id", ""), ("unknown", ""))
         if _is_protected_skill_row(tool_name, tool_args, protected_skills):
             return False
-        result[idx] = {**msg, "content": _summarize_tool_result(tool_name, tool_args, content)}
+        result[idx] = {**msg, "content": _summarize_tool_result(tool_name, tool_args, content, guard_mark_of(msg))}
         return True
 
     def _tail_soft_ceiling(self, token_budget: int) -> int:

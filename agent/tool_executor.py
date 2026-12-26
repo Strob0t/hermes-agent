@@ -1247,7 +1247,7 @@ def _tool_result_row(agent, ref: _ToolCallRef, spilled, subdir_hints: str, facts
     elif subdir_hints:
         spilled += subdir_hints
     content = agent._tool_result_content_for_active_model(ref.name, spilled)
-    camel_untrusted = False
+    raw_content, camel_untrusted = content, False
     if camel_mark:
         content, camel_untrusted = camel_guard.mark_tool_result(agent, ref.name, content)
     row = make_tool_result_message(
@@ -1255,7 +1255,7 @@ def _tool_result_row(agent, ref: _ToolCallRef, spilled, subdir_hints: str, facts
         untrusted_source=facts.untrusted_source or untrusted_bridge_entry(ref.name, ref.args),
     )
     if camel_untrusted:
-        row["_camel_untrusted"], row["_camel_source"] = True, ref.name
+        camel_guard.stamp_marked_row(row, ref.name, raw_content)
     return spilled, row
 
 

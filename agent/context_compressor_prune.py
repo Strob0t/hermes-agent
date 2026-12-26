@@ -15,6 +15,7 @@ import logging
 import re
 from typing import Any, Optional
 
+from agent.camel_guard import GuardMark, guard_mark_of
 from agent.message_metadata import is_unread_excerpt, mark_unread_excerpt
 from persistence.workers.vocabulary import PROACTIVE_PRUNE_COLD_CREDIT_MODEL_CONFIG_KEY, PROACTIVE_PRUNE_REARM_MODEL_CONFIG_KEY
 from tools.results import ARCHIVE_POINTER_SEP, has_archive_pointer
@@ -61,7 +62,7 @@ def excerpt_running_turn(rows: list[dict[str, Any]], engine: Any) -> None:
             continue
         if len(body) <= share:
             continue
-        excerpt = body if is_unread_excerpt(original) else unread_excerpt_stub(name, args, body)
+        excerpt = body if is_unread_excerpt(original) else unread_excerpt_stub(name, args, body, guard_mark_of(original))
         if len(excerpt) > share:
             excerpt = elide_middle(body, edge, edge)
         if len(excerpt) >= len(body):
@@ -202,13 +203,13 @@ def tool_output_text(tool_name: str, content: str) -> str:
     return "\n".join(parts) if parts else content
 
 
-def unread_excerpt_stub(tool_name: str, tool_args: str, content: str) -> str:
+def unread_excerpt_stub(tool_name: str, tool_args: str, content: str, mark: GuardMark = GuardMark.NONE) -> str:
     """Stub for an unread tool result that must still give way (it alone exceeds the tail's hard share).
 
     A one-line summary leaves the model unable to tell what it lost, so it re-runs the call — side effects
     included — or answers blind. Keep the beginning and the end of the output and say how to page the rest,
     the same way the compaction stub points at session history (#137105)."""
-    summary = _cc()._summarize_tool_result(tool_name, tool_args, content)
+    summary = _cc()._summarize_tool_result(tool_name, tool_args, content, mark)
     output_text = tool_output_text(tool_name, content)
     if len(output_text) <= _UNREAD_STUB_EXCERPT_CHARS * 2:
         return summary
@@ -238,7 +239,7 @@ def fallback_tool_action(tool_name: str, tool_args: str, msg: dict[str, Any], te
         summary = content.partition(_UNREAD_NOTE_SEP)[0].rsplit(ARCHIVE_POINTER_SEP, 1)[0]
         return cc._compact_fallback_turn(summary)
     raw = cc._redact_compaction_text(content) if isinstance(content, str) else text
-    return cc._compact_fallback_turn(cc._summarize_tool_result(tool_name, tool_args, raw or ""))
+    return cc._compact_fallback_turn(cc._summarize_tool_result(tool_name, tool_args, raw or "", guard_mark_of(msg)))
 
 
 class ProactivePruneMixin:
@@ -488,7 +489,7 @@ class ProactivePruneMixin:
         if (
             msg.get("role") == "tool" and cc._is_demotable_text(content, min_prune_chars)
             and not cc._is_protected_skill_row(tool_name, tool_args, protected_skills)
-            and len(excerpt := unread_excerpt_stub(tool_name, tool_args, content)) < len(content)
+            and len(excerpt := unread_excerpt_stub(tool_name, tool_args, content, guard_mark_of(msg))) < len(content)
         ):
             result[idx] = {**msg, "content": excerpt}
             mark_unread_excerpt(result[idx])

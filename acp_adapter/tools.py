@@ -10,8 +10,9 @@ from typing import Any, Callable, Dict, List, Optional
 import acp
 from acp.schema import ToolCallLocation, ToolCallProgress, ToolCallStart, ToolKind
 
-from agent.camel_guard import unmark_tool_result
+from agent.camel_guard import GuardMark, without_guard_mark
 from agent.display import build_tool_preview
+from agent.tool_dispatch_helpers import _is_untrusted_tool
 from tools.builtin.files.v4a import PatchShape, patch_shape
 
 logger = logging.getLogger(__name__)
@@ -171,9 +172,10 @@ def _tool_result_failed(result: Optional[str], tool_name: str | None = None) -> 
     # The agent's tool executor wraps raised exceptions in a canonical
     # "Error executing tool '<name>': ..." prefix that well-behaved tool output
     # cannot produce; catch it so a tool that blew up is not shown green. The step-callback fallback passes the
-    # stored row, which can start with the CaMeL guard's mark.
+    # stored row, which can start with the CaMeL guard's mark. Only the text reaches here, not the row's record of
+    # the mark, so an external result keeps a header that it can have copied.
     if isinstance(result, str) and tool_name:
-        result = unmark_tool_result(tool_name, result)
+        result = without_guard_mark(tool_name, result, GuardMark.NONE, external=_is_untrusted_tool(tool_name))
     if isinstance(result, str) and result.startswith("Error executing tool '"):
         return True
     data = _json_loads_maybe(result)
