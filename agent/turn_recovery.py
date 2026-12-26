@@ -1329,7 +1329,7 @@ def max_retries_exhausted_result(
         # Present only for billing walls: (provider, billing_url, is_nous, message).
         "billing_block": _billing_block,
     })
-    _cooldown_context = getattr(classified, "error_context", None) or {}
+    _cooldown_context = classified.error_context or {}
     if isinstance(_cooldown_context, dict) and _cooldown_context.get("cooldown_kind"):
         result["cooldown_kind"] = _cooldown_context["cooldown_kind"]
         if _cooldown_context.get("reset_at") is not None:

@@ -45,6 +45,7 @@ class FakeAgent:
         self._memory_store = SimpleNamespace()
         self._invalid_tool_retries = 0
         self._invalid_json_retries = 0
+        self._malformed_args_recoveries = 0
         self.persisted = 0
 
     def _uniquify_tool_call_ids(self, tool_calls, taken=None):

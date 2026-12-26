@@ -288,7 +288,7 @@ def validate_tool_calls(  # health: allow CC -- fork branches over the target; s
             # Don't add anything to messages, just retry the API call
             return _verdict("continue")
         agent._invalid_json_retries = 0  # Reset for next attempt
-        recoveries = getattr(agent, "_malformed_args_recoveries", 0)
+        recoveries = agent._malformed_args_recoveries
         if recoveries >= _MAX_MALFORMED_ARGS_RECOVERIES:
             # The model had its error results twice and still cannot produce a JSON object:
             # end the turn with a typed failure, not a loop until the iteration budget is gone.

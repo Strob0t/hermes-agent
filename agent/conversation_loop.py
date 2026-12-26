@@ -1866,7 +1866,7 @@ def run_conversation(
 
 def _opt_in_turn_settings(agent: Any) -> tuple[bool, float]:
     """``(agent.execution_receipts.enabled, agent.oneshot_mcp_wait_seconds)``, read once per agent."""
-    cached = getattr(agent, "_opt_in_turn_settings", None)
+    cached = agent._opt_in_turn_settings
     if isinstance(cached, tuple):
         return cached
     settings: tuple[bool, float] = (False, 0.0)
@@ -1888,7 +1888,7 @@ def _opt_in_turn_settings(agent: Any) -> tuple[bool, float]:
 def _maybe_wait_for_oneshot_mcp(agent: Any, seconds: float) -> None:
     """A one-shot session waits for in-flight MCP discovery before its first turn: the turn-start
     MCP refresh then puts a late server's tools into the only turn the run has."""
-    if getattr(agent, "_oneshot_mcp_waited", False):
+    if agent._oneshot_mcp_waited:
         return
     try:
         from agent.oneshot_footprint import agent_is_oneshot
