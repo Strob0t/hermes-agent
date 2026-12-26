@@ -4468,12 +4468,13 @@ Write only the summary body. Do not include any preamble or prefix."""
 
         # local patch: a final answer anywhere after the ask finishes it, also when a notice or its tool
         # round follows (upstream scanned only the transcript end); a provisional verify answer and an
-        # interim text the same turn continued after do not
+        # interim text the same turn continued after (a gate or hook marks it) do not
         for idx in range(last_user_idx + 1, len(messages)):
             msg = messages[idx]
             if not isinstance(msg, dict) or msg.get("role") != "assistant":
                 continue
-            if msg.get("tool_calls") or msg.get("finish_reason") in {"verification_required", "verify_hook_continue"}:
+            if msg.get("tool_calls") or msg.get("finish_reason") in {
+                    "verification_required", "verify_hook_continue", "background_completion_pending", "stop_hook_continue"}:
                 continue
             if _content_text_for_contains(msg.get("content")).strip() and cls._turn_ended_at(messages, idx):
                 # Final answer already delivered — replaying the ask would

@@ -174,6 +174,18 @@ class TurnEndRowTest(unittest.TestCase):
                             {"role": "assistant", "content": OLD_ANSWER}, dict(row), *tail]
                     self.assertIsNone(ContextCompressor._find_inflight_user_task(rows))
 
+    def test_an_answer_the_turn_continued_after_keeps_the_task_inflight(self):
+        """The finite-turn completion gate and the pre-stop hook mark the answer they continue after; the
+        notice or nudge that follows does not make it final."""
+        for reason in ("background_completion_pending", "stop_hook_continue"):
+            for row in (NEW_WORK_ROWS["background exit"], NEW_WORK_ROWS["hook wake"]):
+                for tail in ([], tools(1, 1)):
+                    with self.subTest(reason, row=row["content"][:20], tool_round=bool(tail)):
+                        ask = {"role": "user", "content": OLD_ASK}
+                        rows = [ask, *tools(1), {"role": "assistant", "content": "Started the build",
+                                                 "finish_reason": reason}, dict(row), *tail]
+                        self.assertIs(ContextCompressor._find_inflight_user_task(rows), ask)
+
 
 class CompressTest(unittest.TestCase):
     def test_old_request_is_not_restated_and_live_turn_survives(self):
