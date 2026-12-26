@@ -48,6 +48,7 @@ from agent.turn_scripted_prelude import Prelude, play_prelude
 from agent.turn_api_call import handle_api_interrupt, nous_rate_limit_guard, perform_api_call
 from agent.turn_api_error import handle_api_error
 from agent.turn_api_request import build_api_request
+from agent.turn_facade import TurnFacadeMixin
 from agent.turn_failure_copy import failed_turn_notice, site_copy
 from agent.turn_final_response import finish_text_response
 from agent.turn_finalizer import finalize_turn
@@ -1868,7 +1869,7 @@ def run_conversation(
 
 def _opt_in_turn_settings(agent: Any) -> tuple[bool, float]:
     """``(agent.execution_receipts.enabled, agent.oneshot_mcp_wait_seconds)``, read once per agent."""
-    cached = agent._opt_in_turn_settings
+    cached = agent._opt_in_turn_settings if isinstance(agent, TurnFacadeMixin) else None
     if isinstance(cached, tuple):
         return cached
     settings: tuple[bool, float] = (False, 0.0)
@@ -1890,7 +1891,7 @@ def _opt_in_turn_settings(agent: Any) -> tuple[bool, float]:
 def _maybe_wait_for_oneshot_mcp(agent: Any, seconds: float) -> None:
     """A one-shot session waits for in-flight MCP discovery before its first turn: the turn-start
     MCP refresh then puts a late server's tools into the only turn the run has."""
-    if agent._oneshot_mcp_waited:
+    if isinstance(agent, TurnFacadeMixin) and agent._oneshot_mcp_waited:
         return
     try:
         from agent.oneshot_footprint import agent_is_oneshot
