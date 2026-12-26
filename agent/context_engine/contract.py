@@ -293,6 +293,10 @@ class ContextEngine(ABC):
         estimate (avoids re-compacting after a compressed request already fit)."""
         return False
 
+    def get_active_compression_failure_cooldown(self, *, refresh: bool = False) -> dict[str, Any] | None:
+        """The active summary-failure cooldown record, or ``None`` when automatic compaction may run."""
+        return None
+
     def get_automatic_compaction_status_message(
         self, *, phase: str, default_message: str, **context: Any,
     ) -> str | None:

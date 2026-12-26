@@ -27,7 +27,7 @@ class RotatedAgent(SimpleNamespace):
 
 def rotated_agent():
     return RotatedAgent(session_id="child-sess", model="m", platform="local",
-                        _inherited_conversation_id="conv-root")
+                        _inherited_conversation_id="conv-root", _pre_stop_nudges=0)
 
 
 class PreStopDispatcherTest(unittest.TestCase):
@@ -68,7 +68,7 @@ class GateTest(unittest.TestCase):
 
         with patch("hermes_cli.lifecycle.has_hook", return_value=True), \
              patch.object(plugins_facade, "get_pre_stop_continue_message", fake_msg):
-            out = tsg._pre_stop_nudge(rotated_agent(), "answer", 0)
+            out = tsg._pre_stop_nudge(rotated_agent(), "answer")
         self.assertEqual(out, "continue please")
         self.assertEqual(captured["conversation_id"], "conv-root")
         self.assertEqual(captured["session_id"], "child-sess")

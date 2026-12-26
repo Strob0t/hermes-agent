@@ -91,6 +91,7 @@ class DispatchTest(unittest.TestCase):
 class GateContinueTest(unittest.TestCase):
     def test_pre_stop_continues_the_turn_without_a_file_edit(self):
         agent = FakeAgent()
+        agent._pre_stop_nudges = 0  # the _PER_TURN_RESET_STATE start value
         messages = [{"role": "user", "content": "do it"}]
         with patch("hermes_cli.lifecycle.has_hook", return_value=True), \
              patch("hermes_cli.plugins.get_pre_stop_continue_message", return_value="continue please"), \

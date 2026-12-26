@@ -1124,9 +1124,7 @@ def _skills_retrieval_hint(agent: Any, user_message: Any) -> str:
         return ""
     if not isinstance(user_message, str) or not user_message.strip():
         return ""
-    top_k = getattr(agent, "_skills_retrieval_top_k", None)
-    if top_k is None:
-        return ""  # agent built without the init snapshot: off, not a per-turn config read
+    top_k = agent._skills_retrieval_top_k  # apply_retrieval_settings sets it with the enabled flag
     try:
         from agent.skill_retrieval import retrieve_skills
         hits = retrieve_skills(user_message, top_k)
@@ -1379,20 +1377,22 @@ def maybe_emit_context_fill_warning(agent: Any) -> bool:
     to the engine's ``compression_count``, so a compaction re-arms it. Nothing enters the messages."""
     if not getattr(agent, "_context_warning_enabled", False):
         return False
-    engine = getattr(agent, "context_compressor", None)
+    # agent_init sets the four _context_warning*/_context_fill* fields together; ContextEngine
+    # declares the token fields, so past the opt-in gate every read is a declared one.
+    engine = agent.context_compressor
     try:
-        tokens = max(0, int(getattr(engine, "last_prompt_tokens", 0) or 0))
-        length = int(getattr(engine, "context_length", 0) or 0)
-        cycle = int(getattr(engine, "compression_count", 0) or 0)
-        threshold = float(getattr(agent, "_context_warning_threshold", 0.0) or 0.0)
+        tokens = max(0, int(engine.last_prompt_tokens or 0))
+        length = int(engine.context_length or 0)
+        cycle = int(engine.compression_count or 0)
+        threshold = float(agent._context_warning_threshold or 0.0)
     except (TypeError, ValueError):
         return False
     if length <= 0 or threshold <= 0 or tokens / length < threshold:
         return False
-    if getattr(agent, "_context_fill_warning_cycle", None) == cycle:
+    if agent._context_fill_warning_cycle == cycle:
         return False
     agent._context_fill_warning_cycle = cycle
-    message = str(getattr(agent, "_context_warning_message", "") or "").strip() or (
+    message = str(agent._context_warning_message or "").strip() or (
         "Context is getting high. Save important progress before continuing.")
     agent._emit_warning(f"Context {tokens / length * 100:.0f}% full. {message}")
     return True

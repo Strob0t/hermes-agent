@@ -1834,6 +1834,7 @@ def run_conversation(
     title_user_message: Optional[str] = None,
     prelude: Optional[Prelude] = None,
     *, hold_silence_reply: bool = False,
+    opt_in_settings: tuple[bool, float] | None = None,
 ) -> dict[str, Any]:
     """Run one turn (see ``_run_conversation_turn``) and export the current-turn boundary.
 
@@ -1855,7 +1856,7 @@ def run_conversation(
             title_user_message=title_user_message, prelude=prelude, hold_silence_reply=hold_silence_reply,
         )
 
-    receipts_enabled, oneshot_mcp_wait = _opt_in_turn_settings(agent)
+    receipts_enabled, oneshot_mcp_wait = _opt_in_turn_settings(agent, opt_in_settings)
     if oneshot_mcp_wait:
         _maybe_wait_for_oneshot_mcp(agent, oneshot_mcp_wait)
     from agent.execution_receipt import run_turn_with_receipt, run_turn_without_receipt
@@ -1864,9 +1865,8 @@ def run_conversation(
     return run_turn_without_receipt(_turn)
 
 
-def _opt_in_turn_settings(agent: Any) -> tuple[bool, float]:
+def _opt_in_turn_settings(agent: Any, cached: tuple[bool, float] | None) -> tuple[bool, float]:
     """``(agent.execution_receipts.enabled, agent.oneshot_mcp_wait_seconds)``, read once per agent."""
-    cached = agent._opt_in_turn_settings
     if isinstance(cached, tuple):
         return cached
     settings: tuple[bool, float] = (False, 0.0)

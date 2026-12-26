@@ -852,7 +852,8 @@ def finalize_turn(  # health: allow CC -- fork branches over the target; splitti
     _guarded_cleanup("persist_session", _persist_step, _cleanup_errors, logger)
 
     # After the turn is durable, as its own guarded step: a summarizer failure never costs the reply.
-    if not interrupted and not failed and final_response:
+    # ``saved`` is None for a non-persisting agent and False for a failed flush: nothing to re-persist.
+    if not interrupted and not failed and final_response and saved:
         _guarded_cleanup(
             "turn_end_compaction",
             lambda: _compact_after_turn(

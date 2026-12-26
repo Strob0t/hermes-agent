@@ -130,7 +130,7 @@ def _reanchor(agent: Any, messages: list[Any], user_message: Any) -> int:
 
 def durable_turn_text(agent: Any) -> Any:
     """The persist override as an anchor text: the content the current turn's row holds once it is flushed."""
-    override = getattr(agent, "_persist_user_message_override", None)
+    override = agent._persist_user_message_override
     return override if isinstance(override, str) and override else None
 
 
@@ -596,14 +596,16 @@ def turn_end_compaction_enabled(agent: Any, compression_attempts: int) -> bool:
     """One more attempt in the same turn, so it shares the per-turn anti-thrash cap with the
     turn-start passes and the loop's sites. Subagents and persistence-isolated forks never
     continue, so an eager pass there is pure cost."""
-    _cap = max(1, int(getattr(agent, "max_compression_attempts", 3) or 3))
-    _spent = int(getattr(agent, "_turn_preflight_passes", 0) or 0) + int(compression_attempts or 0)
+    if not agent.compression_turn_end:
+        return False
+    # Past the opt-in, agent_init has set the cap, the flags and the pass counter (_TURN_STATE).
+    _cap = max(1, int(agent.max_compression_attempts or 3))
+    _spent = int(agent._turn_preflight_passes or 0) + int(compression_attempts or 0)
     return (
-        bool(getattr(agent, "compression_turn_end", False))
-        and bool(getattr(agent, "compression_enabled", False))
+        bool(agent.compression_enabled)
         and _spent < _cap
-        and not getattr(agent, "_persist_disabled", False)
-        and int(getattr(agent, "_delegate_depth", 0) or 0) == 0
+        and not agent._persist_disabled
+        and int(agent._delegate_depth or 0) == 0
     )
 
 
@@ -628,15 +630,13 @@ def run_turn_end_compaction(
         messages, _compressor.protect_first_n, _compressor.protect_last_n, _compressor.threshold_tokens,
     ):
         return skipped
-    active_system_prompt = getattr(agent, "_cached_system_prompt", None) or ""
+    active_system_prompt = agent._cached_system_prompt or ""
     _tokens = _tc._preflight_request_tokens(agent, messages, active_system_prompt)
     # A rough figure over threshold defers to real usage exactly as at turn start; the reply that
     # just completed normally re-anchored it, so this only skips usage-less / just-compacted states.
-    if not getattr(agent, "_request_pressure_anchored", False) and getattr(
-        _compressor, "should_defer_preflight_to_real_usage", lambda _tokens: False
-    )(_tokens):
+    if not agent._request_pressure_anchored and _compressor.should_defer_preflight_to_real_usage(_tokens):
         return skipped
-    if getattr(_compressor, "get_active_compression_failure_cooldown", lambda: None)():
+    if _compressor.get_active_compression_failure_cooldown():
         return skipped
     if not _compressor.should_compress(_tokens):
         return skipped

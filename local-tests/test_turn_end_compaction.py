@@ -47,6 +47,12 @@ class FakeCompressor:
     def should_compress(self, tokens):
         return tokens >= self.threshold_tokens
 
+    def should_defer_preflight_to_real_usage(self, rough_tokens):
+        return False  # the ContextEngine default
+
+    def get_active_compression_failure_cooldown(self, *, refresh=False):
+        return None  # the ContextEngine default
+
 
 class TurnEndCompactionTest(unittest.TestCase):
     def setUp(self):

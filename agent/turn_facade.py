@@ -199,6 +199,7 @@ class TurnFacadeMixin:
                         title_user_message=title_user_message,
                         prelude=prelude,
                         hold_silence_reply=hold_silence_reply,
+                        opt_in_settings=self._opt_in_turn_settings,
                     )
                 finally:
                     # Post-loop relay/task finalization must not receive a late refresh interrupt;

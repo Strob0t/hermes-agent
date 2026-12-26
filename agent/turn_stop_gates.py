@@ -89,7 +89,7 @@ def _conversation_id_safe(agent) -> str:
         return ""
 
 
-def _pre_stop_nudge(agent, final_response, attempt: int) -> Optional[str]:
+def _pre_stop_nudge(agent, final_response) -> Optional[str]:
     """local patch: a generic ``pre_stop`` hook may keep the turn going when the model stops with a
     text answer, with NO file-edit condition (unlike ``_pre_verify_nudge``). Bounded by
     ``agent.max_stop_continuations``. Carries no goal-loop logic; a plugin owns the policy."""
@@ -98,7 +98,10 @@ def _pre_stop_nudge(agent, final_response, attempt: int) -> Optional[str]:
         from hermes_cli.lifecycle import has_hook
         from hermes_cli.plugins import get_pre_stop_continue_message
 
-        if has_hook("pre_stop") and attempt < max_stop_continuations():
+        if not has_hook("pre_stop"):
+            return None
+        attempt = agent._pre_stop_nudges  # _PER_TURN_RESET_STATE sets it at turn start
+        if attempt < max_stop_continuations():
             return get_pre_stop_continue_message(
                 session_id=agent.session_id or "",
                 platform=agent.platform or "",
@@ -268,10 +271,9 @@ def apply_stop_gates(
         return verdict
 
     # local patch: generic pre_stop gate — a plugin may continue a text-answer turn with no file edit
-    _stop_attempt = getattr(agent, "_pre_stop_nudges", 0)
-    _stop_nudge = _pre_stop_nudge(agent, final_response, _stop_attempt)
+    _stop_nudge = _pre_stop_nudge(agent, final_response)
     if _stop_nudge:
-        agent._pre_stop_nudges = _stop_attempt + 1
+        agent._pre_stop_nudges += 1
         final_msg["finish_reason"] = "stop_hook_continue"
         _append_interim_answer(
             agent, final_msg, messages, conversation_history, "pre_stop interim flush failed"
