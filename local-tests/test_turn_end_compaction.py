@@ -17,7 +17,7 @@ import os
 import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 _TMP_HOME = tempfile.TemporaryDirectory()
 os.environ["HERMES_HOME"] = _TMP_HOME.name
@@ -108,7 +108,7 @@ class TurnEndCompactionTest(unittest.TestCase):
             messages=messages, conversation_history=[], effective_task_id="t", turn_id="turn",
             user_message="q3", original_user_message="q3", _should_review_memory=False,
             _turn_exit_reason="text_response(1)", system_message=None,
-            compression_attempts=compression_attempts,
+            compression_attempts=compression_attempts, turn_end_compaction=agent.compression_turn_end,
         )
         return result, messages
 
@@ -126,6 +126,14 @@ class TurnEndCompactionTest(unittest.TestCase):
         self.assertEqual(len(self.compress_calls), 1)
         self.assertGreaterEqual(self.compress_calls[0], THRESHOLD)
         self.assertEqual(agent._persist_session.call_count, 2)
+        self.assertEqual(len(messages), 3)
+        self.assertEqual(result["final_response"], "done")
+
+    def test_an_agent_without_a_session_db_still_compacts_the_host_list(self):
+        agent = self.make_agent(turn_end=True)
+        agent._persist_session = MagicMock(return_value=None)
+        result, messages = self.finish(agent, BIG)
+        self.assertEqual(len(self.compress_calls), 1)
         self.assertEqual(len(messages), 3)
         self.assertEqual(result["final_response"], "done")
 
@@ -157,6 +165,55 @@ class TurnEndCompactionTest(unittest.TestCase):
         self.assertEqual(result["final_response"], "done")
         self.assertEqual(len(messages), 8)
         self.assertEqual(agent._persist_session.call_count, 1)
+
+
+class TurnEndCompactionThroughTheLoopTest(unittest.TestCase):
+    """compression.turn_end in config.yaml reaches the turn-end pass through a whole AIAgent turn."""
+
+    def run_turn(self, turn_end):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        env = patch.dict(os.environ, {"HERMES_HOME": home.name})
+        env.start()
+        self.addCleanup(env.stop)
+        with open(os.path.join(home.name, "config.yaml"), "w", encoding="utf-8") as fh:
+            fh.write(f"compression:\n  enabled: true\n  turn_end: {'true' if turn_end else 'false'}\n")
+        with patch("agent.process_bootstrap.OpenAI"):
+            agent = AIAgent(api_key="test-key-1234567890", base_url="https://openrouter.ai/api/v1",
+                            max_iterations=4, quiet_mode=True, skip_context_files=True,
+                            skip_memory=True, platform="cli")
+        msg = SimpleNamespace(content="done", tool_calls=None)
+        reply = SimpleNamespace(choices=[SimpleNamespace(message=msg, finish_reason="stop")],
+                                model="test/model", usage=None)
+        agent.client = MagicMock()
+        agent.client.chat.completions.create.side_effect = lambda **kw: reply
+        agent._cached_system_prompt = "You are helpful."
+        agent._use_prompt_caching = False
+        agent.save_trajectories = False
+        agent.context_compressor.context_length = 100000
+        agent.context_compressor.threshold_tokens = THRESHOLD
+        calls = []
+
+        def compress(messages, system_message, **kwargs):
+            calls.append(len(messages))
+            return [dict(messages[0]), {"role": "assistant", "content": "summary"}, dict(messages[-1])], "sys"
+
+        agent._compress_context = compress
+        with patch.object(agent, "_persist_session", return_value=None), \
+                patch.object(agent, "_save_trajectory"), patch.object(agent, "_cleanup_task_resources"):
+            result = agent.run_conversation("q4", conversation_history=make_messages(BIG))
+        return agent, calls, result
+
+    def test_config_opt_in_compacts_at_the_turn_end(self):
+        agent, calls, result = self.run_turn(turn_end=True)
+        self.assertIs(agent.compression_turn_end, True)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(result["final_response"], "done")
+
+    def test_config_default_does_not_compact_at_the_turn_end(self):
+        agent, calls, _ = self.run_turn(turn_end=False)
+        self.assertIs(agent.compression_turn_end, False)
+        self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":

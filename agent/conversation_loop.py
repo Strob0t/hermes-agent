@@ -1500,6 +1500,7 @@ class _LoopState:
     # a consecutive-ineffective-attempt backstop, rearmed only after a provider response
     # reports a prompt below threshold.
     max_compression_attempts: Any
+    turn_end_compaction: bool = False  # compression.turn_end, read once for finalize_turn
     api_call_count: int = 0
     final_response: Any = None
     interrupted: bool = False
@@ -1754,6 +1755,7 @@ def _run_conversation_turn(
     s = _LoopState(
         system_message=system_message,
         max_compression_attempts=getattr(agent, "max_compression_attempts", 3),
+        turn_end_compaction=bool(agent.compression_turn_end),
         **{f.name: getattr(_ctx, f.name.lstrip("_")) for f in fields(_LoopState) if f.name in _CTX_FIELDS},
     )
     if (early_result := _turn_without_loop(agent, s, _ctx.plugin_block_message)) is not None:

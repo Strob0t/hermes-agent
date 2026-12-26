@@ -44,6 +44,7 @@ class TurnFacadeMixin:
     # local patch: (execution_receipts.enabled, oneshot_mcp_wait_seconds), read on the first turn.
     _opt_in_turn_settings: tuple[bool, float] | None = None
     _oneshot_mcp_waited: bool = False  # a one-shot session waits for MCP discovery once
+    compression_turn_end: bool = False  # compression.turn_end; agent_init sets the configured value
 
     def run_conversation(
         self, user_message: Any, system_message: str | None=None,

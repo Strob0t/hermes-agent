@@ -592,11 +592,12 @@ def _rearm_uncompressed_overflow_warn(
 # ── Turn-end pass ──
 
 
-def turn_end_compaction_enabled(agent: Any, compression_attempts: int) -> bool:
+def turn_end_compaction_enabled(agent: Any, compression_attempts: int, opted_in: bool) -> bool:
     """One more attempt in the same turn, so it shares the per-turn anti-thrash cap with the
     turn-start passes and the loop's sites. Subagents and persistence-isolated forks never
-    continue, so an eager pass there is pure cost."""
-    if not agent.compression_turn_end:
+    continue, so an eager pass there is pure cost. ``opted_in`` is ``compression.turn_end``,
+    handed down by the turn loop."""
+    if not opted_in:
         return False
     # Past the opt-in, agent_init has set the cap, the flags and the pass counter (_TURN_STATE).
     _cap = max(1, int(agent.max_compression_attempts or 3))

@@ -362,13 +362,13 @@ def _micro_compact_after_turn(agent, messages, final_response, logger, task_id) 
 
 def _compact_after_turn(
     agent, messages, conversation_history, system_message, user_message, effective_task_id,
-    compression_attempts,
+    compression_attempts, opted_in,
 ) -> None:
     """Compact the just-persisted transcript in place and re-persist it so the next turn
     starts on the compacted set instead of waiting on the summarizer."""
     from agent.turn_context_compaction import run_turn_end_compaction, turn_end_compaction_enabled
 
-    if not turn_end_compaction_enabled(agent, compression_attempts):
+    if not turn_end_compaction_enabled(agent, compression_attempts, opted_in):
         return
     compacted, baseline = run_turn_end_compaction(
         agent, messages=messages, conversation_history=conversation_history,
@@ -725,6 +725,7 @@ def finalize_turn(  # health: allow CC -- fork branches over the target; splitti
     effective_task_id, turn_id, user_message, original_user_message, _should_review_memory,
     _turn_exit_reason, _pending_verification_response=None,
     _pending_verification_response_previewed=False, system_message=None, compression_attempts=0,
+    turn_end_compaction=False,
 ):
     """Run the post-loop finalization and return the turn ``result`` dict."""
     from agent.conversation_loop import logger
@@ -852,13 +853,12 @@ def finalize_turn(  # health: allow CC -- fork branches over the target; splitti
     _guarded_cleanup("persist_session", _persist_step, _cleanup_errors, logger)
 
     # After the turn is durable, as its own guarded step: a summarizer failure never costs the reply.
-    # ``saved`` is None for a non-persisting agent and False for a failed flush: nothing to re-persist.
-    if not interrupted and not failed and final_response and saved:
+    if not interrupted and not failed and final_response:
         _guarded_cleanup(
             "turn_end_compaction",
             lambda: _compact_after_turn(
                 agent, messages, conversation_history, system_message, user_message, effective_task_id,
-                compression_attempts,
+                compression_attempts, turn_end_compaction,
             ),
             _cleanup_errors, logger,
         )
