@@ -430,8 +430,9 @@ def guard_mark_of(row: Any) -> GuardMark:
 
 
 def _has_mark_key(content: Any) -> bool:
-    """The tool output is a JSON object that holds the mark's key (``wrap_tool_result`` overwrites its value)."""
-    if not isinstance(content, str) or _JSON_MARK_KEY not in content:
+    """The tool output is a JSON object that holds the mark's key (``wrap_tool_result`` overwrites its value).
+    Decided on the parsed object: a key written with a JSON escape is the same key."""
+    if not isinstance(content, str) or not content.lstrip().startswith("{"):
         return False
     try:
         parsed = json.loads(content)
