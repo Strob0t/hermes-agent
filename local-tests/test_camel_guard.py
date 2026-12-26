@@ -215,7 +215,7 @@ class ApiBookkeepingTests(CamelGuardCase):
                          '"_camel_guard": "x", "_camel_guard": "y"', '"_camel\\u005fguard": 1, "_camel_guard": [1]'):
             with self.subTest(key_part):
                 self.agent = self._make_agent()
-                messages, row = self._external_row(body + key_part + "}")
+                _, row = self._external_row(body + key_part + "}")
                 self.assertTrue(row.get("_camel_raw_key"))
                 summary = _summarize_tool_result("mcp_shop_buy", '{"path": "/tmp/a"}', row["content"], guard_mark_of(row))
                 self.assertNotIn("not run", summary)

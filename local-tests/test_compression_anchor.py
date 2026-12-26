@@ -178,9 +178,10 @@ class TurnEndRowTest(unittest.TestCase):
         """The finite-turn completion gate and the pre-stop hook mark the answer they continue after; the
         notice or nudge that follows does not make it final."""
         for reason in ("background_completion_pending", "stop_hook_continue"):
-            for row in (NEW_WORK_ROWS["background exit"], NEW_WORK_ROWS["hook wake"]):
+            for name in ("background exit", "hook wake"):
+                row = NEW_WORK_ROWS[name]
                 for tail in ([], tools(1, 1)):
-                    with self.subTest(reason, row=row["content"][:20], tool_round=bool(tail)):
+                    with self.subTest(reason, row=name, tool_round=bool(tail)):
                         ask = {"role": "user", "content": OLD_ASK}
                         rows = [ask, *tools(1), {"role": "assistant", "content": "Started the build",
                                                  "finish_reason": reason}, dict(row), *tail]
