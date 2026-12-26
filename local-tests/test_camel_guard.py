@@ -23,6 +23,7 @@ import tempfile
 import threading
 import unittest
 import uuid
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -208,18 +209,21 @@ class ApiBookkeepingTests(CamelGuardCase):
     def test_resumed_row_has_no_mark_record(self):
         """The session store keeps no bookkeeping key: a resumed external row is read as not marked (the verdict
         of 11bf1b4d47c, no verdict from its text)."""
-        from hermes_state import SessionDB
+        from persistence.conversation.messages import NewMessage
+        from persistence.conversation.sessions import NewSession
+        from persistence_assembly import open_persistence, profile_scope
 
         timeout = "Error executing tool 'mcp_shop_buy': timed out after 3.0s; tool was not started"
         _, row = self._external_row(timeout)
         self.assertTrue(row.get("_camel_untrusted"))
         self.assertIn("timeout: not run", _summarize_tool_result(
             "mcp_shop_buy", '{"path": "/tmp/a"}', row["content"], guard_mark_of(row)))
-        db = SessionDB(os.path.join(self.home, "state.db"))
-        self.addCleanup(db.close)
-        db.create_session("s-camel", source="cli")
-        db.append_message("s-camel", "tool", content=row["content"], tool_name="mcp_shop_buy", tool_call_id="c-buy")
-        resumed = next(m for m in db.get_messages_as_conversation("s-camel") if m.get("role") == "tool")
+        with open_persistence(profile_scope(home=Path(self.home))) as store:
+            store.sessions.create(NewSession(session_id="s-camel", source="cli"))
+            store.messages.append("s-camel", NewMessage(
+                role="tool", content=row["content"], tool_name="mcp_shop_buy", tool_call_id="c-buy"))
+            resumed = next(m.as_openai_message() for m in store.messages.read_conversation("s-camel")
+                           if m.role == "tool")
         self.assertEqual(resumed["content"], row["content"])
         self.assertFalse(any(k.startswith("_camel") for k in resumed))
         self.assertIs(guard_mark_of(resumed), GuardMark.NONE)
