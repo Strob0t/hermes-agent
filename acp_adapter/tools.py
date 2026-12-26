@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, List, Optional
 import acp
 from acp.schema import ToolCallLocation, ToolCallProgress, ToolCallStart, ToolKind
 
+from agent.camel_guard import unmark_tool_result
 from agent.display import build_tool_preview
 from tools.builtin.files.v4a import PatchShape, patch_shape
 
@@ -169,7 +170,10 @@ def _tool_result_failed(result: Optional[str], tool_name: str | None = None) -> 
     only structured tool-level failures map to ACP failed status."""
     # The agent's tool executor wraps raised exceptions in a canonical
     # "Error executing tool '<name>': ..." prefix that well-behaved tool output
-    # cannot produce; catch it so a tool that blew up is not shown green.
+    # cannot produce; catch it so a tool that blew up is not shown green. The step-callback fallback passes the
+    # stored row, which can start with the CaMeL guard's mark.
+    if isinstance(result, str) and tool_name:
+        result = unmark_tool_result(tool_name, result)
     if isinstance(result, str) and result.startswith("Error executing tool '"):
         return True
     data = _json_loads_maybe(result)

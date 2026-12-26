@@ -17,7 +17,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 ## CaMeL guard
 - purpose: Opt-in trust boundary that marks untrusted tool output and monitors or blocks actions derived from it.
 - commits: 5b30cb5bc7
-- files: A agent/camel_guard.py; M agent/tool_executor.py; M agent/turn_context.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md
+- files: A agent/camel_guard.py; M agent/tool_executor.py; M agent/turn_context.py; M agent/context_compressor.py; M agent/tool_dispatch_helpers.py; M acp_adapter/tools.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md
 - tests: local-tests/test_camel_guard.py
 - config: security.camel_guard.enabled, security.camel_guard.mode
 - keywords: camel, prompt injection, trust boundary, untrusted, tool output

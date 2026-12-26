@@ -31,6 +31,7 @@ from agent.auxiliary_client import (
     call_llm,
     extract_content_or_reasoning,
 )
+from agent.camel_guard import unmark_tool_result
 from agent.context_engine import ContextEngine, sanitize_memory_context
 from agent.context_compressor_durable import DurableStateMixin
 from agent.context_compressor_refill import RAPID_REFILL_REASON, RefillWatch
@@ -51,6 +52,7 @@ from agent.context_compressor_tail import (
 )
 from agent.context_compressor_telemetry import CompressionTelemetryMixin
 from agent.error_classifier import ClassifiedError, FailoverReason, classify_api_error
+from agent.tool_dispatch_helpers import UNTRUSTED_WRAP_MIN_CHARS
 from agent.tool_rejection import (
     CANCELLED_STATUS,
     EMPTY_TOOL_NAME_PREFIX,
@@ -1959,6 +1961,19 @@ def _untrusted_block_outcome(block_text: str) -> str | None:
     return None
 
 
+def _without_camel_mark(tool_name: str, content: str) -> str:
+    """The row without the CaMeL guard's mark (at the start, or at the start of the untrusted block text), so a
+    marked row gets the same verdict as the same row without the guard."""
+    if (block := _UNTRUSTED_BLOCK_RE.match(content)) is None:
+        return unmark_tool_result(tool_name, content)
+    if (text := unmark_tool_result(tool_name, block[1])) == block[1]:
+        return content
+    # Only the mark made the result long enough for the block: without the guard the row is the bare result.
+    if len(text) < UNTRUSTED_WRAP_MIN_CHARS:
+        return text + content[block.end():]
+    return content[:block.start(1)] + text + content[block.end(1):]
+
+
 def _without_appended_notes(content: str) -> str:
     """A JSON object result without the paragraphs that the executor or a plugin appended to it (directory
     hints, live notes): with them it does not parse, and its error would be lost."""
@@ -1974,7 +1989,7 @@ def _without_appended_notes(content: str) -> str:
 def _summarize_tool_result_unguarded(tool_name: str, tool_args: str, tool_content: str) -> str:
     """Build the summary line (unguarded; see ``_summarize_tool_result``)."""
     args = _json_dict(tool_args)
-    content = _without_appended_notes(tool_content or "")
+    content = _without_appended_notes(_without_camel_mark(tool_name, tool_content or ""))
     block = _UNTRUSTED_BLOCK_RE.match(content)
     block_text = _without_appended_notes(block[1]) if block else ""
     if block:
