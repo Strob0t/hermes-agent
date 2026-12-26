@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from agent.context_engine import automatic_compaction_status_message
 from agent.conversation_compression import (
@@ -123,7 +123,7 @@ def _reanchor(agent: Any, messages: list[Any], user_message: Any) -> int:
     # The staged uid is immutable: a projection without it (a context engine that rebuilt the rows) leaves the
     # turn unproven (-1), so no override lands; build_api_messages still sends the turn's context on the wire.
     idx = reanchor_current_turn_user_idx(
-        messages, user_message, agent._current_turn_message_uid, durable_text=durable_turn_text(agent))
+        messages, user_message, agent._current_turn_message_uid, durable_text=late_durable_text(agent))
     agent._persist_user_message_idx = idx
     return idx
 
@@ -132,6 +132,19 @@ def durable_turn_text(agent: Any) -> Any:
     """The persist override as an anchor text: the content the current turn's row holds once it is flushed."""
     override = agent._persist_user_message_override
     return override if isinstance(override, str) and override else None
+
+
+def late_durable_text(agent: Any) -> Callable[[], Any]:
+    """``durable_turn_text(agent)``, read on the first call only: an anchor with a staged uid, or a row that holds
+    the wire text, never needs it."""
+    cache: list[Any] = []
+
+    def read() -> Any:
+        if not cache:
+            cache.append(durable_turn_text(agent))
+        return cache[0]
+
+    return read
 
 
 # ── Turn-start passes ──

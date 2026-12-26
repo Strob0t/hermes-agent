@@ -15,11 +15,11 @@ import sys
 import time
 from contextlib import suppress
 from dataclasses import dataclass
-from typing import Any, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Tuple
 
 from agent.display import KawaiiSpinner
 from agent.interrupt_control import interrupt_issuer, interrupted_during_api_call_reason
-from agent.turn_context_compaction import _reanchor, durable_turn_text
+from agent.turn_context_compaction import _reanchor, late_durable_text
 from agent.turn_truncation import boosted_output_cap
 
 logger = logging.getLogger("agent.conversation_loop")
@@ -54,7 +54,8 @@ def _wait_rate_limit_cooldown(agent: Any, wait_s: float) -> bool:
 
 
 def _anchors_current_turn(
-    messages: Any, idx: Any, user_message: Any, turn_uid: Any = None, *, durable_text: Any = None,
+    messages: Any, idx: Any, user_message: Any, turn_uid: Any = None, *,
+    durable_text: Callable[[], Any] | None = None,
 ) -> bool:
     """True when ``messages[idx]`` is this turn's user row: with a staged ``turn_uid`` the row holding it (-1 once
     no row does: fails closed), else verbatim, the durable persist text, or its user-originated view."""
@@ -66,7 +67,9 @@ def _anchors_current_turn(
     msg = messages[idx]
     if not (isinstance(msg, dict) and msg.get("role") == "user"):
         return False
-    if msg.get("content") == user_message or (durable_text is not None and msg.get("content") == durable_text):
+    from agent.turn_context import matches_durable_text
+
+    if msg.get("content") == user_message or matches_durable_text(msg.get("content"), durable_text):
         return True
     from session_rules.turns import user_originated_turn_view
 
@@ -280,7 +283,7 @@ def prepare_iteration(
     # state.db still holds. A valid index always lands on this turn's user row; re-anchor otherwise.
     if user_message is not None and not _anchors_current_turn(
             messages, current_turn_user_idx, user_message, agent._current_turn_message_uid,
-            durable_text=durable_turn_text(agent)):
+            durable_text=late_durable_text(agent)):
         _reanchored_idx = _reanchor(agent, messages, user_message)
         request_logger.info(
             "Re-anchored stale current_turn_user_idx %s -> %s (session=%s)",

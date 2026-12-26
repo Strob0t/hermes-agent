@@ -15,7 +15,7 @@ import time
 import uuid
 from contextlib import suppress
 from dataclasses import dataclass
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from agent.conversation_compression import recover_rotated_compression_session
 from agent.camel_guard import strip_api_bookkeeping as strip_camel_bookkeeping
@@ -317,8 +317,17 @@ def start_deferred_title_upgrade(agent: Any) -> None:
     start_title_upgrade(upgrade)
 
 
+def matches_durable_text(content: Any, durable_text: Optional[Callable[[], Any]]) -> bool:
+    """True when *content* equals the text that ``durable_text`` returns; a None callable or text never matches."""
+    if durable_text is None:
+        return False
+    text = durable_text()
+    return text is not None and content == text
+
+
 def reanchor_current_turn_user_idx(
-    messages: list[Any], user_message: Any, turn_uid: Any = None, *, durable_text: Any = None,
+    messages: list[Any], user_message: Any, turn_uid: Any = None, *,
+    durable_text: Optional[Callable[[], Any]] = None,
 ) -> int:
     """Locate this turn's user message after compaction rebuilt ``messages``.
 
@@ -341,9 +350,10 @@ def reanchor_current_turn_user_idx(
     Compaction handoffs must never become the fallback anchor (#80622) — they are reference-only
     scaffolding, not the active ask.
 
-    ``durable_text`` (the persist override; text rule only) also counts as an exact match: after the first flush the live
-    row holds the durable text, not the wire text in ``user_message``, and without it the fallback can
-    land on a later ``pre_stop`` nudge or ``/steer`` row of the same turn.
+    ``durable_text`` (returns the persist override; text rule only) also counts as an exact match: after the first
+    flush the live row holds the durable text, not the wire text in ``user_message``, and without it the fallback can
+    land on a later ``pre_stop`` nudge or ``/steer`` row of the same turn. It is called only for a row whose content
+    is not ``user_message``.
     """
     from session_rules.turns import STEER_DISPLAY_KIND, turn_row_index, user_originated_turn_view
 
@@ -363,7 +373,7 @@ def reanchor_current_turn_user_idx(
             continue
         # Typed synthetic current events keep their persistence anchor when raw
         # content is unchanged; not eligible for the human-only fallback below.
-        if msg.get("content") == user_message or (durable_text is not None and msg.get("content") == durable_text):
+        if msg.get("content") == user_message or matches_durable_text(msg.get("content"), durable_text):
             return i
         live_view = user_originated_turn_view(msg)
         if live_view is None:
