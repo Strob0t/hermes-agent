@@ -57,8 +57,9 @@ class CLIChatTurnMixin:
 
     session_id: str
 
-    if TYPE_CHECKING:  # attributes the host class provides
-        _inference_total_seconds: Any
+    # Status-bar inference timer: _chat_settle_turn freezes the turn's time, _chat_render_turn sums it.
+    _last_inference_seconds = 0.0
+    _inference_total_seconds = 0.0
 
     # Last completed turn's raw agent result. chat() returns only the rendered
     # response string, so one-shot callers that must map an outcome onto a
@@ -710,7 +711,6 @@ class CLIChatTurnMixin:
         if self._prompt_start_time is not None:
             self._prompt_duration = max(0.0, time.time() - self._prompt_start_time)
             self._last_inference_seconds = self._prompt_duration
-            self._inference_total_seconds += self._prompt_duration
             self._prompt_start_time = None
         self._last_turn_finished_at = time.time()  # status bar idle time
         self._last_turn_result = turn.result
@@ -770,6 +770,7 @@ class CLIChatTurnMixin:
         Returns the response text.
         """
         from cli import _DIM, _RST, _cprint, _suspend_output_history
+        self._inference_total_seconds += self._last_inference_seconds
         response = turn.result.get("final_response", "") if turn.result else ""
         if getattr(turn, "mute_notification_reply", False):
             pending, _ = self._chat_resolve_interrupt(turn, agent_thread, interrupt_msg, response)
