@@ -187,25 +187,53 @@ async def run_preagent_setup(runner, event, source, quick_key: str, run_generati
             _end_if_stopped(runner, event, quick_key, run_generation)
             turn_trace_mark("prepared")
     except (PreagentSetupTimeout, PreagentSetupStopped) as ended:
-        # Cancellation doesn't end a session-store worker. Hooks may finish a loop tick
-        # with an already resolved entry, but must never wait for that worker again.
-        event._setup_ended = True
-        event._ended_setup_entry = session_entry
-        runner._clear_session_env([])  # prepare may have bound them before the hang
-        from gateway.session_results import execution_result, record_unexecuted_failure
-        if isinstance(ended, PreagentSetupStopped):
-            captured = execution_result.get()
-            if captured is not None:  # a claimed admission settles interrupted, as the Stop would have
-                captured['result'] = {'final_response': '', 'messages': [], 'interrupted': True}
-        else:
-            # The turn never ran: a failed result, so /goal never grades the resend notice as an
-            # answer (``_turn_failed``) and the admission does not settle "completed".
-            record_unexecuted_failure(t("gateway.busy.setup_timeout"))
-        from gateway.bot_peer_notices import automatic_notices_allowed
-        if isinstance(ended, PreagentSetupStopped):
-            return None, ended.notice
-        return None, (t("gateway.busy.setup_timeout") if automatic_notices_allowed(source) else None)
+        return None, _ended_setup_reply(runner, event, source, ended, session_entry)
     return (source, session_entry, session_key, prepared, env_tokens, hook_ctx, channel), None
+
+
+def _ended_setup_reply(runner, event, source, ended: Exception, session_entry) -> Optional[str]:
+    """Settle a turn whose setup was ended and return its reply."""
+    # Cancellation doesn't end a session-store worker. Hooks may finish a loop tick
+    # with an already resolved entry, but must never wait for that worker again.
+    event._setup_ended = True
+    event._ended_setup_entry = session_entry
+    runner._clear_session_env([])  # prepare may have bound them before the hang
+    from gateway.session_results import execution_result, record_unexecuted_failure
+    if isinstance(ended, PreagentSetupStopped):
+        captured = execution_result.get()
+        if captured is not None:  # a claimed admission settles interrupted, as the Stop would have
+            captured['result'] = {'final_response': '', 'messages': [], 'interrupted': True}
+    else:
+        # The turn never ran: a failed result, so /goal never grades the resend notice as an
+        # answer (``_turn_failed``) and the admission does not settle "completed".
+        record_unexecuted_failure(t("gateway.busy.setup_timeout"))
+    from gateway.bot_peer_notices import automatic_notices_allowed
+    if isinstance(ended, PreagentSetupStopped):
+        return ended.notice
+    return t("gateway.busy.setup_timeout") if automatic_notices_allowed(source) else None
+
+
+class PreTurnStep:
+    """Outcome of ``pre_turn_step_guard``: ``ended`` with the turn's ``reply`` when the step was ended."""
+
+    def __init__(self) -> None:
+        self.ended = False
+        self.reply: Optional[str] = None
+
+
+@asynccontextmanager
+async def pre_turn_step_guard(runner, event, source, quick_key: str):
+    """A step that runs in the claimed slot before setup (the goals.owner_gate hook, whose goal
+    manager resolves the session) under the same deadline and /stop handle as setup. An ended step
+    is not raised: ``PreTurnStep.ended`` is set and the turn returns ``PreTurnStep.reply``."""
+    step = PreTurnStep()
+    event._setup_ended = False
+    try:
+        async with preagent_setup_guard(runner, quick_key):
+            yield step
+    except (PreagentSetupTimeout, PreagentSetupStopped) as ended:
+        step.ended = True
+        step.reply = _ended_setup_reply(runner, event, source, ended, None)
 
 
 def pending_setup_busy_notice(runner, session_key: str, source) -> Optional[str]:

@@ -147,12 +147,21 @@ async def _wait_hook_task(task: asyncio.Task) -> None:
 
 async def await_previous_post_turn(runner: Any, session_key: str) -> None:
     """A new turn of *session_key* starts only once the previous turn's hooks ended, so two goal
-    judges never run at once and a continuation queues behind the message that arrived meanwhile."""
+    judges never run at once and a continuation queues behind the message that arrived meanwhile.
+    The hooks resolve the session themselves, so the wait has the setup deadline (``HERMES_AGENT_TIMEOUT``,
+    ``<= 0`` = unbounded): a wedged hook task cannot hold every later turn of the session."""
     task = getattr(runner, "_post_turn_tasks", {}).get(session_key)
     if task is not None and not task.done():
+        from gateway.run import _float_env
+        delay = _float_env("HERMES_AGENT_TIMEOUT", 1800)
         logger.info("Turn for %s waits for the previous turn's post-turn hooks", session_key)
-        with contextlib.suppress(Exception):
-            await _wait_hook_task(task)
+        try:
+            await asyncio.wait_for(_wait_hook_task(task), delay if delay > 0 else None)
+        except TimeoutError:
+            logger.warning("Post-turn hooks of %s still run after %.0fs; the turn starts without them",
+                           session_key, delay)
+        except Exception:  # health: allow BLE001 -- a failed hook task never blocks the next turn
+            logger.debug("post-turn hooks: previous hook task failed", exc_info=True)
 
 
 def continuation_superseded(runner: Any, session_key: str, run_generation: int | None) -> bool:

@@ -33,7 +33,7 @@ from gateway.run_inbound_native_media import GatewayInboundNativeMediaMixin, con
 from gateway.run_post_turn import await_previous_post_turn, run_post_turn_hooks
 from gateway.run_inbound_transcription import GatewayInboundTranscriptionMixin
 from gateway.run_plugin_injection import GatewayPluginInjectionMixin
-from gateway.run_turn_setup_guard import cancel_preagent_setup, pending_setup_busy_notice
+from gateway.run_turn_setup_guard import cancel_preagent_setup, pending_setup_busy_notice, pre_turn_step_guard
 from gateway.run_inbound_unauthorized import (
     UnauthorizedOwnerNotifier, pairing_code_reply, pairing_profile_arg, pairing_rate_limited_reply,
     unauthorized_owner_hint,
@@ -1484,7 +1484,10 @@ class GatewayInboundMixin(
         stop_epoch = self._route_stop_epoch(_quick_key)  # ty: ignore[missing-attribute]  # GatewayRunner mixin
         try:
             if _owner_event is not None:
-                await self._hm_apply_owner_message(_owner_event)
+                async with pre_turn_step_guard(self, event, source, _quick_key) as _owner_step:
+                    await self._hm_apply_owner_message(_owner_event)
+                if _owner_step.ended:
+                    return _owner_step.reply
             from gateway.session_moa_turn import arm_admitted_moa
             arm_admitted_moa(self, _quick_key, event)  # restored by the finally below
             # Fail-open plugin consume inside the claimed slot (#129958), then the compression hold.
