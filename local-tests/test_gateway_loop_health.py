@@ -11,6 +11,7 @@ A loop liveness error text is classified as ``loop_unresponsive``. The tests sho
  - the real watchdog records answered probes (0 misses) and counts missed probes;
  - the 2 probe messages come once and in sequence, and a blocked log handler stops neither the exit
    nor the next probes, and collects no threads;
+ - a reset drops the queued lines, a writer that fails is replaced, and a forked child logs again;
  - a loop liveness error text classifies as ``loop_unresponsive``.
 """
 import asyncio
@@ -169,6 +170,20 @@ class _Blocked(logging.Handler):
         self.release_all.wait()
 
 
+class _Abort(BaseException):
+    pass
+
+
+class _AbortOnce(_Capture):
+    """Capture handler whose first line raises an exception that is not an ``Exception``."""
+
+    def emit(self, record):
+        if not self.lines:
+            self.lines.append(None)
+            raise _Abort
+        super().emit(record)
+
+
 def log_workers():
     return [t for t in threading.enumerate() if t.name == "gateway-loop-health-log"]
 
@@ -237,6 +252,52 @@ class WatchdogLogTest(EnvCase):
         self.assertTrue(blocked.entered.wait(5))
         self.assertTrue(wait_for(lambda: loop_health.probe_snapshot().misses == 2))
         self.assertTrue(wait_for(lambda: loop_health.probe_snapshot().misses == 0))
+
+    def test_reset_drops_the_queued_lines(self):
+        capture = self.attach(_Capture())
+        loop_health.record_probe(misses=1, response_seconds=1.0)
+        loop_health.record_probe(misses=2, response_seconds=2.0)
+        self.assertTrue(loop_health.needs_writer())
+        loop_health.reset_probe()
+        self.assertFalse(loop_health.needs_writer())
+        loop_health.write_log()
+        self.assertEqual(capture.lines, [])
+
+    def test_failed_writer_is_replaced(self):
+        capture = self.attach(_AbortOnce())
+        for misses in (1, 2):
+            loop_health.record_probe(misses=misses, response_seconds=1.0)
+        with self.assertRaises(_Abort):
+            loop_health.write_log()
+        self.assertTrue(loop_health.needs_writer())
+        loop_health.write_log()
+        self.assertEqual([level for level, _ in capture.lines[1:]], ["WARNING"])
+        self.assertFalse(loop_health.needs_writer())
+
+    @unittest.skipUnless(hasattr(os, "fork"), "needs os.fork")
+    def test_forked_child_gets_its_own_writer(self):
+        capture = self.attach(_Blocked())
+        loop_health.record_probe(misses=1, response_seconds=1.0)
+        writer = threading.Thread(target=loop_health.write_log, daemon=True)
+        writer.start()
+        self.addCleanup(writer.join, 5)
+        self.addCleanup(capture.release_all.set)
+        self.assertTrue(capture.entered.wait(5))
+        pid = os.fork()
+        if pid == 0:
+            code = 1
+            try:
+                loop_health.logger.handlers.clear()
+                child = _Capture()
+                loop_health.logger.addHandler(child)
+                loop_health.record_probe(misses=2, response_seconds=1.0)
+                if loop_health.needs_writer():
+                    loop_health.write_log()
+                code = 0 if [level for level, _ in child.lines] == ["WARNING"] else 2
+            finally:
+                os._exit(code)
+        _, status = os.waitpid(pid, 0)
+        self.assertEqual(os.waitstatus_to_exitcode(status), 0)
 
 
 class ClassifyTest(unittest.TestCase):

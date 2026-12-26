@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import os
 import threading
 from collections import deque
 from dataclasses import dataclass
@@ -20,13 +21,20 @@ _lock = threading.Lock()
 _latest: ProbeSnapshot | None = None
 # Bounded: behind a writer that hangs, the oldest lines are dropped.
 _pending: deque[tuple[int, str, tuple[float, ...]]] = deque(maxlen=64)
-_writing = False
+# (pid, token) of the running writer: a forked child has no writer thread, so a mark of a
+# different pid does not count.
+_writer: tuple[int, object] | None = None
 
 
 def reset_probe() -> None:
     global _latest
     with _lock:
         _latest = None
+        _pending.clear()
+
+
+def _writer_runs() -> bool:
+    return _writer is not None and _writer[0] == os.getpid()
 
 
 def probe_snapshot() -> ProbeSnapshot | None:
@@ -52,21 +60,29 @@ def record_probe(*, misses: int, response_seconds: float) -> None:
 def needs_writer() -> bool:
     """True when lines wait and no writer runs; a writer that hangs thus never gets a second one."""
     with _lock:
-        return bool(_pending) and not _writing
+        return bool(_pending) and not _writer_runs()
 
 
 def write_log() -> None:
     """Log the queued lines in sequence. Can block on a log handler; one writer at a time."""
-    global _writing
+    global _writer
+    mark = (os.getpid(), object())
     with _lock:
-        if _writing:
+        if _writer_runs():
             return
-        _writing = True
-    while True:
+        _writer = mark
+    try:
+        while True:
+            with _lock:
+                if not _pending:
+                    # Cleared under the same lock as the empty check: a line queued after it
+                    # gets a new writer.
+                    _writer = None
+                    return
+                level, message, args = _pending.popleft()
+            with contextlib.suppress(Exception):
+                logger.log(level, message, *args)
+    finally:
         with _lock:
-            if not _pending:
-                _writing = False
-                return
-            level, message, args = _pending.popleft()
-        with contextlib.suppress(Exception):
-            logger.log(level, message, *args)
+            if _writer is mark:
+                _writer = None
