@@ -219,7 +219,7 @@ class ApiBookkeepingTests(CamelGuardCase):
         self.addCleanup(db.close)
         db.create_session("s-camel", source="cli")
         db.append_message("s-camel", "tool", content=row["content"], tool_name="mcp_shop_buy", tool_call_id="c-buy")
-        resumed = [m for m in db.get_messages_as_conversation("s-camel") if m.get("role") == "tool"][0]
+        resumed = next(m for m in db.get_messages_as_conversation("s-camel") if m.get("role") == "tool")
         self.assertEqual(resumed["content"], row["content"])
         self.assertFalse(any(k.startswith("_camel") for k in resumed))
         self.assertIs(guard_mark_of(resumed), GuardMark.NONE)
