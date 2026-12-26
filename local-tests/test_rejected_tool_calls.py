@@ -95,14 +95,19 @@ class DenyPathTest(unittest.TestCase):
         clear_config_caches()
         self.addCleanup(clear_config_caches)
 
-    def denied_result(self):
+    def denied_result(self, force=False):
         with self.assertRaises(terminal_tool._Rejected) as ctx:
-            terminal_tool._run_approval_guards(DENIED, "local", {}, force=False)
+            terminal_tool._run_approval_guards(DENIED, "local", {}, force=force)
         return ctx.exception.result_json
 
     def test_deny_rule_gives_rejected_status(self):
         payload = json.loads(self.denied_result())
         self.assertEqual(payload["status"], REJECTED_STATUS)
+        self.assertIn("approvals.deny", payload["error"])
+
+    def test_forced_deny_stays_refused_with_the_upstream_blocked_status(self):
+        payload = json.loads(self.denied_result(force=True))
+        self.assertEqual(payload["status"], "blocked")
         self.assertIn("approvals.deny", payload["error"])
 
     def test_deny_summary_says_not_run_and_forbidden(self):

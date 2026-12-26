@@ -1324,7 +1324,8 @@ def _run_approval_guards(command: str, env_type: str, config: dict[str, Any], *,
             f"Command denied: {desc}. "
             "Use the approval prompt to allow it, or rephrase the command."
         )
-        status = "rejected" if approval.get("status") == "rejected" else "blocked"
+        # A forced call reports to its internal caller, not to the model: only the model sees the not-run mark.
+        status = "rejected" if approval.get("status") == "rejected" and not force else "blocked"
         raise _Rejected(_error_json(approval.get("message", fallback_msg), status=status,
                                     **({"user_summary": approval["user_summary"]} if approval.get("user_summary") else {})))
     desc = approval.get("description", "flagged as dangerous")
