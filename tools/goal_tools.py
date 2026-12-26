@@ -27,9 +27,9 @@ def check_goal_tools_enabled() -> bool:
 GOAL_SET_SCHEMA = {
     "name": "goal_set",
     "description": (
-        "Record the goals you are going to work on, each with one falsifiable check of the "
-        "content (evidence, command output, file state) that a judge can examine later. Call it "
-        "before the goal work. An id that already exists is re-scoped; a judge-confirmed id is "
+        "Record the goals you are going to work on, each with one falsifiable check. The check "
+        "examines the content (evidence, command output, file state); a judge examines it later. "
+        "Call it before the goal work. An id that already exists is re-scoped; a judge-confirmed id is "
         "refused. Returns the full item list."
     ),
     "parameters": {
@@ -60,9 +60,10 @@ GOAL_SET_SCHEMA = {
 GOAL_STATUS_SCHEMA = {
     "name": "goal_status",
     "description": (
-        "Read the live goal state: the session goal, its status and turn budget, and every goal "
-        "item with its check, status, last judge verdict and reason, and your last recorded "
-        "progress. Call it when you are unsure what is still open."
+        "Read the live goal state: the session goal and every goal item. You get the session goal "
+        "with its status and turn budget, and every goal item with its check, status, last judge "
+        "verdict and reason, and your last recorded progress. Call it when you are unsure what is "
+        "still open."
     ),
     "parameters": {"type": "object", "properties": {}},
 }
@@ -116,7 +117,7 @@ _CLAIM_CRITERION_ITEM_SCHEMA = {
 GOAL_CLAIM_SCHEMA = {
     "name": "goal_claim",
     "description": (
-        "Submit a structured completion claim for ONE goal item; a judge checks it against the "
+        "Submit a structured completion claim for ONE goal item. A judge checks it against the "
         "item's own check and only the judge marks the item done. The claim needs real evidence: "
         "at least one criterion with an evidence string, or one check with result passed. A failed "
         "check rejects the claim before the judge is asked. goal_id is top-level, not inside claim, "
@@ -250,7 +251,7 @@ def goal_progress(goal_id: str, step: str, next_step: str, evidence: str = "",
 GOAL_DECISION_SCHEMA = {
     "name": "goal_decision",
     "description": (
-        "Record an owner decision a goal is waiting for, with the options and your recommendation, "
+        "Record an owner decision a goal is waiting for. Give the options and your recommendation, "
         "so the loop keeps going with the other goals while this one waits. The goal_id is the item "
         "that waits for the decision; an owner decision is never judged and is listed as waiting."
     ),
@@ -291,7 +292,7 @@ GOAL_BLOCK_SCHEMA = {
 GOAL_WAIT_SCHEMA = {
     "name": "goal_wait",
     "description": (
-        "Park a goal until one wake trigger fires, so the loop keeps going with the other goals. "
+        "Park a goal until one wake trigger fires. The loop keeps going with the other goals. "
         "The goal opens again by itself when the trigger fires; it does not need the owner. Give "
         "exactly one trigger: at (epoch seconds), file (the path exists; optional regex the file "
         "must match), job (a job id whose END line is in the job log) or item (another goal id "
