@@ -1034,7 +1034,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - decision: fork (port of fork-mining finding 13a2ee740bf0; no config key: the nonce only narrows which children are tracked for cleanup; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## Skill index text sanitizing
-- purpose: `_label_visible_entries` cleans each skill name, description and category before it enters the `<available_skills>` block. It removes `<` and `>`, folds invisible characters and line breaks to spaces, drops text that matches a context injection pattern, and clips to `skills.index_desc_limit` (`SKILL_PROMPT_DESC_LIMIT` by default) for descriptions and 80 characters for names. A skill text can no longer close the block or add instructions.
+- purpose: `_label_visible_entries` cleans each skill name, description and category before it enters the `<available_skills>` block. It removes `<` and `>`, folds invisible characters and each character that ends a line (all that `str.splitlines` splits at) to spaces, keeps tabs and no-break spaces in descriptions as word spacing (names and categories fold all whitespace to 1 space), drops text that matches a context injection pattern, and clips to `skills.index_desc_limit` (`SKILL_PROMPT_DESC_LIMIT` by default) for descriptions and 80 characters for names. A skill text can no longer close the block or add instructions.
 - finding: 07b398e07ac3
 - commits: this commit ("fork: sanitize skill index names and descriptions (finding 07b398e07ac3)")
 - files: M agent/prompt_builder.py; A local-tests/test_skill_index_sanitize.py

@@ -118,15 +118,19 @@ def _scan_context_content(content: str, filename: str, *, user_authored: bool = 
 _SKILL_INDEX_MAX_NAME_CHARS = 80
 _SKILL_INDEX_INVISIBLE_CHARS = frozenset(
     "\u200b\u200c\u200d\u2060\ufeff\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+# Spaces and every character str.splitlines() ends a line on; tabs and NBSP are word spacing.
+_SKILL_INDEX_LINE_FOLD_RE = re.compile("[ \n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]+")
 
 
-def _sanitize_skill_index_text(value: object, source: str, *, max_chars: int) -> str:
-    """Single-line, tag-free fragment for the skills index; "" when it matches an injection pattern."""
+def _sanitize_skill_index_text(value: object, source: str, *, max_chars: int, keep_spacing: bool = False) -> str:
+    """Single-line, tag-free fragment for the skills index; "" when it matches an injection pattern.
+    ``keep_spacing`` (descriptions) folds only line ends and spaces, so tabs and NBSP stay as written."""
     raw = str(value or "").strip().strip("'\"")
     if not raw or _scan_context_content(raw, source).startswith("[BLOCKED:"):
         return ""
     cleaned = "".join(" " if ch in _SKILL_INDEX_INVISIBLE_CHARS else ch for ch in raw)
-    cleaned = re.sub(r"\s+", " ", cleaned.replace("<", "").replace(">", "")).strip()
+    fold = _SKILL_INDEX_LINE_FOLD_RE if keep_spacing else re.compile(r"\s+")
+    cleaned = fold.sub(" ", cleaned.replace("<", "").replace(">", "")).strip()
     return cleaned if len(cleaned) <= max_chars else cleaned[: max_chars - 3].rstrip() + "..."
 
 
@@ -1439,7 +1443,7 @@ def _label_visible_entries(visible_entries: list[dict], skills_by_category: dict
         name = _sanitize_skill_index_text(entry["load_name"], f"skill name {entry['load_name']}", max_chars=_SKILL_INDEX_MAX_NAME_CHARS)
         if not name:
             continue
-        desc = _sanitize_skill_index_text(entry.get("description", ""), f"skill description {name}", max_chars=desc_limit)
+        desc = _sanitize_skill_index_text(entry.get("description", ""), f"skill description {name}", max_chars=desc_limit, keep_spacing=True)
         if entry["tier"] == TIER_PROJECT:
             desc = f"[project] {desc}".strip()
         category = _sanitize_skill_index_text(
