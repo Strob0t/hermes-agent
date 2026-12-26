@@ -97,7 +97,7 @@ def _derive_finish_reason(agent: Any, response: Any, messages: Any) -> str:
 def _recover_text_tool_calls(agent: Any, response: Any) -> str | None:
     """Opt-in (agent.recover_text_tool_calls): move ``<tool_call>`` blocks of a chat-completions reply
     that has no native tool calls into ``tool_calls``. Returns the new finish reason, else None."""
-    if agent.api_mode != "chat_completions" or not recover_text_tool_calls_enabled():
+    if not recover_text_tool_calls_enabled() or agent.api_mode != "chat_completions":
         return None
     # validate_response_shape already required a non-empty ``choices`` for chat_completions.
     message = response.choices[0].message
