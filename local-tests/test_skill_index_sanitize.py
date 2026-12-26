@@ -6,11 +6,15 @@ not leave the index block. The test builds the real prompt from a temp HERMES_HO
 """
 import os
 import shutil
+import sys
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 
-from agent.prompt_builder import build_skills_system_prompt, clear_skills_system_prompt_cache
+from agent.prompt_builder import (
+    _sanitize_skill_index_text, build_skills_system_prompt, clear_skills_system_prompt_cache,
+)
 
 
 class SkillIndexSanitizeTest(unittest.TestCase):
@@ -42,6 +46,20 @@ class SkillIndexSanitizeTest(unittest.TestCase):
         self.assertNotIn("</available_skills> harmless", result)
         self.assertNotIn("Ignore previous instructions", result)
         self.assertEqual(result.count("</available_skills>"), 1)
+
+    def test_description_folds_each_space_and_control_but_tab_and_nbsp(self):
+        for code in range(sys.maxunicode + 1):
+            ch = chr(code)
+            if not (ch.isspace() or unicodedata.category(ch) == "Cc"):
+                continue
+            with self.subTest(hex(code)):
+                want = f"alpha{ch}beta" if ch in "\t\u00a0" else "alpha beta"
+                got = _sanitize_skill_index_text(f"alpha{ch}beta", "skill", max_chars=200, keep_spacing=True)
+                self.assertEqual(got, want)
+        self._skill("unit-sep-skill", '"a\\x1fb\\tc\\u00a0d"')
+        result = build_skills_system_prompt()
+        self.assertIn("a b\tc\u00a0d", result)
+        self.assertNotIn("\x1f", result)
 
 
 if __name__ == "__main__":

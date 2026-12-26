@@ -118,18 +118,19 @@ def _scan_context_content(content: str, filename: str, *, user_authored: bool = 
 _SKILL_INDEX_MAX_NAME_CHARS = 80
 _SKILL_INDEX_INVISIBLE_CHARS = frozenset(
     "\u200b\u200c\u200d\u2060\ufeff\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
-# Spaces and every character str.splitlines() ends a line on; tabs and NBSP are word spacing.
-_SKILL_INDEX_LINE_FOLD_RE = re.compile("[ \n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]+")
+# Every whitespace and C0/C1 control character; tabs and NBSP are word spacing in descriptions.
+_SKILL_INDEX_LINE_FOLD_RE = re.compile("(?:[^\\S\t\u00a0]|[\x00-\x08\x0e-\x1f\x7f-\x9f])+")
+_SKILL_INDEX_SPACE_FOLD_RE = re.compile("[\\s\x00-\x1f\x7f-\x9f]+")
 
 
 def _sanitize_skill_index_text(value: object, source: str, *, max_chars: int, keep_spacing: bool = False) -> str:
     """Single-line, tag-free fragment for the skills index; "" when it matches an injection pattern.
-    ``keep_spacing`` (descriptions) folds only line ends and spaces, so tabs and NBSP stay as written."""
+    ``keep_spacing`` (descriptions) keeps tabs and NBSP as written; other whitespace and controls fold."""
     raw = str(value or "").strip().strip("'\"")
     if not raw or _scan_context_content(raw, source).startswith("[BLOCKED:"):
         return ""
     cleaned = "".join(" " if ch in _SKILL_INDEX_INVISIBLE_CHARS else ch for ch in raw)
-    fold = _SKILL_INDEX_LINE_FOLD_RE if keep_spacing else re.compile(r"\s+")
+    fold = _SKILL_INDEX_LINE_FOLD_RE if keep_spacing else _SKILL_INDEX_SPACE_FOLD_RE
     cleaned = fold.sub(" ", cleaned.replace("<", "").replace(">", "")).strip()
     return cleaned if len(cleaned) <= max_chars else cleaned[: max_chars - 3].rstrip() + "..."
 
