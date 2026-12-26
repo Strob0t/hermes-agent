@@ -1385,8 +1385,14 @@ class GatewayInboundMixin(
             event._goal_hook_text = event.text or ""  # ty: ignore[unresolved-attribute]  # transient, like _stop_epoch
         else:
             applied, seen._goal_hook_text = seen._goal_hook_text, seen.text or ""
-            # A caption merge strips the joined text. Without the applied text in front, all of it counts.
-            merged = (seen.text or "").strip().removeprefix(applied.strip()).strip()
+            # A caption merge strips the joined text, a plugin rewrite can put a prefix on its first line;
+            # merges only append after a line break. Without the applied text found so, all of it counts.
+            text, applied = (seen.text or "").strip(), applied.strip()
+            at = text.find(applied)
+            end = at + len(applied)
+            if applied and at >= 0 and "\n" not in text[:at] and text[end:end + 1] in ("", "\n"):
+                text = text[end:]
+            merged = text.strip()
             if not merged:
                 return
             event = dataclasses.replace(event, text=merged)

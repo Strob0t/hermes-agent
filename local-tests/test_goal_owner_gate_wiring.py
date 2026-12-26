@@ -602,6 +602,23 @@ class TestGatewaySessionLimit(_HomeCase):
 
         assert [text.strip() for text in texts] == ["go", "stop, wait"]
 
+    def test_a_parked_text_that_a_plugin_prefixes_in_place_reaches_the_hook_only_once(self):
+        parked, texts = self._park_text(" go")
+        parked.text = "[irc] " + parked.text  # the in-place rewrite of a busy-observed event
+
+        assert self._run() == "answer"
+
+        assert texts == [" go"]
+
+    def test_owner_text_merged_into_a_parked_text_that_a_plugin_prefixes_in_place_reaches_the_hook_alone(self):
+        parked, texts = self._park_text("go")
+        self._merge_photo(parked, "stop, wait")
+        parked.text = "[irc] " + parked.text
+
+        assert self._run() == "answer"
+
+        assert texts == ["go", "stop, wait"]
+
     def test_an_owner_message_during_the_judge_stops_the_continuation_that_the_judge_queues(self):
         _config(self.home, True)
         goals.GoalManager(session_id=SID).set("write the report")
