@@ -9,7 +9,11 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from agent.context_compressor import _INFLIGHT_TASK_REPLAY_HEADER, ContextCompressor
-from session_rules.turns import _CODEX_INCOMPLETE_NUDGE
+from session_rules.turns import (
+    _CODEX_INCOMPLETE_NUDGE, _LENGTH_CONTINUATION_DROPPED_TOOLS_PREFIX, _LENGTH_CONTINUATION_NETWORK_STUB,
+    _LENGTH_CONTINUATION_OUTPUT_LIMIT, HOOK_WAKE_PREFIX,
+)
+from tools.todo_tool import TODO_INJECTION_FOOTER, TODO_INJECTION_HEADER
 
 OLD_ASK = "OLD_ASK_check_the_first_service"
 OLD_ANSWER = "The first service is checked."
@@ -130,6 +134,45 @@ class InflightTest(unittest.TestCase):
         rows = [{"role": "user", "content": OLD_ASK}, *tools(1), {"role": "assistant", "content": OLD_ANSWER},
                 notice(), *tools(2, 1)]
         self.assertIsNone(ContextCompressor._find_inflight_user_task(rows))
+
+
+# Rows the runtime writes only to continue the same turn: the text before them is interim.
+CONTINUATION_ROWS = {
+    "output limit": {"role": "user", "content": _LENGTH_CONTINUATION_OUTPUT_LIMIT},
+    "network stub": {"role": "user", "content": _LENGTH_CONTINUATION_NETWORK_STUB},
+    "dropped tools": {"role": "user", "content": _LENGTH_CONTINUATION_DROPPED_TOOLS_PREFIX + "(write_file) was too large]"},
+    "codex incomplete": {"role": "user", "content": _CODEX_INCOMPLETE_NUDGE},
+    **{flag: {"role": "user", "content": "Continue.", flag: True} for flag in (
+        "_empty_recovery_synthetic", "_verification_stop_synthetic", "_pre_verify_synthetic",
+        "_dropped_toolcall_nudge", "_kanban_stop_synthetic")},
+}
+# Rows that can follow a finished answer: notices of new work and compaction's task-list snapshot.
+NEW_WORK_ROWS = {
+    "background exit": {"role": "user", "content": "[IMPORTANT: Background process proc_1 exited with code 0.\nOutput: ok]"},
+    "watch match": {"role": "user", "content": '[IMPORTANT: Background process proc_1 matched watch pattern "ERR".\nMatched output:\nERR]'},
+    "hook wake": {"role": "user", "content": f"{HOOK_WAKE_PREFIX} Output abc. The async_rewake hook exited 2.]"},
+    "internal notice": {**notice(), "content": "[IMPORTANT: Background process proc_1 exited with code 0.]"},
+    "todo header": {"role": "user", "content": f"{TODO_INJECTION_HEADER}\n- [ ] one\n{TODO_INJECTION_FOOTER}"},
+    "_todo_snapshot_synthetic": {"role": "user", "content": "tasks", "_todo_snapshot_synthetic": True},
+}
+
+
+class TurnEndRowTest(unittest.TestCase):
+    def test_text_before_a_continuation_row_keeps_the_task_inflight(self):
+        for name, row in CONTINUATION_ROWS.items():
+            for tail in ([], tools(1, 1)):
+                with self.subTest(name, tool_round=bool(tail)):
+                    ask = {"role": "user", "content": OLD_ASK}
+                    rows = [ask, *tools(1), {"role": "assistant", "content": "Still working"}, dict(row), *tail]
+                    self.assertIs(ContextCompressor._find_inflight_user_task(rows), ask)
+
+    def test_final_answer_before_a_new_work_row_stays_finished(self):
+        for name, row in NEW_WORK_ROWS.items():
+            for tail in ([], tools(1, 1)):
+                with self.subTest(name, tool_round=bool(tail)):
+                    rows = [{"role": "user", "content": OLD_ASK}, *tools(1),
+                            {"role": "assistant", "content": OLD_ANSWER}, dict(row), *tail]
+                    self.assertIsNone(ContextCompressor._find_inflight_user_task(rows))
 
 
 class CompressTest(unittest.TestCase):

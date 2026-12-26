@@ -14,7 +14,7 @@ from typing import Any
 
 from agent.message_metadata import MERGED_TURN_PREFIX
 from gateway.message_timestamps import strip_leading_message_timestamps
-from session_rules.turns import HOOK_WAKE_PREFIX
+from session_rules.turns import _CODEX_INCOMPLETE_NUDGE, HOOK_WAKE_PREFIX
 from tools.todo_tool import TODO_INJECTION_FOOTER, TODO_INJECTION_HEADER
 
 _SYNTHETIC_USER_PREFIXES = (
@@ -53,6 +53,20 @@ def is_user_role_scaffolding(message: dict) -> bool:
         return True
     text = _message_text(message).strip()
     return text.startswith(_SYNTHETIC_USER_PREFIXES) or _TODO_HEADER_LINE.match(text) is not None
+
+
+# Written only inside a running turn to make the model go on with it. Notices, hook wakes and the
+# task-list snapshot are not here: they can follow a finished answer.
+_CONTINUATION_PREFIXES = _SYNTHETIC_USER_PREFIXES[:3]
+_CONTINUATION_FLAGS = tuple(f for f in _SYNTHETIC_USER_FLAGS if f != "_todo_snapshot_synthetic")
+
+
+def is_turn_continuation_nudge(message: dict) -> bool:
+    """A user-role row the runtime appends only to continue the same turn (length, network, stop-gate nudges)."""
+    if any(message.get(f) for f in _CONTINUATION_FLAGS):
+        return True
+    text = _message_text(message).strip()
+    return text.startswith(_CONTINUATION_PREFIXES) or text == _CODEX_INCOMPLETE_NUDGE
 
 
 # A footer closes the block only on a line of its own, and ``close_todo_snapshot`` indents any such

@@ -45,7 +45,7 @@ from agent.context_compressor_evidence import SummaryEvidenceMixin, fallback_inj
 from agent.context_compressor_sampling import SummaryInputSamplingMixin
 from agent.context_compressor_prompt_rules import EPISTEMIC_STANCE_RULE, UNVERIFIED_HYPOTHESES_SECTION, _today_for_prompt
 from agent.context_compressor_typed_input import TYPED_TURNS_POINTER, typed_summary_messages
-from agent.conversation_compression_scaffolding import HOOK_WAKE_PREFIX, is_user_role_scaffolding
+from agent.conversation_compression_scaffolding import HOOK_WAKE_PREFIX, is_turn_continuation_nudge, is_user_role_scaffolding
 from agent.context_compressor_tail import (
     demote_stale_tail_tools, lean_tail_budget, is_demoted_stub, skill_view_names_by_call_id, tail_cut_pricer,
     elide_keeping_skill_safety_rule, with_skill_safety_rule, without_skill_safety_rule, tail_cut_progress_floor,
@@ -4485,13 +4485,13 @@ Write only the summary body. Do not include any preamble or prefix."""
     @staticmethod
     def _turn_ended_at(messages: list[dict[str, Any]], idx: int) -> bool:
         """The turn stopped at the text reply ``messages[idx]``: nothing follows it but tool results, or the next
-        row is a user-role row that starts new work (a notice, an async result, a new turn), not a nudge."""
+        row is a user-role row that is not a same-turn nudge (a notice or a task-list snapshot can follow an answer)."""
         for msg in messages[idx + 1:]:
             if not isinstance(msg, dict) or msg.get("role") == "tool":
                 continue
             if msg.get("role") != "user":
                 return False
-            return not is_user_role_scaffolding(msg) and _content_text_for_contains(msg.get("content")).strip() != _turns._CODEX_INCOMPLETE_NUDGE
+            return not is_turn_continuation_nudge(msg)
         return True
 
     def _reappend_inflight_user_task(
