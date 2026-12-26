@@ -4467,18 +4467,32 @@ Write only the summary body. Do not include any preamble or prefix."""
             return None
 
         # local patch: a final answer anywhere after the ask finishes it, also when a notice or its tool
-        # round follows (upstream scanned only the transcript end); a provisional verify answer does not
-        for msg in messages[last_user_idx + 1:]:
+        # round follows (upstream scanned only the transcript end); a provisional verify answer and an
+        # interim text the same turn continued after do not
+        for idx in range(last_user_idx + 1, len(messages)):
+            msg = messages[idx]
             if not isinstance(msg, dict) or msg.get("role") != "assistant":
                 continue
             if msg.get("tool_calls") or msg.get("finish_reason") in {"verification_required", "verify_hook_continue"}:
                 continue
-            if _content_text_for_contains(msg.get("content")).strip():
+            if _content_text_for_contains(msg.get("content")).strip() and cls._turn_ended_at(messages, idx):
                 # Final answer already delivered — replaying the ask would
                 # hand the model finished work as a fresh instruction.
                 return None
             # Empty assistant row (a bare reasoning/stub turn): keep looking.
         return messages[last_user_idx]
+
+    @staticmethod
+    def _turn_ended_at(messages: list[dict[str, Any]], idx: int) -> bool:
+        """The turn stopped at the text reply ``messages[idx]``: nothing follows it but tool results, or the next
+        row is a user-role row that starts new work (a notice, an async result, a new turn), not a nudge."""
+        for msg in messages[idx + 1:]:
+            if not isinstance(msg, dict) or msg.get("role") == "tool":
+                continue
+            if msg.get("role") != "user":
+                return False
+            return not is_user_role_scaffolding(msg) and _content_text_for_contains(msg.get("content")).strip() != _turns._CODEX_INCOMPLETE_NUDGE
+        return True
 
     def _reappend_inflight_user_task(
         self,

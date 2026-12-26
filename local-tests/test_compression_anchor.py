@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from agent.context_compressor import _INFLIGHT_TASK_REPLAY_HEADER, ContextCompressor
+from session_rules.turns import _CODEX_INCOMPLETE_NUDGE
 
 OLD_ASK = "OLD_ASK_check_the_first_service"
 OLD_ANSWER = "The first service is checked."
@@ -106,6 +107,28 @@ class InflightTest(unittest.TestCase):
 
     def test_finished_turn_is_not_inflight(self):
         rows = [{"role": "user", "content": OLD_ASK}, *tools(2), {"role": "assistant", "content": OLD_ANSWER}]
+        self.assertIsNone(ContextCompressor._find_inflight_user_task(rows))
+
+    def test_interim_text_before_a_tool_round_keeps_the_task_inflight(self):
+        ask = {"role": "user", "content": OLD_ASK}
+        rows = [ask, *tools(1), {"role": "assistant", "content": "Still working"}, *tools(2, 1)]
+        self.assertIs(ContextCompressor._find_inflight_user_task(rows), ask)
+
+    def test_interim_text_before_a_nudge_keeps_the_task_inflight(self):
+        ask = {"role": "user", "content": OLD_ASK}
+        rows = [ask, *tools(1), {"role": "assistant", "content": "Still working"},
+                {"role": "user", "content": _CODEX_INCOMPLETE_NUDGE}, *tools(1, 1)]
+        self.assertIs(ContextCompressor._find_inflight_user_task(rows), ask)
+
+    def test_two_interim_texts_keep_the_task_inflight(self):
+        ask = {"role": "user", "content": OLD_ASK}
+        rows = [ask, {"role": "assistant", "content": "Still working"}, *tools(1),
+                {"role": "assistant", "content": "Almost there"}, *tools(1, 1)]
+        self.assertIs(ContextCompressor._find_inflight_user_task(rows), ask)
+
+    def test_final_answer_after_tools_then_a_notice_round_stays_finished(self):
+        rows = [{"role": "user", "content": OLD_ASK}, *tools(1), {"role": "assistant", "content": OLD_ANSWER},
+                notice(), *tools(2, 1)]
         self.assertIsNone(ContextCompressor._find_inflight_user_task(rows))
 
 
