@@ -288,7 +288,8 @@ def validate_tool_calls(  # health: allow CC -- fork branches over the target; s
             # Don't add anything to messages, just retry the API call
             return _verdict("continue")
         agent._invalid_json_retries = 0  # Reset for next attempt
-        if getattr(agent, "_malformed_args_recoveries", 0) >= _MAX_MALFORMED_ARGS_RECOVERIES:
+        recoveries = getattr(agent, "_malformed_args_recoveries", 0)
+        if recoveries >= _MAX_MALFORMED_ARGS_RECOVERIES:
             # The model had its error results twice and still cannot produce a JSON object:
             # end the turn with a typed failure, not a loop until the iteration budget is gone.
             agent._flush_status_buffer()
@@ -303,7 +304,7 @@ def validate_tool_calls(  # health: allow CC -- fork branches over the target; s
                 agent, messages, conversation_history, api_call_count,
                 site_copy("malformed_tool_call", model=agent.model), "malformed_tool_call", False,
             ))
-        agent._malformed_args_recoveries = getattr(agent, "_malformed_args_recoveries", 0) + 1
+        agent._malformed_args_recoveries = recoveries + 1
         # Instead of returning partial, inject tool error results so the model can recover.
         # Using tool results (not user messages) preserves role alternation.
         agent._buffer_vprint("⚠️  Injecting recovery tool results for invalid JSON...")

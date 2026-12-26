@@ -99,11 +99,11 @@ def _recover_text_tool_calls(agent: Any, response: Any) -> str | None:
     that has no native tool calls into ``tool_calls``. Returns the new finish reason, else None."""
     if agent.api_mode != "chat_completions" or not recover_text_tool_calls_enabled():
         return None
-    choices = getattr(response, "choices", None)
-    message = getattr(choices[0], "message", None) if choices else None
-    if message is None or getattr(message, "tool_calls", None):
+    # validate_response_shape already required a non-empty ``choices`` for chat_completions.
+    message = response.choices[0].message
+    if message is None or message.tool_calls:
         return None
-    calls, cleaned = recover_tool_calls(getattr(message, "content", None), agent.valid_tool_names)
+    calls, cleaned = recover_tool_calls(message.content, agent.valid_tool_names)
     if not calls:
         return None
     message.tool_calls = calls

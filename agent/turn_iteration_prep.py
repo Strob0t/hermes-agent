@@ -45,7 +45,7 @@ def _wait_rate_limit_cooldown(agent: Any, wait_s: float) -> bool:
     """Sleep ``wait_s`` in 0.2 s steps; return False at once when an interrupt is requested."""
     wake_at = time.monotonic() + wait_s
     while True:
-        if getattr(agent, "_interrupt_requested", False):
+        if agent._interrupt_requested:
             return False
         remaining = wake_at - time.monotonic()
         if remaining <= 0:
@@ -575,8 +575,8 @@ def apply_retry_restarts(
             # Opt-in, one grant per turn: a short armed rate-limit cooldown is waited out once,
             # then the primary is restored and the iteration re-issued (the manual remedy is
             # "send continue"). A second rate limit in the same turn ends the turn as before.
-            cooldown_s = (getattr(agent, "_rate_limited_until", 0) or 0) - time.monotonic()
-            limit_s = rate_limit_tail_wait_seconds() if not _rate_limit_tail_wait_used and cooldown_s > 0 else 0.0
+            limit_s = 0.0 if _rate_limit_tail_wait_used else rate_limit_tail_wait_seconds()
+            cooldown_s = (agent._rate_limited_until or 0) - time.monotonic() if limit_s > 0 else 0.0
             if 0 < cooldown_s <= limit_s:
                 _rate_limit_tail_wait_used = True
                 logger.info(

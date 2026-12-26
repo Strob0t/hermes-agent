@@ -109,8 +109,8 @@ def _verification_turn_has_evidence(messages: Any, user_message: Any) -> bool:
         if not (isinstance(msg, dict) and msg.get("role") == "assistant"):
             continue
         for call in msg.get("tool_calls") or ():
-            fn = call.get("function") if isinstance(call, dict) else getattr(call, "function", None)
-            name = fn.get("name") if isinstance(fn, dict) else getattr(fn, "name", None)
+            fn = call.get("function") if isinstance(call, dict) else call.function
+            name = fn.get("name") if isinstance(fn, dict) else (None if fn is None else fn.name)
             if name and name not in _VERIFICATION_NON_EVIDENCE_TOOLS:
                 return True
     return False
@@ -120,9 +120,9 @@ def _verification_gate_nudge(agent: Any, user_message: Any, messages: Any) -> bo
     """True once per turn when the gate is on, the prompt asks for evidence, the turn made no
     substantive tool call and a substantive tool exists."""
     return bool(
-        getattr(agent, "verification_gate", False) is True
-        and not getattr(agent, "_verification_gate_retried", False)
-        and any(n not in _VERIFICATION_NON_EVIDENCE_TOOLS for n in (agent.valid_tool_names or ()))
+        any(n not in _VERIFICATION_NON_EVIDENCE_TOOLS for n in (agent.valid_tool_names or ()))
+        and agent.verification_gate is True
+        and not agent._verification_gate_retried
         and _verification_prompt_needs_evidence(user_message)
         and not _verification_turn_has_evidence(messages, user_message)
     )
@@ -141,9 +141,9 @@ def _is_post_tool_placeholder(agent: Any, text: str, messages: Any) -> bool:
     """Short progress-only reply right after tool rows, not yet nudged this turn, key on."""
     clean = (text or "").strip()
     return (
-        not getattr(agent, "_post_tool_placeholder_retried", False)
-        and len(clean) < 120
+        len(clean) < 120
         and any(isinstance(m, dict) and m.get("role") == "tool" for m in (messages or [])[-6:])
+        and not agent._post_tool_placeholder_retried
         and bool(_POST_TOOL_PLACEHOLDER_RE.match(clean))
         and _post_tool_placeholder_nudge_enabled()
     )
@@ -152,8 +152,8 @@ def _is_post_tool_placeholder(agent: Any, text: str, messages: Any) -> bool:
 def _false_stop_nudge(agent: Any, text: str, messages: Any) -> bool:
     """Opt-in (agent.false_stop_detection): text that announces a next action after a tool round."""
     return bool(
-        build_false_stop_nudge(text, messages, getattr(agent, "_false_stop_nudges", 0))
-        and false_stop_detection_enabled()
+        false_stop_detection_enabled()
+        and build_false_stop_nudge(text, messages, agent._false_stop_nudges)
     )
 
 
@@ -478,7 +478,7 @@ def finish_text_response(  # health: allow CC -- fork branches over the target; 
             codex_ack_continuations += 1
             logger.info("Verification gate: no-tool final answer to an evidence prompt — nudging once")
         elif _continuation_kind == "false_stop":
-            agent._false_stop_nudges = getattr(agent, "_false_stop_nudges", 0) + 1
+            agent._false_stop_nudges += 1
             logger.info(
                 "False stop after a tool round (%r) — nudging model to make the call (%d/%d)",
                 _stall_text.strip()[:80], agent._false_stop_nudges, MAX_FALSE_STOP_NUDGES,

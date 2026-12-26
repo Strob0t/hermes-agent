@@ -100,8 +100,8 @@ def _pre_stop_nudge(agent, final_response, attempt: int) -> Optional[str]:
 
         if has_hook("pre_stop") and attempt < max_stop_continuations():
             return get_pre_stop_continue_message(
-                session_id=getattr(agent, "session_id", None) or "",
-                platform=getattr(agent, "platform", "") or "",
+                session_id=agent.session_id or "",
+                platform=agent.platform or "",
                 attempt=attempt, final_response=final_response,
                 conversation_id=_conversation_id_safe(agent),
             )
