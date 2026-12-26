@@ -236,6 +236,15 @@ async def pre_turn_step_guard(runner, event, source, quick_key: str):
         step.reply = _ended_setup_reply(runner, event, source, ended, None)
 
 
+async def run_owner_step(runner, owner_event, event, source, quick_key: str) -> PreTurnStep:
+    """The goals.owner_gate hook for ``owner_event`` under ``pre_turn_step_guard``; no event, no step."""
+    if owner_event is None:
+        return PreTurnStep()
+    async with pre_turn_step_guard(runner, event, source, quick_key) as step:
+        await runner._hm_apply_owner_message(owner_event)
+    return step
+
+
 def pending_setup_busy_notice(runner, session_key: str, source) -> Optional[str]:
     """Visible busy ack for a follow-up queued behind a turn still in setup (the in-process busy
     path and the durable FIFO's admission alike). Fresh setup stays silent (the historical

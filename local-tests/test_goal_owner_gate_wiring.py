@@ -244,9 +244,13 @@ class TestGatewayInbound(_HomeCase):
         assert "_owner_event = None if is_internal or event.get_command() else event" in src
         turn = src.index("_agent_result = await self._handle_message_with_agent(")
         assert src.index(call) < turn
-        # The helper that holds the call is itself called in _handle_message, before the turn.
-        site = "await self._hm_apply_owner_message(_owner_event)"
+        # The helper that holds the call is itself called in _handle_message, before the turn,
+        # through the owner step of the setup guard.
+        site = "await run_owner_step(self, _owner_event, "
         assert src.index("async def _handle_message(") < src.index(site) < turn
+        guard = _source("gateway/run_turn_setup_guard.py")
+        step = guard.index("async def run_owner_step(")
+        assert step < guard.index("await runner._hm_apply_owner_message(owner_event)", step)
 
     def test_owner_go_reaches_the_manager(self):
         _config(self.home, True)
