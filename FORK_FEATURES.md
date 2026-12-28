@@ -1025,13 +1025,13 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - decision: fork (port of fork-mining finding 5b463ffa9fdc; no config key: the wait is bounded at 5 s and only runs after an interrupt; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
 
 ## MCP stdio child ownership by launch nonce
-- purpose: Each stdio MCP launch puts a random nonce in the child env (`HERMES_MCP_SPAWN_ID`). `_filter_mcp_children` adopts a new child PID only if its env holds this nonce, so a concurrent cron, terminal or other MCP child is never owned (and never killed at teardown). If `psutil` is missing or the child env cannot be read, the child is not owned (fails closed). Callers without a nonce keep the old behaviour.
+- purpose: Each stdio MCP launch puts a random nonce in the child env (`_STDIO_SPAWN_ID` = `HERMES_MCP_SPAWN_ID`, `tools/mcp/runtime.py`). `_stdio_spawn_pids` (called in `tools/mcp/connection.py`) adopts a new child PID only if its env holds this nonce, so a concurrent cron, terminal or other MCP child is never owned (and never killed at teardown). If `psutil` is missing or the child env cannot be read, the child is not owned (fails closed).
 - finding: 13a2ee740bf0
 - commits: this commit ("fork: per-launch nonce proves MCP stdio child ownership (finding 13a2ee740bf0)")
-- files: M tools/mcp/runtime.py; M tools/mcp/connection.py; M tests/hermes_cli/test_process_identity_supervisor.py; A local-tests/test_mcp_stdio_child_ownership.py
+- files: M tools/mcp/runtime.py; M tools/mcp/connection.py; A local-tests/test_mcp_stdio_child_ownership.py
 - tests: local-tests/test_mcp_stdio_child_ownership.py
 - keywords: mcp, stdio, child pid, nonce, spawn id, psutil
-- decision: fork (port of fork-mining finding 13a2ee740bf0; no config key: the nonce only narrows which children are tracked for cleanup; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
+- decision: upstream (merge v1.1.2: upstream 68739659a14 "claim only tagged stdio children" gives the same function with `_STDIO_SPAWN_ID` and `_stdio_spawn_pids` in `tools/mcp/runtime.py` and `tools/mcp/connection.py`; the fork `_filter_mcp_children` is gone; the fork test local-tests/test_mcp_stdio_child_ownership.py now tests the upstream code)
 
 ## Skill index text sanitizing
 - purpose: `_label_visible_entries` cleans each skill name, description and category before it enters the `<available_skills>` block. It removes `<` and `>`, folds invisible characters and each character that ends a line (all that `str.splitlines` splits at) to spaces, keeps tabs and no-break spaces in descriptions as word spacing (names and categories fold all whitespace to 1 space), drops text that matches a context injection pattern, and clips to `skills.index_desc_limit` (`SKILL_PROMPT_DESC_LIMIT` by default) for descriptions and 80 characters for names. A skill text can no longer close the block or add instructions.
