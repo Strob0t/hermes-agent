@@ -396,11 +396,11 @@ class TestManagerOnlyMutations:
 
         stale = {"text": "For the old goal", "expected_title": "Finish the desktop control card"}
         assert "error" in _call(server, "session.control", session_id=sid, action="subgoal.add", args=stale)
-        assert load_goal(key).subgoals == ["Kept"]
+        assert [s.text for s in load_goal(key).subgoals] == ["Kept"]
 
         current = {"text": "For this goal", "expected_title": "Replacement goal"}
         assert "error" not in _call(server, "session.control", session_id=sid, action="subgoal.add", args=current)
-        assert load_goal(key).subgoals == ["Kept", "For this goal"]
+        assert [s.text for s in load_goal(key).subgoals] == ["Kept", "For this goal"]
 
     def test_goal_round_refuses_a_same_title_replacement_and_older_clients_still_work(self, server, session, monkeypatch):
         """``expected_created_at`` tells a same-text replacement apart; clients without it are unchanged."""
@@ -415,7 +415,7 @@ class TestManagerOnlyMutations:
         assert "error" in _call(server, "session.control", session_id=sid, action="subgoal.add", args=stale)
         assert "error" in _call(server, "session.control", session_id=sid, action="goal.edit",
                                 args={**stale, "text": "Ship it again"})
-        assert load_goal(key).subgoals == [] and load_goal(key).goal == "Ship it"
+        assert [s.text for s in load_goal(key).subgoals] == [] and load_goal(key).goal == "Ship it"
 
         # Through real dispatch (contract admission included), not only the handler table.
         def wire(action, args):
@@ -429,7 +429,7 @@ class TestManagerOnlyMutations:
         assert wire("subgoal.add", {**same, "expected_created_by": 1})["error"]["code"] == 4000
         older = {"text": "older client", "expected_title": "Ship it"}
         assert "error" not in _call(server, "session.control", session_id=sid, action="subgoal.add", args=older)
-        assert load_goal(key).subgoals == ["now", "older client"] and load_goal(key).created_at == created
+        assert [s.text for s in load_goal(key).subgoals] == ["now", "older client"] and load_goal(key).created_at == created
 
     def test_subgoal_requires_a_goal_and_valid_arguments_without_dispatch(self, server, session, monkeypatch):
         sid, key, _ = session
