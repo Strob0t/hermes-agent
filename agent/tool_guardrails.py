@@ -556,7 +556,7 @@ class ToolCallGuardrailController:
     ) -> ToolGuardrailDecision | None:
         """Count consecutive identical results across tools/args; any other or untracked result resets the streak."""
         text = _repetition_text(result) if result else ""
-        tracked = bool(text) and not self._is_repetition_exempt(tool_name, args) and (
+        tracked = bool(text) and not is_user_decline(result) and not self._is_repetition_exempt(tool_name, args) and (
             len(text) >= self.config.repeated_result_min_chars
             or (tool_name not in PROGRESS_RESET_TOOL_NAMES and _is_empty_success_envelope(result))
         )

@@ -97,6 +97,15 @@ class RepeatedResultPollerExemptTest(unittest.TestCase):
         self.assertNotIn("repeated_result_halt", codes)
 
 
+class RepeatedResultUserDeclineTest(unittest.TestCase):
+    def test_equal_declined_results_allow_and_equal_other_results_warn(self):
+        message = "The user declined this scheduled job on the approval card. " * 8
+        declined = '{"declined": true, "message": "' + message + '"}'
+        other = '{"declined": false, "message": "' + message + '"}'
+        self.assertEqual([a for a, _ in run_calls(controller(), varied_fetches(4, declined))], ["allow"] * 4)
+        self.assertEqual(run_calls(controller(), varied_fetches(4, other))[3], ("warn", "repeated_result_warning"))
+
+
 class RepeatedResultDifferentResultsTest(unittest.TestCase):
     def test_different_results_do_not_trigger(self):
         ctrl = controller()
