@@ -38,13 +38,14 @@ async def _authority(tmp_path, monkeypatch, answer):
     from gateway.session import SessionSource, SessionStore
     from gateway.session_authority import LiveSession, initialize_session_authority
     from persistence.conversation.sessions import NewSession
+    from persistence.core.identity import SessionId
 
     monkeypatch.setenv('HERMES_HOME', str(tmp_path))
     store = SessionStore(tmp_path / 'sessions', GatewayConfig())
     runner = SimpleNamespace(_session_db=store.persistence, session_store=store, _draining=False,
                              _handle_message=answer, _adapter_for_source=lambda source: None)
     authority = await initialize_session_authority(runner, profile_id='p', instance_id='owner')
-    authority.persistence.sessions.create(NewSession(session_id='s', source='telegram'))
+    authority.persistence.sessions.create(NewSession(session_id=SessionId('s'), source='telegram'))
     authority.sessions['s'] = LiveSession(SessionSource(platform=Platform.TELEGRAM, chat_id='c'), 's')
     return authority
 

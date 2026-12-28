@@ -822,6 +822,7 @@ class SummaryGenerationMixin:
     """Summary LLM dispatch, prompt assembly, static fallback, and failure classification."""
 
     if TYPE_CHECKING:
+        _SUMMARY_INPUT_MAX_CHARS: int
         _apply_summary_route: Any
         _bound_summary_input: Any
         _clear_compression_failure_cooldown: Any

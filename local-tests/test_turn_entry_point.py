@@ -18,7 +18,7 @@ class _Provider(BaseHTTPRequestHandler):
 
     seen = []
 
-    def log_message(self, *args):
+    def log_message(self, format, *args):
         pass
 
     def do_GET(self):
