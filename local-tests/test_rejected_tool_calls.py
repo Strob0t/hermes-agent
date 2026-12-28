@@ -24,9 +24,9 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from hermes_cli import config as config_mod
-from agent.compression_marker import elide
+from agent.compaction.stubs import elide
 from agent.context_compressor import _TOOL_RESULT_SUMMARIZERS, _summarize_tool_result
-from agent.context_compressor_prune import fallback_tool_action
+from agent.compaction.stubs import fallback_tool_action
 from agent.compaction.assembly import _orphan_recovery, _INTERRUPTED_NOTICES, sanitize_replay_history
 from agent.tool_dispatch_evidence import refuse_unrecorded_dispatch
 from agent.tool_dispatch_helpers import _pruned_arguments_block, make_tool_result_message

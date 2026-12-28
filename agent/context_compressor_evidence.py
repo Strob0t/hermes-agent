@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from agent.compression_marker import ELISION_MARKER_MAX_LEN, elide_middle
+from agent.compaction.stubs import ELISION_MARKER_MAX_LEN, elide_middle
 
 
 _EVIDENCE_RECORD_MAX_CHARS = 2_000
