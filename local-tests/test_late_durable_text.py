@@ -1,7 +1,7 @@
 """The durable turn text is read only when the wire text does not match a row."""
 from types import SimpleNamespace
 
-from agent.turn_context_compaction import _reanchor, late_durable_text
+from agent.compaction.turn.preflight_flow import _reanchor, late_durable_text
 from agent.turn_iteration_prep import _anchors_current_turn
 
 

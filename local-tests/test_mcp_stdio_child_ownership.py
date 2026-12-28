@@ -27,7 +27,7 @@ def test_stdio_connection_does_not_adopt_a_concurrent_child(monkeypatch, other_o
         async with real_stdio(params, errlog=errlog) as streams:
             env = dict(os.environ)
             if other_owner is not None:
-                env[runtime._STDIO_SPAWN_TOKEN_ENV] = other_owner
+                env[runtime._STDIO_SPAWN_ID] = other_owner
             bystanders.append(await asyncio.to_thread(
                 subprocess.Popen, _CHILD, stdin=subprocess.PIPE, start_new_session=True, env=env))
             yield streams
@@ -58,4 +58,5 @@ def test_spawn_identity_read_failure_never_grants_cleanup_ownership(monkeypatch)
             raise psutil.AccessDenied(123)
 
     monkeypatch.setattr(psutil, "Process", lambda _pid: UnreadableProcess())
-    assert runtime._filter_mcp_children({123}, spawn_token="this-connection") == set()
+    monkeypatch.setattr(runtime, "_snapshot_child_pids", lambda: {123})
+    assert runtime._stdio_spawn_pids(set(), "this-connection") == set()

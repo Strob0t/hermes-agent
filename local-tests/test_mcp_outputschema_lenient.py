@@ -1,4 +1,4 @@
-"""Tests of the lenient MCP outputSchema revalidation (tools/mcp_tool_structured_output.py).
+"""Tests of the lenient MCP outputSchema revalidation (tools/mcp/structured_output.py).
 
 The mcp SDK ``ClientSession.call_tool`` revalidates each non-error result against the tool's
 declared ``outputSchema`` and raises ``RuntimeError`` when ``structuredContent`` is missing or does
@@ -6,7 +6,7 @@ not conform. The patch makes ``MCPServerTask._serve_session`` shadow the session
 before negotiation: for a tool with a declared schema, a mismatch logs one WARNING per
 (server, tool) and the result comes back with its content. The tests show:
  - the installed SDK still has the internals that the hook depends on (``_tool_output_schemas``
-   and the ``validate_tool_result`` / ``_validate_tool_result`` method);
+   and the async ``validate_tool_result`` method);
  - after ``_serve_session``, a result that does not match its outputSchema (wrong type, or no
    structuredContent) is served with its content instead of a raised error, with 1 WARNING;
  - a result that matches its outputSchema is returned unchanged.
@@ -83,13 +83,12 @@ class SdkInternalsTest(unittest.TestCase):
             async with Client(_make_server()) as client:
                 session = client.session
                 await session.list_tools()
-                names = [n for n in ("validate_tool_result", "_validate_tool_result")
-                         if inspect.iscoroutinefunction(getattr(session, n, None))]
-                return names, getattr(session, "_tool_output_schemas", None)
+                validator = inspect.iscoroutinefunction(getattr(session, "validate_tool_result", None))
+                return validator, getattr(session, "_tool_output_schemas", None)
 
-        names, schemas = asyncio.run(probe())
-        self.assertTrue(names, f"mcp {version}: ClientSession has no async validate_tool_result or "
-                               "_validate_tool_result; the lenient outputSchema hook cannot install")
+        validator, schemas = asyncio.run(probe())
+        self.assertTrue(validator, f"mcp {version}: ClientSession has no async validate_tool_result; "
+                                   "the lenient outputSchema hook cannot install")
         self.assertIsInstance(schemas, dict, f"mcp {version}: ClientSession has no _tool_output_schemas "
                                              "dict; the lenient outputSchema hook cannot read the declared schema")
         self.assertEqual(schemas.get("matching"), _SCHEMA,

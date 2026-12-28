@@ -116,11 +116,11 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 ## MCP outputSchema lenient
 - purpose: Serve the content when an MCP structured result does not match its outputSchema.
 - commits: 44dbd85ee7
-- files: A tools/mcp_tool_structured_output.py; M tools/mcp_tool_transport.py
+- files: A local-tests/test_mcp_outputschema_lenient.py
 - tests: local-tests/test_mcp_outputschema_lenient.py
 - config: none
 - keywords: mcp, outputschema, structured content, schema validation, structured result
-- decision: fork (no upstream equivalent known; merge v1.0.3: keyword match only, upstream changed no fork-added file and has no equivalent function; fork kept)
+- decision: upstream (merge v1.1.2: upstream `tools/mcp/structured_output.py` `install_lenient_output_validation`, called in `MCPServerTask._serve_session`, does the same; the dead fork module `tools/mcp_tool_structured_output.py` is removed; the fork test now tests the upstream module)
 
 ## MCP listing guard
 - purpose: Drop a single invalid MCP tool instead of parking the full server.

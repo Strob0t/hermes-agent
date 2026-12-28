@@ -69,9 +69,16 @@ AUTOMATION_INTERRUPTED_NOTICE = (
     "An automated delivery was interrupted and was not run again. Some "
     "actions may already have run; verify their effects."
 )
-# A person's chat message (Telegram, Discord, Slack, ...) whose turn was lost when Hermes restarted
-# uncleanly: it settles interrupted, is never re-run, and the chat is told so and keeps going (#164405).
+# A person's chat message (Telegram, Discord, Slack, ...) whose turn was lost, across an unclean restart
+# or inside the running owner (a lost managed worker): it settles interrupted, is never re-run, and the
+# chat is told so and keeps going (#164405). Names no cause: the settlement does not know which it was.
 LOST_CHAT_TURN_NOTICE = (
+    "An earlier request in this chat was interrupted before Hermes finished it. It will not be run "
+    "again. It may have partly run: check what it did before you send it again. The conversation is "
+    "not paused, so your next message runs normally."
+)
+# The wording stored before the notice stopped blaming a restart; matched on read, never written.
+_STORED_LOST_CHAT_TURN_NOTICE = (
     "Hermes restarted before it finished your last message, so that request was stopped and will "
     "not be run again. It may have partly run: check what it did before you send it again. The "
     "conversation is not paused, so your next message runs normally."
@@ -94,6 +101,7 @@ def untyped_failed_turn_display_kind(role: Any, content: Any) -> Optional[str]:
     (exact notice text, so a real reply quoting it stays a reply); read-side only."""
     if role == "assistant" and isinstance(content, str) and content.strip() in (
         FAILED_TURN_NOTICE, PARTIAL_FAILED_TURN_NOTICE, AUTOMATION_INTERRUPTED_NOTICE, LOST_CHAT_TURN_NOTICE,
+        _STORED_LOST_CHAT_TURN_NOTICE,
     ):
         return FAILED_TURN_DISPLAY_KIND
     return None
@@ -361,9 +369,10 @@ _FAILURE_CODE_COPY: dict[str, str] = {
         "/compress once more. Switching to a model with a bigger context window also works."
     ),
     "malformed_tool_call": (
-        "{model} kept sending tool calls whose arguments were not valid JSON objects, so none of "
-        "them ran, even after being shown the error. Nothing was changed. Switch to a different "
-        "model with /model, or ask for the work in smaller steps."
+        "{model} kept sending tool calls whose arguments were not valid JSON objects, so those "
+        "malformed calls did not run, even after being shown the error. Earlier actions in this "
+        "turn may have completed. Switch to a different model with /model, or ask for the work in "
+        "smaller steps."
     ),
     "truncated": (
         "The model's reply was cut off before it finished (it hit its output length limit), so "

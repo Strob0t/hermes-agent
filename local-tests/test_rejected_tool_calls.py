@@ -27,7 +27,7 @@ from hermes_cli import config as config_mod
 from agent.compression_marker import elide
 from agent.context_compressor import _TOOL_RESULT_SUMMARIZERS, _summarize_tool_result
 from agent.context_compressor_prune import fallback_tool_action
-from agent.replay_cleanup import _orphan_recovery, _INTERRUPTED_NOTICES, sanitize_replay_history
+from agent.compaction.assembly import _orphan_recovery, _INTERRUPTED_NOTICES, sanitize_replay_history
 from agent.tool_dispatch_evidence import refuse_unrecorded_dispatch
 from agent.tool_dispatch_helpers import _pruned_arguments_block, make_tool_result_message
 from agent.tool_guardrails import ToolGuardrailDecision, toolguard_synthetic_result

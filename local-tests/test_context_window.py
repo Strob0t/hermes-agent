@@ -223,7 +223,7 @@ class SessionWindowTest(unittest.TestCase):
         self.assertEqual(served_model.session_window_or(1_000_000, "other", None), 1_000_000)
 
     def test_the_compaction_at_the_start_of_a_turn_uses_the_served_window(self):
-        from agent import turn_context_compaction as compaction
+        from agent.compaction.turn import preflight_flow as compaction
         respond(session_agent(), self.SMALL)
         fresh = session_agent()
         fresh.compression_enabled = False  # the turn-start cold prune is not under test

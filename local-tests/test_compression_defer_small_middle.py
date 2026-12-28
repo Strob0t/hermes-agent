@@ -41,7 +41,7 @@ def _run(enabled, **kwargs):
     msgs = _small_middle()
     cfg = {"compression": {"defer_when_middle_too_small": enabled}}
     kwargs.setdefault("current_tokens", OVER_TRIGGER)
-    with patch("agent.context_compressor_prellm.load_config", return_value=cfg), \
+    with patch("agent.compaction.summary_input.load_config", return_value=cfg), \
             patch.object(c, "_generate_summary", return_value="LLM summary") as gen:
         out = c.compress(list(msgs), **kwargs)
     return c, msgs, out, gen
