@@ -439,6 +439,8 @@ def _dispatch(server_name: str, server: Any, op: str, call, tool_timeout: float,
     _recycle_before_reuse(server, server_name, tool_timeout)
 
     def call_once():
+        if progress_state is None:
+            return _run_admitted(server_name, server, call, tool_timeout)
         return _run_admitted(server_name, server, call, tool_timeout, progress_state, absolute_timeout)
 
     def lost_reply(why: str) -> str:
