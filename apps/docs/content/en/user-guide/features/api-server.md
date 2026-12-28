@@ -898,8 +898,6 @@ gateway:
     model_name: my-hermes
     max_concurrent_runs: 10   # concurrent-run cap; 0 disables the limit
     history_tool_output_max_chars: 0   # cap tool outputs in stored /v1/responses history; 0 = verbatim
-    persist_data_url_images: false   # save inbound data:image URLs to the image cache
-    image_vision_routing: false   # describe inline images via auxiliary vision in text image mode
     stream_data_url_exports: false   # rewrite data: URLs in SSE chat streams to /v1/files/<id>
     rate_limit_per_minute: 0   # per-IP requests per 60 s; 0 = no limit
     trusted_proxies: []   # peer IPs whose X-Forwarded-For is trusted for the rate limit
@@ -918,17 +916,9 @@ The API server limits how many agent runs may execute at once across the endpoin
 
 Each stored `/v1/responses` snapshot embeds the full cumulative conversation history (that is what `previous_response_id` and `conversation` chaining replay), including every tool output verbatim. A conversation with a few large tool outputs can therefore make a single `response_store.db` write several hundred KB. Set `gateway.api_server.history_tool_output_max_chars` (default **0** = store verbatim) to cap each tool output and each string tool-call argument in the **stored** history at that many characters; anything longer is cut to the head plus a `...[N more chars]` marker. User and assistant text is never touched, and the `response.completed` payload and incremental SSE events are unaffected. Because the stored history is what the model sees on the next chained turn, enabling the cap also trims what the model is replayed — leave it at 0 if your workflow needs complete tool outputs across turns.
 
-### Persisting inline data-URL images
-
-By default an inline `data:image/...;base64,...` image part is only forwarded to the model. Set `gateway.api_server.persist_data_url_images: true` (default **false**) to also save the decoded bytes in the gateway image cache as `api_inbound_<sha256>.<ext>` and add one text part `[image '<name>' saved at: <path>]` next to the image part, so tools can re-read the image after the turn. The image part itself is unchanged. The file name comes from the bytes, so a replayed turn (`conversation_history`, `previous_response_id`) writes no second file and adds no second note. Each new image costs disk space in the image cache until the normal cache cleanup removes it; payloads that are not valid images are not saved. Remote `http(s)` image URLs are never downloaded.
-
 ### Exporting inline data URLs in streams
 
 By default the SSE stream of `POST /v1/chat/completions` forwards the reply text unchanged, so a model reply such as `![x](data:image/png;base64,...)` reaches the client as a base64 blob. Set `gateway.api_server.stream_data_url_exports: true` (default **false**) to rewrite each `data:` URL in the streamed text to a `/v1/files/<id>.<ext>` URL, also when the URL is split over many chunks. The decoded bytes are saved in the gateway media cache. The new route `GET /v1/files/<id>[.<ext>]` serves the file and uses the same `Authorization: Bearer` check as the other routes; it is not registered when the key is off. Entries expire after 4 hours (at most 256 are kept). If a payload cannot be decoded or saved, the original `data:` URL stays in the text. The environment variables `API_SERVER_FILE_RESPONSE_FORCE_HOST` and `API_SERVER_FILE_RESPONSE_FORCE_PORT` replace the host and port in the returned URLs (for example behind a reverse proxy). The key is read once when the server starts.
-
-### Vision routing for inline images
-
-By default image parts (`image_url` / `input_image`) reach the agent unchanged. Set `gateway.api_server.image_vision_routing: true` (default **false**) to use the same image routing as the messaging gateway: when `agent.image_input_mode` and `auxiliary.vision` resolve to text mode for the main model (for example a text-only main model, or an explicit `auxiliary.vision` backend in `auto` mode), each image part of the request and of its `conversation_history` is described with `vision_analyze` before the agent runs, and the message content becomes one text with the descriptions in front of the user text. A `data:image/...;base64,...` image is first saved in the image cache (as with `persist_data_url_images`) so the note can name a local path that `vision_analyze` can read again. One image URL is described only once per request, also when it is in many history turns. In native image mode nothing changes. If the vision call fails, the image becomes a short "could not see it" note.
 
 ## Security Headers
 

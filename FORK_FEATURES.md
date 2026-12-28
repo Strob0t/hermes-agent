@@ -138,7 +138,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_api_server_vision_routing.py
 - config: gateway.api_server.image_vision_routing
 - keywords: api server, image, vision, auxiliary, inline image
-- decision: fork (no upstream equivalent known)
+- decision: retired (owner decision 2026-12-28): removed in the merge of v1.1.2; the option gateway.api_server.image_vision_routing was off in all instances
 
 ## api-server data-URL image persist
 - purpose: Opt-in persist of inbound data-URL images on the api-server to files.
@@ -147,7 +147,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - tests: local-tests/test_api_server_persist_data_url.py
 - config: gateway.api_server.persist_data_url_images
 - keywords: api server, data url, image, persist, base64
-- decision: fork (no upstream equivalent known)
+- decision: retired (owner decision 2026-12-28): removed in the merge of v1.1.2; the option gateway.api_server.persist_data_url_images was off in all instances
 
 ## api-server toolset narrowing
 - purpose: Per-request toolsets on the api-server can only narrow the toolsets, never widen them.

@@ -2359,15 +2359,6 @@ DEFAULT_CONFIG: dict[str, Any] = {
             # response_store.db write several hundred KB. 0 = store tool outputs verbatim
             # (default: the capped text is what the model is replayed on the next turn).
             "history_tool_output_max_chars": 0,
-            # Save each inbound data:image base64 URL in the image cache under a stable sha256 name
-            # and add one "saved at" text note with the local path next to the image part, so tools
-            # can read the image after the turn. Off by default: every such request writes to disk.
-            "persist_data_url_images": False,
-            # In text image mode (agent.image_input_mode / auxiliary.vision, as on the messaging
-            # gateway) replace inline image parts of the request and its history with auxiliary
-            # vision descriptions before the agent runs. Off by default: each new image costs one
-            # vision call per request and a data:image file in the image cache.
-            "image_vision_routing": False,
             # In SSE /v1/chat/completions streams, rewrite inline data: URLs in the reply text to
             # /v1/files/<id> download URLs and serve GET /v1/files/<id> (same auth as the other
             # routes). Off by default: streams stay unchanged and the /v1/files route is not registered.

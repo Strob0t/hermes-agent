@@ -28,8 +28,6 @@
   "display.desktop_tool_timestamps",
   "display.inference_timer",
   "display.widget_intent_max_chars",
-  "gateway.api_server.image_vision_routing",
-  "gateway.api_server.persist_data_url_images",
   "gateway.api_server.rate_limit_per_minute",
   "gateway.api_server.stream_data_url_exports",
   "gateway.api_server.trusted_proxies",
