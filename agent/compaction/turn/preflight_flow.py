@@ -346,7 +346,7 @@ def _reanchor(agent: Any, messages: list[Any], user_message: Any) -> int:
 
 def durable_turn_text(agent: Any) -> Any:
     """The persist override as an anchor text: the content the current turn's row holds once it is flushed."""
-    override = agent._persist_user_message_override
+    override = getattr(agent, "_persist_user_message_override", None)
     return override if isinstance(override, str) and override else None
 
 
