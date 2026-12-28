@@ -60,6 +60,7 @@ def _turn(draining: bool):
     runner._hm_rescue_orphaned_fifo = lambda ev, src, internal, key: (ev, src, internal)
     runner._persist_active_agents = lambda: None
     runner._begin_session_run_generation = lambda key: 1
+    runner._is_session_run_current = lambda key, gen: gen == 1
     runner._restore_pending_one_turn_model_override = lambda key, gen: None
     runner._release_running_agent_state = lambda key, run_generation=None: None
     runner._release_turn_lease = lambda key, gen: None
