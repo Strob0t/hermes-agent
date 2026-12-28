@@ -84,7 +84,7 @@ def _response(arguments):
     _N[0] += 1
     tc = SimpleNamespace(id=f"tc_{_N[0]}", call_id=None, type="function",
                          function=SimpleNamespace(name="read_file", arguments=arguments))
-    return SimpleNamespace(tool_calls=[tc], provider_data=None)
+    return SimpleNamespace(content=None, tool_calls=[tc], provider_data=None)
 
 
 def _validate(agent, messages, arguments):

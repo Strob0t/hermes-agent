@@ -37,7 +37,8 @@ class FakeAgent:
 
 
 def reasoning_only(reasoning):
-    return SimpleNamespace(content=None, tool_calls=None, reasoning=reasoning, reasoning_details=None)
+    return SimpleNamespace(content=None, tool_calls=None, reasoning=reasoning, reasoning_details=None,
+                           reasoning_promotion_veto=False)
 
 
 class PromotionTest(unittest.TestCase):
