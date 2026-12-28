@@ -1457,9 +1457,10 @@ def _summarize_tool_result_unguarded(
     block = _UNTRUSTED_BLOCK_RE.match(content)
     block_text = _without_appended_notes(block[1]) if block else ""
     if block and disposition is None:
+        # local patch: external block text gives no verdict; only a complete executor form says "not run".
         if (outcome := _untrusted_block_outcome(block_text)) is not None:
             return _refused_summary(tool_name, args, outcome)
-    if (refused := _summarize_refused_tool_result(tool_name, args, content, disposition)) is not None:
+    elif (refused := _summarize_refused_tool_result(tool_name, args, content, disposition)) is not None:
         return refused
     # The error text of an untrusted block must not leave it: only the verdict does.
     untrusted_failure = " FAILED" if block and _result_failure_suffix(block_text) else ""
