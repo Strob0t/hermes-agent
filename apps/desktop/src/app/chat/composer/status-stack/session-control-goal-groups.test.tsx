@@ -74,7 +74,7 @@ function renderOpenGoal() {
   })
 
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/settings']}>
       <I18nProvider configClient={null} initialLocale="de">
         <ComposerStatusStack queue={null} sessionId={SID} />
       </I18nProvider>
