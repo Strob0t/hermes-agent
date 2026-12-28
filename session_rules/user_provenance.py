@@ -39,6 +39,11 @@ def row_provenance_tag(message: Mapping[str, Any]) -> str:
     presentation = meta.get(PRESENTATION_KEY) if isinstance(meta, dict) else None
     if presentation == USER_PRESENTATION:
         return "user"
+    # local patch: an API client turn is stored as internal_notification, but it is human input
+    # (session_rules.turns._is_api_inbound_user_turn).
+    if presentation is None and isinstance(meta, dict) and meta.get("api_inbound") is True \
+            and message.get("display_kind") == "internal_notification":
+        return "user"
     if presentation == NOTICE_PRESENTATION or message.get("display_kind") in MACHINERY_DISPLAY_KINDS:
         return "notice"
     return "legacy"

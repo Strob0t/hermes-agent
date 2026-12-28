@@ -206,6 +206,20 @@ class CompressTest(unittest.TestCase):
         self.assertTrue(restated(out, LIVE_ASK))
 
 
+class ProvenanceTest(unittest.TestCase):
+    def test_api_inbound_turn_is_human_for_each_provenance_caller(self):
+        from agent.compaction._scaffolding import is_user_role_scaffolding
+        from agent.compaction.skills import _build_verbatim_user_section
+        from session_rules.turns import is_synthetic_compression_user_turn, user_row_provenance
+        self.assertEqual(user_row_provenance(live(), for_task=True).human_text, LIVE_ASK)
+        self.assertFalse(is_synthetic_compression_user_turn(live()))
+        self.assertFalse(is_user_role_scaffolding(live()))
+        self.assertIn(LIVE_ASK, _build_verbatim_user_section([live()]))
+        self.assertTrue(is_synthetic_compression_user_turn(notice()))
+        self.assertTrue(is_user_role_scaffolding(notice()))
+        self.assertNotIn(NOTICE, _build_verbatim_user_section([notice()]))
+
+
 class MetadataTest(unittest.TestCase):
     def test_api_inbound_flag_reaches_the_user_row_metadata(self):
         from gateway.response_filters import persisted_user_metadata_for_event
