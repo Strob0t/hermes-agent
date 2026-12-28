@@ -163,6 +163,7 @@ export function useComposerVoice({
     [$messages]
   )
 
+  // usestore-stale-allow: the compiler bails out on this hook (eslint-disable of react-hooks/exhaustive-deps); retainVoiceAction runs each render and reads the owner at call time
   useStore($pendingVoiceReplyId)
   const [voiceConversationActive, setVoiceConversationActive] = useState(false)
   useEffect(() => (voiceConversationActive ? retainVoiceStreamPaint() : undefined), [voiceConversationActive])
