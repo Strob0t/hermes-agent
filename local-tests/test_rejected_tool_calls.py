@@ -342,7 +342,8 @@ class SequentialRoutesTest(RouteAssertions):
             cancelled = self.run_calls(self.hold, pre_hook=self.held_hook)[0]
         self.assertTrue(blocked.endswith(hints) and cancelled.endswith(hints))
         self.assertIn("FAILED: Blocked by a plugin.", summary_of(blocked))
-        self.assertIn("`make` FAILED", _summarize_tool_result("terminal", terminal_args("make"), blocked))
+        self.assertIn("[terminal] did not run `make` | Blocked by a plugin.",
+                      _summarize_tool_result("terminal", terminal_args("make"), blocked))
         self.assert_not_run(cancelled, "cancelled")
         ran = json.dumps({"output": "a", "exit_code": 0, "error": None}) + hints
         self.assertEqual(_summarize_tool_result("terminal", terminal_args("ls"), ran),
