@@ -313,7 +313,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 - decision: fork (no upstream equivalent known)
 
 ## Compression memory evidence
-- purpose: Keep injected memory evidence in the compression summary.
+- purpose: Keep injected memory evidence in the compression summary. Live-voice notes are not evidence.
 - commits: 18c66efbcd
 - files: A agent/context_compressor_evidence.py; M agent/context_compressor.py
 - tests: local-tests/test_compression_memory_evidence.py
@@ -894,7 +894,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - decision: fork (reduced port of fork-mining finding 21ce6bbb0eb4; behind an opt-in key, default off; applied on the wire copy only, so history bytes stay stable)
 
 ## Recover tool calls that a model emits as text
-- purpose: With the opt-in key, a chat-completions reply with no native tool calls but with `<tool_call>{"name","arguments"}</tool_call>` text runs those calls, when every name is a loaded tool. Parsing reuses `extract_tool_calls_from_text` of the ACP bridge. Call ids are a hash of the call text, so the history is stable.
+- purpose: With the opt-in key, a chat-completions reply with no native tool calls but with `<tool_call>{"name","arguments"}</tool_call>` text runs those calls, when every name is a loaded tool. Parsing reuses `extract_tool_calls_from_text` of the ACP bridge. Call ids are a hash of the call text, so the history is stable. The bridge is imported only when a reply has a tool_call tag.
 - finding: 6b44f1a5996a
 - commits: this commit ("fork: recover tool calls that a model emits as text (finding 6b44f1a5996a)")
 - files: A agent/text_tool_calls.py; M agent/turn_response_check.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md; M local-tests/fork_surface.json

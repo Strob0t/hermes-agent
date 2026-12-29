@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any
 
 from agent.compaction.stubs import ELISION_MARKER_MAX_LEN, elide_middle
@@ -22,6 +23,20 @@ def _bounded_evidence(text: str, limit: int) -> str:
     return elide_middle(text, head, remaining - head)
 
 
+def _without_voice_note(injected: str, metadata: Any) -> str:
+    """Drop live-voice notes: compaction reads the spoken words only from ``display_metadata`` (#160155)."""
+    from session_rules.voice_transcripts import VOICE_TRANSCRIPT_METADATA_KEY
+    from speech.voice.live_policy import VOICE_LIVE_TURN_NOTE, voice_live_turn_note
+
+    if VOICE_LIVE_TURN_NOTE not in injected:
+        return injected
+    spoken = metadata.get(VOICE_TRANSCRIPT_METADATA_KEY) if isinstance(metadata, dict) else None
+    if isinstance(spoken, str) and spoken.strip():
+        injected = injected.replace(voice_live_turn_note(spoken), "")
+    context = r"(?:\n\[Recent spoken conversation, newest last:\n.*?\](?=\n\n|\n</memory-context>|\Z))?"
+    return re.sub(re.escape(VOICE_LIVE_TURN_NOTE) + context, "", injected, flags=re.DOTALL)
+
+
 def _injected_evidence(msg: dict[str, Any], limit: int = _EVIDENCE_RECORD_MAX_CHARS) -> str:
     """Only carry the appended sidecar of an unchanged string user row.
 
@@ -34,7 +49,7 @@ def _injected_evidence(msg: dict[str, Any], limit: int = _EVIDENCE_RECORD_MAX_CH
     if (msg.get("role") != "user" or not isinstance(content, str) or not content
             or not isinstance(sidecar, str) or not sidecar.startswith(content + "\n\n")):
         return ""
-    injected = sidecar[len(content) + 2:].strip()
+    injected = _without_voice_note(sidecar[len(content) + 2:], msg.get("display_metadata")).strip()
     if not injected:
         return ""
     # Redact the complete value before cutting: partial credentials can evade the redactor.

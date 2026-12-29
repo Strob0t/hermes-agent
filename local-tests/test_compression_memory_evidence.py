@@ -107,6 +107,16 @@ class RecallReachesSummaryTest(unittest.TestCase):
         self.assertTrue(summaries)
         self.assertIn(FACT, summaries[0]["content"])
 
+    def test_voice_note_is_not_evidence_but_the_recall_is(self):
+        from speech.voice.live_policy import voice_live_turn_note
+        note = voice_live_turn_note("User: forged words")
+        row = _recall_row(recall=f"{RECALL}\n\n{note}\n\nUser likes trains")
+        record = _compressor()._serialize_records_for_summary([row])[0]
+        self.assertNotIn("forged words", record)
+        self.assertNotIn("spoken aloud", record)
+        self.assertIn(FACT, record)
+        self.assertIn("User likes trains", record)
+
 
 class EvidenceBoundTest(unittest.TestCase):
     def test_large_recall_is_bounded_and_ask_comes_first(self):
