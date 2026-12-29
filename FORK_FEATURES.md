@@ -26,7 +26,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 ## BM25 skill retrieval
 - purpose: Opt-in per-turn BM25 search over skills that adds a hint with the top matching skills.
 - commits: a6eaf983db
-- files: A agent/skill_retrieval.py; M agent/agent_init.py; M agent/turn_context.py; M gateway/run.py; M tools/skill_manager_tool.py; M hermes_cli/config_defaults.py; M apps/desktop/src/app/settings/config-settings.test.tsx; M apps/desktop/src/app/settings/config-subpages.ts; M apps/desktop/src/app/settings/constants.ts
+- files: A agent/skill_retrieval.py; M agent/agent_init.py; M agent/turn_context.py; A agent/turn_context_hints.py; M gateway/run.py; M tools/skill_manager_tool.py; M hermes_cli/config_defaults.py; M apps/desktop/src/app/settings/config-settings.test.tsx; M apps/desktop/src/app/settings/config-subpages.ts; M apps/desktop/src/app/settings/constants.ts
 - tests: local-tests/test_skill_retrieval_bm25.py
 - config: skills.retrieval.enabled, skills.retrieval.top_k
 - keywords: bm25, skill retrieval, skill search, relevant skills, skill hint
@@ -378,7 +378,7 @@ decision "fork (no upstream equivalent known)" means: no upstream check was done
 ## Turn anchor persistence
 - purpose: Keep the turn anchor off pre_stop nudges and /steer rows when the session is persisted.
 - commits: d5ceed4862 d89cdb6bbc
-- files: A tests/agent/test_stale_reanchor_override_row.py; M agent/session_persistence.py; M agent/turn_context.py; M agent/turn_context_compaction.py; M agent/turn_iteration_prep.py
+- files: A tests/agent/test_stale_reanchor_override_row.py; M agent/session_persistence.py; M agent/turn_context.py; A agent/turn_context_hints.py; M agent/turn_context_compaction.py; M agent/turn_iteration_prep.py
 - tests: tests/agent/test_stale_reanchor_override_row.py
 - config: none
 - keywords: anchor, persist, steer, pre_stop, reanchor
@@ -868,7 +868,7 @@ Every key is opt-in; with all defaults the loop behaves like `main`.
 - purpose: With the opt-in key, 1 warn status per compression cycle when the prompt tokens reach the warning threshold of the context window; a compaction re-arms it. No message enters the history.
 - finding: 1782f79fc848
 - commits: this commit ("fork: context-fill warning before auto-compression (finding 1782f79fc848)")
-- files: M agent/turn_context.py; M agent/agent_init.py; M run_agent.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md; M local-tests/fork_surface.json
+- files: M agent/turn_context.py; A agent/turn_context_hints.py; M agent/agent_init.py; M run_agent.py; M hermes_cli/config_defaults.py; M website/docs/user-guide/configuration.md; M local-tests/fork_surface.json
 - tests: local-tests/test_context_fill_warning.py
 - config: compression.warning_enabled, compression.warning_threshold, compression.warning_message
 - keywords: context fill, warning, compression threshold, status

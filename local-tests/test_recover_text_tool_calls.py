@@ -112,7 +112,7 @@ class Enabled(TextToolCallCase):
     def test_import_does_not_load_openai(self):
         code = "import sys, agent.turn_response_check; sys.exit(int('openai' in sys.modules))"
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        self.assertEqual(subprocess.run([sys.executable, "-c", code], cwd=root, check=False).returncode, 0)
+        self.assertEqual(subprocess.run([sys.executable, "-c", code], cwd=root, check=False, timeout=60).returncode, 0)
 
 
 if __name__ == "__main__":

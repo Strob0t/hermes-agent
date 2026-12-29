@@ -135,6 +135,13 @@ def _is_client_api_turn(event, prepared) -> bool:
     return not event.internal and not (prepared or {}).get('wake_turn')
 
 
+def _mark_client_api_turn(event, prepared) -> None:
+    """local patch: mark a client turn, not a self-injected one and not a gateway wake self-post
+    (gateway/wake.py); compaction and plugins anchor on it."""
+    if _is_client_api_turn(event, prepared):
+        event.metadata['api_inbound'] = True
+
+
 def _marker_adopters(authority):
     adopters = getattr(authority, 'marker_adopters', None)
     if adopters is None:
@@ -459,10 +466,7 @@ async def _execute_claimed(authority, ref, row):
                     # ``[Image attached ...]`` hints native transports persist), not only the caption.
                     event.text = '\n'.join(part['text'] for part in prepared['content'] if part.get('type') == 'text')
                 event.allow_gateway_control = False
-                if _is_client_api_turn(event, prepared):
-                    # local patch: a client turn, not a self-injected one and not a gateway wake
-                    # self-post (gateway/wake.py); compaction and plugins anchor on it
-                    event.metadata['api_inbound'] = True
+                _mark_client_api_turn(event, prepared)
                 event.internal = True  # trust comes from the private binding and preclaim, never client JSON
                 # Trusted execution, but the caller's own prompt: its row paints as the caller's words.
                 from session_rules.display_kinds import PRESENTATION_KEY, USER_PRESENTATION

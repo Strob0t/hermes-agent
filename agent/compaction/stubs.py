@@ -1009,7 +1009,7 @@ def _summarize_tool_result(
     ``disposition`` place is read as ``mark``). Never raises: a malformed call must not crash-loop compression."""
     try:
         return _summarize_tool_result_unguarded(tool_name, tool_args, tool_content, disposition, mark=mark)
-    except Exception as exc:
+    except Exception as exc:  # health: allow BLE001 -- upstream boundary: a malformed call must not crash-loop compression
         logger.debug("Tool-result summary failed for %s: %s", tool_name, exc)
         _len = len(tool_content) if isinstance(tool_content, str) else 0
         return f"[{tool_name}] ({_len:,} chars result)"

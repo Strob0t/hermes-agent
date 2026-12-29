@@ -323,6 +323,14 @@ def _absorb_continuation_fragments(final_response: Any, parts: Any, messages: An
     return _join_truncated_parts([*parts, (final_response, False)]), True
 
 
+_FORK_NUDGES = {
+    "placeholder": _POST_TOOL_PLACEHOLDER_NUDGE,
+    "false_stop": FALSE_STOP_NUDGE,
+    "thinking_loop": THINKING_LOOP_NUDGE,
+    "verification": _VERIFICATION_NUDGE,
+}
+
+
 def finish_text_response(  # health: allow CC -- fork branches over the target; splitting the function is a follow-up refactor
     agent: Any, *, assistant_message: Any, response: Any, finish_reason: Any, messages: Any,
     api_messages: Any, conversation_history: Any, api_call_count: Any, user_message: Any,
@@ -501,11 +509,7 @@ def finish_text_response(  # health: allow CC -- fork branches over the target; 
             "role": "user",
             "content": (
                 _DEGENERATE_FINAL_NUDGE if _continuation_kind == "degenerate"
-                else _POST_TOOL_PLACEHOLDER_NUDGE if _continuation_kind == "placeholder"
-                else FALSE_STOP_NUDGE if _continuation_kind == "false_stop"
-                else THINKING_LOOP_NUDGE if _continuation_kind == "thinking_loop"
-                else _VERIFICATION_NUDGE if _continuation_kind == "verification"
-                else _CODEX_ACK_CONTINUATION_NUDGE
+                else _FORK_NUDGES.get(_continuation_kind, _CODEX_ACK_CONTINUATION_NUDGE)
             ),
         })
         agent._session_messages = messages

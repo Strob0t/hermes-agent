@@ -49,6 +49,7 @@ from agent.model_metadata import (
 from agent.compaction.context_accounting import anchored_context_tokens, bind_image_token_cost, restore_usage_anchor
 from tools.connectors.data_use import record_data_use
 from agent.turn_author import parse_turn_author
+from agent.turn_context_hints import add_skills_retrieval_hint, matches_durable_text, maybe_emit_context_fill_warning
 from agent.turn_surface_tools import bind_turn_tools, request_tools
 
 logger = logging.getLogger(__name__)
@@ -371,14 +372,6 @@ def start_deferred_title_upgrade(agent: Any) -> None:
     start_title_upgrade(upgrade)
 
 
-def matches_durable_text(content: Any, durable_text: Optional[Callable[[], Any]]) -> bool:
-    """True when *content* equals the text that ``durable_text`` returns; a None callable or text never matches."""
-    if durable_text is None:
-        return False
-    text = durable_text()
-    return text is not None and content == text
-
-
 def reanchor_current_turn_user_idx(
     messages: list[Any], user_message: Any, turn_uid: Any = None, *,
     durable_text: Optional[Callable[[], Any]] = None,
@@ -405,9 +398,7 @@ def reanchor_current_turn_user_idx(
     scaffolding, not the active ask.
 
     ``durable_text`` (returns the persist override; text rule only) also counts as an exact match: after the first
-    flush the live row holds the durable text, not the wire text in ``user_message``, and without it the fallback can
-    land on a later ``pre_stop`` nudge or ``/steer`` row of the same turn. It is called only for a row whose content
-    is not ``user_message``.
+    flush the live row holds that text, and the fallback could land on a later nudge or ``/steer`` row of this turn.
     """
     from session_rules.turns import STEER_DISPLAY_KIND, turn_row_index, user_originated_turn_view
 
@@ -823,10 +814,8 @@ _PER_TURN_RESET_STATE: tuple[tuple[str, Any], ...] = (
     ("_iteration_budget_warning_injected", False),
     ("_run_budget_wrapup_injected", False), ("_verification_stop_nudges", 0),
     ("_pre_verify_nudges", 0), ("_lsp_turn_end_notes", 0),
-    # local patch: the generic pre_stop gate counts continuations per turn; an agent that the
-    # API server keeps for a session must start each turn at 0, or the gate never fires again.
-    ("_pre_stop_nudges", 0),
-    ("_verification_gate_retried", False),
+    # local patch: the pre_stop gate counts per turn; an agent kept for a session must start each turn at 0.
+    ("_pre_stop_nudges", 0), ("_verification_gate_retried", False),
     ("_finite_completion_rounds", 0), ("_finite_completion_timed_out", False), ("_finite_completion_deadline", None),
 )
 
@@ -1195,33 +1184,6 @@ def _collect_pre_llm_call_context(
     except Exception as exc:
         logger.warning("pre_llm_call hook failed: %s", exc)
     return ""
-
-
-def _skills_retrieval_hint(agent: Any, user_message: Any) -> str:
-    """Short opt-in hint: the top-k BM25 skills for this turn's user message.
-
-    Rides the user-message injection channel ( => ``api_content`` sidecar only): never the
-    stored message, never the system prompt, so the skill index there stays byte-identical
-    and the prompt cache prefix is stable. Settings were snapshotted at agent init
-    (``agent._skills_retrieval_enabled`` / ``_top_k``); no config read happens here."""
-    if not getattr(agent, "_skills_retrieval_enabled", False):
-        return ""
-    if not isinstance(user_message, str) or not user_message.strip():
-        return ""
-    top_k = agent._skills_retrieval_top_k  # apply_retrieval_settings sets it with the enabled flag
-    try:
-        from agent.skill_retrieval import retrieve_skills
-        hits = retrieve_skills(user_message, top_k)
-    except Exception as exc:  # health: allow BLE001 -- best-effort fork boundary: a failure falls back to the documented default and never breaks the turn
-        logger.debug("skills retrieval hint failed: %s", exc)
-        return ""
-    if not hits:
-        return ""
-    lines = [
-        "[Relevant skills — load with skill_view(name) if one applies]",
-        *(f"- {hit.name}: {hit.description}" for hit in hits),
-    ]
-    return "\n".join(lines)
 
 
 def _merge_gateway_notes(
@@ -1604,33 +1566,6 @@ def _persist_turn_start(
     )
 
 
-def maybe_emit_context_fill_warning(agent: Any) -> bool:
-    """Opt-in (``compression.warning_enabled``): emit one ``warn`` status per compression cycle when
-    the prompt tokens reach ``compression.warning_threshold`` of the window. The fired state is keyed
-    to the engine's ``compression_count``, so a compaction re-arms it. Nothing enters the messages."""
-    if not getattr(agent, "_context_warning_enabled", False):
-        return False
-    # agent_init sets the four _context_warning*/_context_fill* fields together; ContextEngine
-    # declares the token fields, so past the opt-in gate every read is a declared one.
-    engine = agent.context_compressor
-    try:
-        tokens = max(0, int(engine.last_prompt_tokens or 0))
-        length = int(engine.context_length or 0)
-        cycle = int(engine.compression_count or 0)
-        threshold = float(agent._context_warning_threshold or 0.0)
-    except (TypeError, ValueError):
-        return False
-    if length <= 0 or threshold <= 0 or tokens / length < threshold:
-        return False
-    if agent._context_fill_warning_cycle == cycle:
-        return False
-    agent._context_fill_warning_cycle = cycle
-    message = str(agent._context_warning_message or "").strip() or (
-        "Context is getting high. Save important progress before continuing.")
-    agent._emit_warning(f"Context {tokens / length * 100:.0f}% full. {message}")
-    return True
-
-
 def build_turn_context(
     agent, user_message: Any, system_message: Optional[str],
     conversation_history: Optional[list[dict[str, Any]]], task_id: Optional[str], stream_callback,
@@ -1838,13 +1773,8 @@ def build_turn_context(
     plugin_user_context = _merge_gateway_notes(
         agent, messages, current_turn_user_idx, plugin_user_context, spoken_reply_note, turn_start_session_id
     )
-    skills_retrieval_hint = "" if plugin_block_message else _skills_retrieval_hint(
-        agent, original_user_message)
-    if skills_retrieval_hint:
-        plugin_user_context = (
-            plugin_user_context + "\n\n" + skills_retrieval_hint
-            if plugin_user_context else skills_retrieval_hint
-        )
+    if not plugin_block_message:
+        plugin_user_context = add_skills_retrieval_hint(agent, original_user_message, plugin_user_context)
 
     _bind_interrupt_scope(agent, ra)
     # A vetoed prompt never leaves the host: no external-memory prefetch, no titling call.

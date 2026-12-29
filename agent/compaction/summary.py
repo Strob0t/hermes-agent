@@ -878,7 +878,7 @@ class SummaryGenerationMixin:
                 if args:
                     try:
                         parsed = json.loads(args)
-                    except Exception:
+                    except (TypeError, ValueError, RecursionError):
                         parsed = args
                     _collect_paths_from_jsonish(parsed, relevant_files)
         for msg in turns_to_summarize:
