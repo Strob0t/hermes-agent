@@ -12,8 +12,6 @@ import json
 import logging
 from typing import Any
 
-from agent.acp_openai_bridge import TOOL_CALL_BLOCK_RE, extract_tool_calls_from_text
-
 logger = logging.getLogger(__name__)
 
 
@@ -46,6 +44,8 @@ def recover_tool_calls(content: Any, valid_tool_names: Any) -> tuple[list, str]:
     """``(tool_calls, remaining_text)``; no call when the text has none or a name is not a known tool."""
     if not isinstance(content, str) or "<tool_call>" not in content or not valid_tool_names:
         return [], content if isinstance(content, str) else ""
+    # The bridge loads the full openai package; at import time that stops the gateway loop.
+    from agent.acp_openai_bridge import TOOL_CALL_BLOCK_RE, extract_tool_calls_from_text
     wrapped = TOOL_CALL_BLOCK_RE.sub(_wrap_flat_block, content)
     calls, cleaned = extract_tool_calls_from_text(wrapped)
     if not calls or any(call.function.name not in valid_tool_names for call in calls):

@@ -9,6 +9,8 @@ recovered calls are the same on each run. The provider client is a mock.
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -106,6 +108,11 @@ class Enabled(TextToolCallCase):
         second, _, _ = self.run_turn([_resp(CALL), _resp("done")])
         self.assertEqual(self.call_rows(first)[0]["tool_calls"][0]["id"],
                          self.call_rows(second)[0]["tool_calls"][0]["id"])
+
+    def test_import_does_not_load_openai(self):
+        code = "import sys, agent.turn_response_check; sys.exit(int('openai' in sys.modules))"
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        self.assertEqual(subprocess.run([sys.executable, "-c", code], cwd=root, check=False).returncode, 0)
 
 
 if __name__ == "__main__":
