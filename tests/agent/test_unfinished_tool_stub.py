@@ -17,7 +17,7 @@ CASES = [
     ("[Tool execution cancelled — T was abandoned: user sent a new message]", f"INTERRUPTED, {UNKNOWN}"),
     ("[Tool execution cancelled — T was skipped. User sent a new message]", "CANCELLED, not run"),
     ("Error executing tool 'T': timed out after 420.0s", f"TIMED OUT, {UNKNOWN}"),
-    ("Error executing tool 'T': thread did not return a result", "FAILED"),
+    ("Error executing tool 'T': thread did not return a result", f"FAILED, {UNKNOWN}"),
     (json.dumps({"error": "MCP call interrupted: user sent a new message"}), f"INTERRUPTED, {UNKNOWN}"),
     (json.dumps({"error": "MCP call failed: TimeoutError: timed out"}), f"TIMED OUT, {UNKNOWN}"),
     (json.dumps({"error": "Tool execution cancelled. User interrupt", "status": "cancelled"}), f"INTERRUPTED, {UNKNOWN}"),
