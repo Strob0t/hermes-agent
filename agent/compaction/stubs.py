@@ -29,9 +29,7 @@ from agent.compaction.attempt import is_demoted_stub, without_skill_safety_rule
 from agent.tool_rejection import (
     CANCELLED_STATUS, EMPTY_TOOL_NAME_PREFIX, ERROR_EXECUTING_TOOL_PREFIX, INVALID_JSON_ARGS_PREFIX,
     LEGACY_SKIPPED_SIBLING_INVALID_NAME_PREFIX, NOT_STARTED_RESULT_RE, NOT_STARTED_SUFFIX, ORPHAN_RECOVERY_PREFIX,
-    REJECTED_STATUS, SKIPPED_SIBLING_INVALID_JSON_PREFIX, TIMEOUT_STATUS, TOOL_EXECUTION_CANCELLED_PREFIX,
-    TOOL_EXECUTION_DEFERRED_PREFIX, TOOL_EXECUTION_INTERRUPTED_PREFIX, TOOL_EXECUTION_SKIPPED_PREFIX, UNKNOWN_STATUS,
-    UNKNOWN_TOOL_NAME_TEMPLATE,
+    REJECTED_STATUS, SKIPPED_SIBLING_INVALID_JSON_PREFIX, TIMEOUT_STATUS, UNKNOWN_STATUS, UNKNOWN_TOOL_NAME_TEMPLATE,
 )
 
 # The elision-marker half is imported by light, widely used modules (tools/calls.py, the LSP reporter,
@@ -494,8 +492,11 @@ def tool_output_text(tool_name: str, content: str) -> str:
     if tool_name not in _JSON_ENVELOPE_TOOLS or not content.lstrip().startswith("{"):
         return content
     try:
-        parsed = json.loads(content)
+        parsed, end = json.JSONDecoder().raw_decode(content, content.index("{"))
     except (ValueError, TypeError, RecursionError):
+        return content
+    rest = content[end:]
+    if rest.strip() and not rest.startswith(_LOOP_APPENDED_OPENERS):
         return content
     if not isinstance(parsed, dict):
         return content
@@ -1282,18 +1283,8 @@ _unknown_name = UNKNOWN_TOOL_NAME_TEMPLATE.split("{name}")
 _REJECTED_TOOL_CALL_RE = re.compile("^" + re.escape(_unknown_name[0]) + r"\S+" + re.escape(_unknown_name[1]))
 _USER_DENY_OUTCOME = "rejected by approvals.deny: not run, re-issue is forbidden"
 _FORK_NOT_RUN_ENDINGS = (
-    "re-issue if still needed", "check before you repeat it", "re-issue the call", "re-issue with valid JSON",
-    "re-issue with a valid tool name", "re-issue is forbidden",
+    "re-issue the call", "re-issue with valid JSON", "re-issue with a valid tool name", "re-issue is forbidden",
 )
-
-
-def _not_run_outcome(status: str, result: str) -> str:
-    """Outcome for a cancelled, timed-out or lost call: "not run" only when ``result`` proves it never started."""
-    if result.startswith(TOOL_EXECUTION_INTERRUPTED_PREFIX):
-        return "interrupted while running: effects unknown, check before you repeat it"
-    if NOT_STARTED_RESULT_RE.match(result):
-        return f"{status}: not run, re-issue if still needed"
-    return f"{status}: effects unknown, check before you repeat it"
 
 
 def _rejected_tool_call_outcome(content: str) -> str | None:
@@ -1313,29 +1304,6 @@ def _rejected_tool_call_outcome(content: str) -> str | None:
     return None
 
 
-def _never_completed_tool_call_outcome(content: str) -> str | None:
-    """Outcome for a call the execution layer never completed, read from its prose: interrupt skip, /steer
-    deferral, timeout, a worker that vanished, or an orphan recovered on resume."""
-    stripped = (content or "").lstrip()
-    if stripped.startswith(
-        (TOOL_EXECUTION_CANCELLED_PREFIX, TOOL_EXECUTION_SKIPPED_PREFIX, TOOL_EXECUTION_DEFERRED_PREFIX,
-         TOOL_EXECUTION_INTERRUPTED_PREFIX)
-    ):
-        return _not_run_outcome(CANCELLED_STATUS, stripped)
-    if stripped.startswith(ERROR_EXECUTING_TOOL_PREFIX):
-        first_line = stripped.split("\n", 1)[0]
-        if ": timed out after " in first_line:
-            return _not_run_outcome(TIMEOUT_STATUS, first_line)
-        if ": thread did not return a result" in first_line:
-            return _not_run_outcome(UNKNOWN_STATUS, first_line)
-        if NOT_STARTED_RESULT_RE.match(first_line):
-            return _not_run_outcome(CANCELLED_STATUS, first_line)
-        return None
-    if stripped.startswith(ORPHAN_RECOVERY_PREFIX):
-        return _not_run_outcome(UNKNOWN_STATUS, stripped)
-    return None
-
-
 def _fork_rejected_outcome(status: Any, error: str, content: str) -> str | None:
     """``approvals.deny`` or dispatch-loop rejection (``status: rejected`` or its prose), else None."""
     if status == REJECTED_STATUS and "approvals.deny" in error:
@@ -1345,42 +1313,49 @@ def _fork_rejected_outcome(status: Any, error: str, content: str) -> str | None:
     return _rejected_tool_call_outcome(content)
 
 
-def _fork_never_completed_outcome(status: Any, error: str, content: str) -> str | None:
-    """A row without ``effect_disposition``: "not run" only when the result proves the call never started."""
-    if status in (CANCELLED_STATUS, TIMEOUT_STATUS, UNKNOWN_STATUS) and error:
-        return _not_run_outcome(status, error)
-    return _never_completed_tool_call_outcome(content)
-
-
-# The complete forms that the executor writes for a call it did not complete; any other block text is external.
-_EXECUTOR_REASON = r"[^\]\n]*\]"
-_EXECUTOR_PLAIN_FORM_RE = re.compile(
-    re.escape(TOOL_EXECUTION_DEFERRED_PREFIX) + r"\S+ was not started\. " + _EXECUTOR_REASON
+_STATUS_LABEL = {CANCELLED_STATUS: "CANCELLED", TIMEOUT_STATUS: "TIMED OUT", UNKNOWN_STATUS: "INTERRUPTED"}
+_SUBDIRECTORY_HINTS_SEPARATOR = "\n\n[Subdirectory context discovered: "
+# One complete line that the executor writes for a call it did not complete. More text around it is external.
+_EXECUTOR_FORM_RE = re.compile(
+    r"\[Tool execution (?:cancelled|skipped|deferred|interrupted) — \S+ was [^\]\n]*\]"
+    + "|" + re.escape(ORPHAN_RECOVERY_PREFIX) + r"[^\]\n]*\]"
+    + "|" + re.escape(ERROR_EXECUTING_TOOL_PREFIX) + r": [^\n]*"
     + "|" + re.escape(ERROR_EXECUTING_TOOL_PREFIX) + r" '[^'\n]*': "
     r"(?:timed out after [^;\n]*|thread did not return a result|Python interpreter is shutting down)"
     + f"(?:{re.escape(NOT_STARTED_SUFFIX)})?"
 )
-_EXECUTOR_ERROR_FORM_RE = re.compile(
-    r"\[Tool execution (?:(?:cancelled|skipped|deferred) — \S+ was not started\b"
-    r"|interrupted — \S+ was already running\b)" + _EXECUTOR_REASON
-    + "|" + re.escape(ORPHAN_RECOVERY_PREFIX) + _EXECUTOR_REASON
-    + r"|Tool execution cancelled\. [^\]\n]*"
+# Only upstream's KeyboardInterrupt path writes "was skipped" for a call that already ran, and it always gives the
+# reason "User interrupt": with these reasons the call did not start.
+_SKIPPED_BEFORE_START_RE = re.compile(
+    r"\[Tool execution cancelled — \S+ was skipped(?:\. (?:User sent a new message|Explicit stop requested"
+    r"|Turn aborted — [^\]\n]*)| because a tool result could not be saved\.)\]"
 )
-_SUBDIRECTORY_HINTS_SEPARATOR = "\n\n[Subdirectory context discovered: "
 
 
-def _untrusted_block_outcome(block_text: str) -> str | None:
-    """Outcome for the text of an untrusted block, else None. A web page or MCP server writes this text, so it
-    selects no BLOCKED or approval verdict: only a complete executor form says that the call did not complete."""
-    text = block_text.partition(_SUBDIRECTORY_HINTS_SEPARATOR)[0]
-    if _EXECUTOR_PLAIN_FORM_RE.fullmatch(text):
-        return _never_completed_tool_call_outcome(text)
-    payload = _json_dict(text)
+def _fork_unfinished_outcome(tool_name: str, content: str, *, external: bool = False) -> str | None:
+    """Upstream's ``unfinished_outcome`` for a row without ``effect_disposition``, with 2 fork rules: "not run" only
+    when the text proves that the call never started, and ``external`` text gives it only as a complete executor form."""
+    payload = _json_dict(content)
     status, error = payload.get("status"), payload.get("error")
-    if (payload.keys() == {"status", "error"} and status in (CANCELLED_STATUS, UNKNOWN_STATUS)
-            and isinstance(error, str) and _EXECUTOR_ERROR_FORM_RE.fullmatch(error)):
-        return _not_run_outcome(status, error)
-    return None
+    wrapped = payload.keys() == {"status", "error"} and status in _STATUS_LABEL and isinstance(error, str) and error
+    text = (error if wrapped else content).strip()
+    if external and not _EXECUTOR_FORM_RE.fullmatch(text):
+        outcome = _unfinished_payload(tool_name, payload)
+        return None if outcome is None or outcome.endswith("not run") else outcome
+    outcome = _outcome_from_text(tool_name, text) or _unfinished_payload(tool_name, payload)
+    if outcome and outcome.endswith("did not complete"):  # a read-only orphan has no effect
+        return outcome
+    if NOT_STARTED_RESULT_RE.match(text):
+        label = outcome.partition(",")[0] if outcome else "CANCELLED"
+        return ("CANCELLED" if label == "INTERRUPTED" else label) + ", not run"  # it did not start, so not interrupted
+    if (text.startswith("[Tool execution ") and outcome and outcome.endswith("not run")
+            and not _SKIPPED_BEFORE_START_RE.match(text)):
+        return f"CANCELLED, {_EFFECT_UNKNOWN}"  # contradiction A
+    if text.startswith(ERROR_EXECUTING_TOOL_PREFIX) and ": thread did not return a result" in text.split("\n", 1)[0]:
+        return f"FAILED, {_EFFECT_UNKNOWN}"  # contradiction B
+    if outcome is None and wrapped:
+        return f"{_STATUS_LABEL[status]}, {_EFFECT_UNKNOWN}"
+    return outcome
 
 
 def _without_camel_mark(tool_name: str, content: str, mark: Any) -> str:
@@ -1399,16 +1374,21 @@ def _without_camel_mark(tool_name: str, content: str, mark: Any) -> str:
     return content[:block.start(1)] + text + content[block.end(1):]
 
 
-def _without_appended_notes(content: str) -> str:
-    """A JSON object result without the paragraphs that the executor or a plugin appended to it (directory
-    hints, live notes): with them it does not parse, and its error would be lost."""
-    if not content.startswith("{"):
+def _without_directory_hints(content: str, openers: tuple[str, ...] = (_SUBDIRECTORY_HINTS_SEPARATOR,)) -> str:
+    """An executor's error object without the directory hints behind it. Only for a body that is nothing but the
+    error: a body with output or written bytes, and a BLOCKED text, stay for upstream's ``without_loop_text``."""
+    if not content.startswith("{") or "\n\n" not in content:
         return content
     try:
-        _, end = json.JSONDecoder().raw_decode(content)
-    except ValueError:
+        body, end = json.JSONDecoder().raw_decode(content)
+    except (ValueError, RecursionError):
         return content
-    return content[:end] if content.startswith("\n\n", end) else content
+    if not content.startswith(openers, end) or not body.keys() <= {"status", "error", "executed"}:
+        return content
+    error, status = body.get("error"), body.get("status")
+    if not isinstance(error, str) or error.lstrip().startswith("BLOCKED"):
+        return content
+    return content[:end] if status is None or status == REJECTED_STATUS or status in _STATUS_LABEL else content
 
 
 def _summarize_refused_tool_result(
@@ -1417,7 +1397,8 @@ def _summarize_refused_tool_result(
     """Preserve non-completion and no-retry instructions before any tool-specific success summary."""
     payload = _result_dict(content)
     status = payload.get("status")
-    error = payload.get("error") if isinstance(payload.get("error"), str) else ""
+    error = payload.get("error")
+    if not isinstance(error, str): error = ""
     if not error and content.lstrip().startswith("BLOCKED"):
         error = content.strip()
     if status == "pending_approval":
@@ -1428,9 +1409,8 @@ def _summarize_refused_tool_result(
         outcome = "BLOCKED, not run"
         if "NOT consented" in error:
             outcome += "; the user did NOT consent, do not retry or reach the same outcome another way"
-    elif disposition is None and (never := _fork_never_completed_outcome(status, error, content)) is not None:
-        outcome = never
-    elif (outcome := unfinished_outcome(tool_name, content, disposition)) is None:
+    elif (outcome := (_fork_unfinished_outcome(tool_name, content) if disposition is None
+                      else unfinished_outcome(tool_name, content, disposition))) is None:
         return None
     return _refused_summary(tool_name, args, outcome)
 
@@ -1453,12 +1433,14 @@ def _summarize_tool_result_unguarded(
         disposition, mark = None, disposition
     args = _json_dict(tool_args)
     content = without_loop_text(tool_name, tool_content or "")
-    content = _without_appended_notes(_without_camel_mark(tool_name, content, mark or GuardMark.NONE))
+    content = _without_directory_hints(_without_camel_mark(tool_name, content, mark or GuardMark.NONE))
     block = _UNTRUSTED_BLOCK_RE.match(content)
-    block_text = _without_appended_notes(block[1]) if block else ""
+    block_text = _without_directory_hints(block[1], _LOOP_APPENDED_OPENERS) if block else ""
     if block and disposition is None:
         # local patch: external block text gives no verdict; only a complete executor form says "not run".
-        if (outcome := _untrusted_block_outcome(block_text)) is not None:
+        outcome = _fork_unfinished_outcome(
+            tool_name, block_text.partition(_SUBDIRECTORY_HINTS_SEPARATOR)[0], external=True)
+        if outcome is not None:
             return _refused_summary(tool_name, args, outcome)
     elif (refused := _summarize_refused_tool_result(tool_name, args, content, disposition)) is not None:
         return refused

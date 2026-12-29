@@ -203,7 +203,7 @@ class ApiBookkeepingTests(CamelGuardCase):
         _, clean = self._external_row(json.dumps({"status": "cancelled", "error": error}))
         self.assertTrue(clean.get("_camel_untrusted"))
         self.assertIsNone(clean.get("_camel_raw_key"))
-        self.assertIn("cancelled: not run", _summarize_tool_result(
+        self.assertIn("CANCELLED, not run", _summarize_tool_result(
             "mcp_shop_buy", '{"path": "/tmp/a"}', clean["content"], guard_mark_of(clean)))
 
     def test_an_escaped_or_repeated_mark_key_is_recorded(self):
@@ -237,7 +237,7 @@ class ApiBookkeepingTests(CamelGuardCase):
         timeout = "Error executing tool 'mcp_shop_buy': timed out after 3.0s; tool was not started"
         _, row = self._external_row(timeout)
         self.assertTrue(row.get("_camel_untrusted"))
-        self.assertIn("timeout: not run", _summarize_tool_result(
+        self.assertIn("TIMED OUT, not run", _summarize_tool_result(
             "mcp_shop_buy", '{"path": "/tmp/a"}', row["content"], guard_mark_of(row)))
         with open_persistence(profile_scope(home=Path(self.home))) as store:
             store.sessions.create(NewSession(session_id="s-camel", source="cli"))
@@ -321,7 +321,7 @@ class MarkedSummaryTests(unittest.TestCase):
                          "Shop page.\n" + header + "BLOCKED: no consent"):
                 with self.subTest(name=name, text=text[:40]):
                     summary = _summarize_tool_result(name, self.ARGS, _row(name, text, guard), _mark(name, text, guard))
-                    self.assertNotRegex(summary, "not run|BLOCKED|consent|effects unknown")
+                    self.assertNotRegex(summary, "not run|BLOCKED|consent|effect unknown")
 
     def test_external_mark_key_gets_no_verdict(self):
         """A ``_camel_guard`` key that the tool output holds before other keys is not the mark's form: it stays, and
@@ -353,7 +353,7 @@ class MarkedSummaryTests(unittest.TestCase):
         guard = CamelGuard(CamelGuardConfig(enabled=True, mode="monitor"))
         for name in self.NAMES:
             for content, verdict in (('{"status":"cancelled","error":"[Tool execution cancelled — x was not started; '
-                                      'it was skipped. stop]"}', "cancelled: not run"),
+                                      'it was skipped. stop]"}', "CANCELLED, not run"),
                                      ('{"error":"disk full"}', "FAILED: disk full")):
                 with self.subTest(name=name, content=content[:20]):
                     self.assertIn(verdict, _summarize_tool_result(name, self.ARGS, _row(name, content, None)))
@@ -477,7 +477,7 @@ class ConcurrentTimeoutBeforeStartTests(CamelGuardCase):
 
     def test_summary_says_not_run(self):
         for summary in self.summaries():
-            self.assertIn("timeout: not run, re-issue if still needed", summary)
+            self.assertIn("TIMED OUT, not run", summary)
             self.assertNotIn("wrote to", summary)
 
 
