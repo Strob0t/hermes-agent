@@ -276,6 +276,22 @@ async def test_admitted_turn_defers_only_when_its_adapter_can_signal_the_deliver
 
 
 @pytest.mark.asyncio
+async def test_direct_turn_without_active_adapter_session_runs_hooks_inline():
+    """Outside an authority admission only an active adapter task fires the post-delivery slot."""
+    h = _Harness(continue_once=False)
+    h.release.set()
+    event = _StampedEvent(text="do it", message_type=MessageType.TEXT, source=h.source)
+    event._hermes_run_generation = h.runner._begin_session_run_generation(h.key)
+    deferred = await run_post_turn_hooks(
+        h.runner, goal_turn_sid="", turn_result=None, agent_result={"final_response": "x"},
+        source=h.source, is_internal=False, event=event, turn_agent=None)
+    assert deferred is False
+    assert h.verdicts == 1
+    assert "_post_turn_tasks" not in vars(h.runner)
+    await asyncio.wait_for(await_previous_post_turn(h.runner, h.key), 1)
+
+
+@pytest.mark.asyncio
 async def test_cancelled_hook_task_does_not_cancel_the_waiting_turn():
     h = _Harness(continue_once=False)
     await (await h.start())

@@ -40,7 +40,7 @@ after_delivery: contextvars.ContextVar[bool] = contextvars.ContextVar("post_turn
 DELIVERY_WAIT_SECONDS = 120.0
 
 
-def _deferring_adapter(runner: Any, source: Any) -> Any:
+def _deferring_adapter(runner: Any, source: Any, session_key: str) -> Any:
     if getattr(source, "platform", None) == Platform.WEBHOOK:
         return None
     from gateway.wake import adapter_supports_push
@@ -48,10 +48,17 @@ def _deferring_adapter(runner: Any, source: Any) -> Any:
     if adapter is None or not adapter_supports_push(adapter):
         return None
     from gateway.session_ingress import executing_admission
-    if executing_admission.get() and getattr(adapter, "gateway_runner", None) is None:
-        # Without a runner the admission's sender never learns the turn's generation
-        # (``session_ingress.dispatch_shared_busy``), so it cannot fire the slot: no delivery signal.
-        return None
+    if executing_admission.get():
+        if getattr(adapter, "gateway_runner", None) is None:
+            # Without a runner the admission's sender never learns the turn's generation
+            # (``session_ingress.dispatch_shared_busy``), so it cannot fire the slot: no delivery signal.
+            return None
+    else:
+        active = getattr(adapter, "_active_sessions", None)
+        if not active or session_key not in active:
+            # Outside an authority admission only an active adapter delivery task holds the session
+            # guard and fires the post-delivery slot; without one, deferring waits DELIVERY_WAIT_SECONDS.
+            return None
     return adapter if callable(getattr(adapter, "register_post_delivery_callback", None)) else None
 
 
@@ -89,7 +96,7 @@ async def run_post_turn_hooks(runner: Any, *, goal_turn_sid: str, turn_result: A
     try:
         generation = turn_run_generation(event)
         session_key = runner._session_key_for_source(source) if source is not None else None
-        adapter = _deferring_adapter(runner, source) if generation is not None and session_key else None
+        adapter = _deferring_adapter(runner, source, session_key) if generation is not None and session_key else None
     except Exception:
         logger.debug("post-turn hooks: no deferring adapter, running them inline", exc_info=True)
     if adapter is None or await _nothing_to_judge(runner, session_key, event):
