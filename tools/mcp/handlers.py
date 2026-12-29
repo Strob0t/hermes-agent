@@ -366,16 +366,20 @@ def _close_unscheduled(made: list) -> None:
             inner.close()
 
 
-def _run_admitted(server_name: str, server: Any, call, tool_timeout: float,
-                  progress_state: Optional[Any] = None, absolute_timeout: Optional[float] = None):
+# (progress_state, absolute_timeout) of the running call: kept out of the upstream ``_run_admitted`` signature.
+_progress_limits: contextvars.ContextVar[Optional[tuple]] = contextvars.ContextVar("mcp_progress_limits", default=None)
+
+
+def _run_admitted(server_name: str, server: Any, call, tool_timeout: float):
     """Run coroutine function *call* on the MCP loop. On another profile's connection the current
     profile was admitted under one identity: compared on the loop right before the RPC starts, so
     an owner reconnect with other resolved inputs never serves this profile's call (#133722). A
     mismatch drops the adoption; the next discovery pass re-adopts on a match or connects this
     profile's own server."""
     loop_kwargs: dict = {}
-    if progress_state is not None:
-        loop_kwargs = {"deadline_provider": progress_state.deadline, "absolute_timeout": absolute_timeout}
+    limits = _progress_limits.get()
+    if limits is not None:
+        loop_kwargs = {"deadline_provider": limits[0].deadline, "absolute_timeout": limits[1]}
     admission = _foreign_admission(server_name, server)
     if admission is None:
         return _loop._run_on_mcp_loop(call, timeout=tool_timeout, **loop_kwargs)
@@ -441,7 +445,11 @@ def _dispatch(server_name: str, server: Any, op: str, call, tool_timeout: float,
     def call_once():
         if progress_state is None:
             return _run_admitted(server_name, server, call, tool_timeout)
-        return _run_admitted(server_name, server, call, tool_timeout, progress_state, absolute_timeout)
+        token = _progress_limits.set((progress_state, absolute_timeout))
+        try:
+            return _run_admitted(server_name, server, call, tool_timeout)
+        finally:
+            _progress_limits.reset(token)
 
     def lost_reply(why: str) -> str:
         return tool_error(LOST_REPLY_MSG.format(s=server_name, why=why), outcome_uncertain=True, server=server_name)
