@@ -71,15 +71,15 @@ async def start(connection, ref, params):
         authority._sessionless_setup_migrated = False
         plan = await asyncio.to_thread(_choose_run, authority, request)
         stored = plan['stored'] or await _create_chat(connection)
-        from gateway.session_mutations import retire_live_sessions
+        from gateway.session_mutations import retire_deleted_sessions
         from gateway.session_runtime_workers import tracked_write
         discards = _discards(authority)
         if request.fresh_launch:
             discards.ids.update(sid for sid in plan['replaced']
                                 if (live := authority.sessions.get(sid)) is None or not live.subscribers)
 
-        def retire(deleted):
-            retire_live_sessions(authority, deleted)
+        async def retire(deleted):
+            await retire_deleted_sessions(authority, deleted, require_fence=False)
             return deleted
         try:
             deleted = await tracked_write(authority, partial(_settle_runs, authority, request, plan, stored, discards),

@@ -162,8 +162,6 @@ _CLARIFY_BLOCKERS = {
 def forget_live_session(authority, session_id, live):
     """What the local adapter and the authority keyed by a deleted live session."""
     authority.launch_sources.pop(session_id, None)
-    from gateway.session_clarify_park import forget_parked
-    forget_parked(authority, session_id)
     if live.source is None or live.source.platform != Platform.LOCAL:
         return
     from gateway.session_local_recovery import local_adapter_map

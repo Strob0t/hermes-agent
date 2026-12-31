@@ -245,13 +245,15 @@ def _item(mgr, arg):
 _EXACT_HANDLERS = {
     "": _status, "status": _status, "show": _show, "pause": _pause,
     "resume": _resume, "continue": _resume, "unpause": _resume,
+    # Without "start" here, `/goal start` REPLACED the goal with the objective "start" and dropped its open items.
+    "start": _resume,
     "clear": _clear, "stop": _clear, "done": _clear, "unwait": _unwait, "subgoals": _subgoals,
 }
 # Non-destructive control verbs: with trailing words the verb still wins, so
 # `/goal resume last goal` resumes instead of silently replacing the goal text.
 # clear/stop/done stay out — guessing wrong would end a goal the user meant to keep.
 _BARE_CONTROL_VERBS = frozenset({"resume", "continue", "unpause", "pause", "status", "show", "unwait", "subgoals"})
-_RESUME_VERBS = frozenset({"resume", "continue", "unpause"})
+_RESUME_VERBS = frozenset({"resume", "continue", "unpause", "start"})
 _TURN_COUNT = re.compile(r"[+-]?\d+")
 # First words that make a command goal control (the gateway busy path dispatches these).
 _CONTROL_FIRST_WORDS = _BARE_CONTROL_VERBS | {"wait", "gate", *_SUBGOAL_HANDLERS}

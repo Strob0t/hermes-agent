@@ -541,6 +541,16 @@ Tests that fail the same way on the pure upstream release. They do not make a sy
 - gateway platform turns: the turn releases its running-agent slot before the post-turn goal hook runs, so a registry lookup finds no agent. The turn now fills a ref that the caller hands to the hook as turn_agent (gateway/run_inbound.py, gateway/run_goals.py). Webhook, telegram and all other push platforms give the verifier its parent agent. The registry lookup stays as fallback.
 - gateway platform tests: local-tests/test_goal_verifier_parent_gateway.py
 
+## Goal loop: no lost goal items
+- purpose: `/goal start` resumes the goal instead of replacing it, and every write of the goal (item edit, /goal command, first goal_set, CLI verdict, compression) keeps what another writer stored meanwhile.
+- commits: this commit
+- files: M hermes_cli/goal_command.py; M hermes_cli/goal_items.py; M hermes_cli/goals/manager.py; M hermes_cli/cli_loops_mixin.py; M hermes_cli/goal_restart.py; M tools/goal_tools.py; M tui_gateway/prompt_turn.py; M persistence/housekeeping/state_meta.py; M persistence/sqlite/_holder.py; M persistence/sqlite/housekeeping/state_meta.py; A local-tests/test_goal_item_loss.py; A local-tests/test_goal_control_loss.py
+- tests: local-tests/test_goal_item_loss.py local-tests/test_goal_control_loss.py
+- config: none
+- keywords: goal items lost, goal start, two writers, lost update, compare and set
+- decision: fork (upstream PR 149859, open, guards the upstream goal controls the same way; when it lands, examine `on_stored_goal`, `_replace_goal` and `evaluate_held_turn` again)
+- switch: none. `/goal start [N]` acts like `/goal resume [N]`; `/goal start <text>` and `/goal -- start` still set a new goal. `/goal clear` clears an item added at the same moment too; it stays in the cleared row and `/goal resume` brings it back.
+
 ## Goal loop: model tools
 - purpose: Opt-in model tools for the goal loop, so the model can set, read, update, claim, ask the owner about, and block goal items while the other open items keep going.
 - commits: c7266f1f66 d50df575e4 10c836029d f2b427d5c9 65715913b1

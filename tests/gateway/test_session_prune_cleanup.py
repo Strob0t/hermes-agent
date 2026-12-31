@@ -33,7 +33,9 @@ def _owner(monkeypatch, maintenance, cleanup_error=None):
             raise cleanup_error
 
     monkeypatch.setattr(session_retention, "after_sessions_removed", cleanup)
-    monkeypatch.setattr(mutations, "retire_live_sessions", lambda _authority, ids: calls.retired.append(list(ids)))
+    async def retire(_authority, ids, **_kwargs):
+        calls.retired.append(list(ids))
+    monkeypatch.setattr(mutations, "retire_deleted_sessions", retire)
     monkeypatch.setattr(media, "native_inputs_root", lambda: "/media")
     store = SimpleNamespace(maintenance=maintenance, scope=SimpleNamespace(profile_dir="/profile"))
     return SimpleNamespace(persistence=store), calls

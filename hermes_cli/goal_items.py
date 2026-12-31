@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import functools
 import re
 import time
 from datetime import UTC, datetime
@@ -13,6 +15,7 @@ from hermes_cli.goal_settings import _goal_setting, owner_gate_enabled
 from hermes_cli.goal_subgoals import ITEM_STATUSES, WAIT_TRIGGERS, Subgoal
 from hermes_cli.goal_text import _decision, _relayable_reason, _truncate
 from hermes_time import safe_strftime
+from persistence.core.errors import PersistenceError
 
 if TYPE_CHECKING:
     from hermes_cli.goals import GoalState
@@ -25,6 +28,56 @@ _ITEM_PROGRESS_FIELD_CHARS = 500
 # waiting_reason prefix of the barrier that parks the loop while only waiting items are left.
 ITEM_WAIT_PREFIX = "goal items waiting: "
 _WAIT_READ_BYTES = 1 << 20
+# An edit of the list loses against at most this many other writes in a row before it gives up.
+_EDIT_ATTEMPTS = 100
+
+
+@contextlib.contextmanager
+def saved_or_refused():
+    """A guarded write the store did not take is an error the goal commands report, never a success."""
+    try:
+        yield
+    except PersistenceError as exc:
+        raise RuntimeError(f"Goal not saved ({exc}). Try again.") from exc
+
+
+def on_stored_goal(method=None, *, follow: bool = False):
+    """Run an edit on the STORED goal and write it only over the row it read.
+
+    A manager holds the row it loaded, so a plain save of that copy drops what another writer stored
+    meanwhile. Here a row changed by another writer is read again, then edited and written with a
+    compare-and-set (``_save`` with ``_judged``); a lost race reads again. Without another writer the held
+    copy stays, with its unsaved changes. A goal replaced meanwhile refuses the edit; with ``follow`` (automatic
+    steps that check the goal themselves) the step runs on the new goal.
+    """
+    if method is None:
+        return functools.partial(on_stored_goal, follow=follow)
+
+    @functools.wraps(method)
+    def edit(self, *args, **kwargs):
+        if self._judged is not None or self._state is None:  # an outer guard owns the write; or no goal
+            return method(self, *args, **kwargs)
+        created_at = self._state.created_at
+        for attempt in range(_EDIT_ATTEMPTS):
+            held, known = self._state, self._stored
+            with saved_or_refused():
+                self.refresh()
+            if self._state is None:  # no stored row (store unavailable): edit the held copy, as before
+                self._state = held
+                return method(self, *args, **kwargs)
+            if self._state.created_at != created_at and not follow:
+                break
+            if attempt == 0 and self._stored == known:
+                self._state = held
+            self.superseded = False
+            with self.unless_replaced():
+                self._judged = self._stored
+                result = method(self, *args, **kwargs)
+            if not self.superseded:
+                return result
+        raise RuntimeError("Goal changed while saving. Try again.")
+
+    return edit
 
 
 def _wait_poll_seconds() -> int:
@@ -111,6 +164,7 @@ class GoalItemsMixin:
     # --- goals.multi goal items ---------------------------------------
     # Small, stable surface: the model-facing tools call exactly these.
 
+    @on_stored_goal
     def add_item(self, item_id: str, text: str, check: str = "") -> GoalItem:
         """Append a goal item; raises ``ValueError`` on a duplicate id or empty id/text."""
         state = self._require_goal()
@@ -136,6 +190,7 @@ class GoalItemsMixin:
             self._save()
         return item
 
+    @on_stored_goal
     def remove_item(self, item_id: str) -> GoalItem:
         """Remove a goal item by id. Returns it; raises ``KeyError`` when it is unknown."""
         state = self._require_goal()
@@ -155,6 +210,7 @@ class GoalItemsMixin:
     def open_items(self) -> list[GoalItem]:
         return self._state.open_items() if self._state is not None else []
 
+    @on_stored_goal
     def set_item_status(self, item_id: str, status: str, reason: str = "") -> GoalItem:
         """Set an item's status; raises ``KeyError``/``ValueError`` on an unknown id or status."""
         self._require_goal()
@@ -173,6 +229,7 @@ class GoalItemsMixin:
         self._save()
         return item
 
+    @on_stored_goal
     def set_item_progress(self, item_id: str, step: str, evidence: str = "", next_step: str = "") -> GoalItem:
         """Store the worker's own progress report on an item (``goals.agent_tools``).
 
@@ -194,6 +251,7 @@ class GoalItemsMixin:
         self._save()
         return item
 
+    @on_stored_goal
     def reopen_answered(self, item_id: str) -> bool:
         """Set an ``owner`` item whose decision exists back to ``open``; the decision stays."""
         item = self.item(item_id)
@@ -203,6 +261,7 @@ class GoalItemsMixin:
         self._save()
         return True
 
+    @on_stored_goal
     def update_item(self, item_id: str, text: str = "", check: str = "") -> GoalItem:
         """Re-scope an OPEN item's text and/or check; a done item is refused like ``add_item``."""
         self._require_goal()
@@ -237,6 +296,7 @@ class GoalItemsMixin:
             stop_when=base.stop_when,
         )
 
+    @on_stored_goal
     def set_item_decision(self, item_id: str, question: str, options: list[str] | None = None,
                           recommendation: str = "") -> GoalItem:
         """Mark an item as waiting on an owner decision, storing the decision on it (goals.agent_tools)."""
@@ -256,6 +316,7 @@ class GoalItemsMixin:
         self._save()
         return item
 
+    @on_stored_goal
     def set_item_blocked(self, item_id: str, reason: str) -> GoalItem:
         """Mark an item blocked by an obstacle that stays (goals.agent_tools)."""
         self._require_goal()
@@ -272,6 +333,7 @@ class GoalItemsMixin:
         self._save()
         return item
 
+    @on_stored_goal
     def set_item_waiting(self, item_id: str, reason: str, trigger: Any) -> GoalItem:
         """Park an item until its one trigger fires (goal_wait); the loop goes on with the others."""
         state = self._require_goal()
@@ -465,6 +527,7 @@ class GoalItemsMixin:
             raise KeyError(f"no goal item {str(item_id).strip()}")
         if item.status == "done":
             raise ValueError(f"goal item {item.id} is already done (judge-confirmed)")
+        judged = (item.text, item.check)
 
         verdict, reason, parse_failed, _wait, transport_failed = self._judge_target(
             f"{item.text}\n\n(Part of the session goal: {state.goal})", claim_text,
@@ -474,6 +537,15 @@ class GoalItemsMixin:
         # A claim judge owns no session or pid, so a wait verdict cannot park anything here.
         if verdict == "wait":
             verdict = "continue"
+        return self._record_claim(item.id, judged, verdict, reason, parse_failed, transport_failed)
+
+    @on_stored_goal
+    def _record_claim(self, item_id: str, judged: tuple[str, str], verdict: str, reason: str,
+                      parse_failed: bool, transport_failed: bool) -> dict[str, Any]:
+        state = self._require_goal()
+        item = self.item(item_id)
+        if item is None or (item.text, item.check) != judged:
+            raise ValueError(f"goal item {item_id} changed while it was judged — claim it again")
         item.last_verdict = verdict
         item.last_reason = reason
         if verdict == "done":

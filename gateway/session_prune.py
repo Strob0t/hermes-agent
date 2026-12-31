@@ -50,7 +50,7 @@ async def prune(connection, ref, params):
 async def _apply(authority, filters, never_active, ids=None, empty=False):
     from hermes_constants import get_hermes_home
     from gateway.session_ingress_media import native_inputs_root
-    from gateway.session_mutations import retire_live_sessions
+    from gateway.session_mutations import retire_deleted_sessions
     from gateway.session_persistence import authority_persistence
     from persistence.housekeeping.maintenance import PruneCriteria
     from session_retention import after_sessions_removed
@@ -105,11 +105,11 @@ async def _apply(authority, filters, never_active, ids=None, empty=False):
 
     if ids is not None:
         outcome = await asyncio.to_thread(delete_named, ids)
-        retire_live_sessions(authority, list(outcome.removed_ids))
+        await retire_deleted_sessions(authority, list(outcome.removed_ids), require_fence=False)
         return {'deleted': outcome.deleted, 'skipped_ids': list(outcome.skipped_guarded)}
     if empty:
         removed = await asyncio.to_thread(delete_empty)
-        retire_live_sessions(authority, list(removed))
+        await retire_deleted_sessions(authority, list(removed), require_fence=False)
         return {'deleted': len(removed)}
     if filters is None:
         outcome = await asyncio.to_thread(prune_never_active)
@@ -121,8 +121,8 @@ async def _apply(authority, filters, never_active, ids=None, empty=False):
         except Exception as exc:
             committed = getattr(exc, 'committed_ids', None)
             if committed:
-                retire_live_sessions(authority, list(committed))
+                await retire_deleted_sessions(authority, list(committed), require_fence=False)
             raise
         result = {'deleted': outcome.count}
-    retire_live_sessions(authority, list(outcome.deleted_ids))
+    await retire_deleted_sessions(authority, list(outcome.deleted_ids), require_fence=False)
     return result

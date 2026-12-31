@@ -34,6 +34,7 @@ queues the one continuation and reports whether it did.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import secrets
@@ -209,7 +210,8 @@ async def resume_interrupted_goals(boot: str, runner: Any) -> int:
             logger.warning(
                 "goal restart: session %s hit %d restart resume(s) — pausing the goal",
                 session_id, resumes)
-            mgr.pause(reason=RESTART_LIMIT_REASON)
+            with contextlib.suppress(RuntimeError):  # replaced meanwhile: the new goal is not at the limit
+                mgr.pause(reason=RESTART_LIMIT_REASON)
             note_goal_turn_end(session_id)
             continue
         prompt = mgr.next_continuation_prompt()

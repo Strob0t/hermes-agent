@@ -184,7 +184,7 @@ def goal_set(goals: Any, session_id: Optional[str] = None) -> str:
     if new_goal:
         # The session goal is the context the item judge sees; derive it from the items so the
         # model does not have to repeat itself, and so /goal shows an owner-readable objective.
-        mgr.set(_truncate("; ".join(text for _id, text, _check in entries), _DERIVED_GOAL_CHARS))
+        mgr.set(_truncate("; ".join(text for _id, text, _check in entries), _DERIVED_GOAL_CHARS), join=True)
     added, rescoped = [], []
     for item_id, text, check in entries:
         try:

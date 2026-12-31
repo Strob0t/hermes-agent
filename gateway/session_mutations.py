@@ -481,6 +481,10 @@ async def _project_result(authority, ref, live, params, result, editor_servers, 
                 logger.warning('Session %s moved without dropping its terminal environment', ref.session_id,
                                exc_info=True)
         _project_committed(authority, ref, operation, result)
+    if operation == 'delete':
+        # Repeat local retirement on an exact retry too: publication may have
+        # failed after the transaction committed. Never repeat the event.
+        await retire_deleted_sessions(authority, result['deleted_ids'])
     if live is not None:
         if operation == 'rewind' and owns_projection:
             authority.runner._evict_cached_agent(live.route)
@@ -544,13 +548,25 @@ def _project_committed(authority, ref, operation, result):
         entry = SessionEntry.from_dict(authority_persistence(authority).bindings.receipt(ref.session_id).entry)
         entry.origin = authority.sessions[ref.session_id].source
         store.publish_external_route(entry)
-    if operation == 'delete':
-        # Repeat local retirement on an exact retry too: publication may have
-        # failed after the transaction committed. Never repeat the event.
-        retire_live_sessions(authority, result['deleted_ids'], require_fence=True)
     if operation in _CACHE_REWRITES and (live := authority.sessions.get(ref.session_id)) is not None:
         from gateway.session_usage import publish_cold_cache
         publish_cold_cache(live, ref.session_id)
+
+
+async def retire_deleted_sessions(authority, session_ids, *, require_fence=True):
+    """``retire_live_sessions`` for a delete or bulk prune on the owner loop: memory first, without
+    a yield, then the durable route retirement in a worker. That part waits on the launch home's writer and on a
+    running routing save; a slow disk there must not stop every session of the gateway."""
+    store = getattr(authority.runner, 'session_store', None)
+    if store is not None:
+        store.retire_runtime_sessions(session_ids)
+    live = [sid for sid in session_ids if sid in authority.sessions]
+    try:
+        _retire_memory(authority, session_ids)
+    finally:
+        fence_error = await asyncio.to_thread(_retire_storage, authority, session_ids, live)
+    if fence_error is not None and require_fence:
+        raise AuthorityRefusal('storage_unavailable') from fence_error
 
 
 def retire_live_sessions(authority, session_ids, *, require_fence=False):
@@ -559,9 +575,32 @@ def retire_live_sessions(authority, session_ids, *, require_fence=False):
     ``require_fence``: refuse ``storage_unavailable`` when the shared routing fence could not be
     written (canonical delete, whose exact retry replays the receipt and repeats this call)."""
     store = getattr(authority.runner, 'session_store', None)
-    fence_error = None
     if store is not None:
         store.retire_runtime_sessions(session_ids)
+    live = [sid for sid in session_ids if sid in authority.sessions]
+    try:
+        _retire_memory(authority, session_ids)
+    finally:
+        fence_error = _retire_storage(authority, session_ids, live)
+    if fence_error is not None and require_fence:
+        raise AuthorityRefusal('storage_unavailable') from fence_error
+
+
+def _retire_storage(authority, session_ids, live_ids):
+    """The durable half: the routes, then the parked questions of the sessions that were in memory."""
+    from gateway.session_clarify_park import forget_parked
+    fence_error = _retire_routes(authority, session_ids)
+    for sid in live_ids:
+        forget_parked(authority, sid)
+    return fence_error
+
+
+def _retire_routes(authority, session_ids):
+    """Drop the routes of *session_ids* from the index's database and sessions.json; the caller dropped them from
+    memory. Synchronous storage, safe in a worker. Returns the shared fence's error, or None."""
+    store = getattr(authority.runner, 'session_store', None)
+    fence_error = None
+    if store is not None:
         # The delete transaction fenced and dropped routes in the owning store; a multiplexed
         # secondary's routes live in the launch home's shared index, so the store fences them
         # there too (fences + drop in one transaction). Without the fence in THAT database a
@@ -591,6 +630,11 @@ def retire_live_sessions(authority, session_ids, *, require_fence=False):
                 strip(session_ids)
             except Exception:
                 logger.warning('could not strip retired routes from sessions.json', exc_info=True)
+    return fence_error
+
+
+def _retire_memory(authority, session_ids):
+    """Drop launch secrets, workspaces, live sessions and their cached agents. Owner loop only."""
     from gateway.session_policy import release_launch_secrets, release_session_workspaces
     release_launch_secrets(authority, session_ids)
     release_session_workspaces(authority, session_ids)
@@ -622,5 +666,3 @@ def retire_live_sessions(authority, session_ids, *, require_fence=False):
     from gateway.session_worker_construct import release_session_prefill
     release_session_prefill(authority, session_ids)
     release_session_devices(authority, session_ids)
-    if fence_error is not None and require_fence:
-        raise AuthorityRefusal('storage_unavailable') from fence_error

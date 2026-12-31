@@ -30,7 +30,7 @@ from home_retirement import per_home
 from hermes_cli._subprocess_compat import noninteractive_git_env
 from hermes_cli.goal_contract import (
     GoalContract, _CONTRACT_FIELDS, _numbered, _render_extra_criteria, parse_contract)
-from hermes_cli.goal_items import ITEM_WAIT_PREFIX, GoalItemsMixin
+from hermes_cli.goal_items import _EDIT_ATTEMPTS, ITEM_WAIT_PREFIX, GoalItemsMixin, on_stored_goal, saved_or_refused
 from hermes_cli.goal_prompts import (
     CONTINUATION_PROMPT_GATE_FAILED_TEMPLATE, CONTINUATION_PROMPT_TEMPLATE,
     CONTINUATION_PROMPT_WITH_CONTRACT_TEMPLATE, CONTINUATION_PROMPT_WITH_ITEMS_TEMPLATE,
@@ -712,9 +712,17 @@ def migrate_goal_to_session(old_session_id: str, new_session_id: str, *, reason:
         # Don't clobber a goal already set on the child (e.g. a resumed lineage).
         if load_goal(new_session_id) is not None:
             return False
-        save_goal(new_session_id, state)
-        # Archive the parent's row so it isn't double-counted as active.
-        clear_goal(old_session_id)
+        # Archive the parent's row so it isn't double-counted as active: exactly the row that was copied,
+        # a row another writer changed meanwhile is copied again.
+        db, key = _get_session_db(), _meta_key(old_session_id)
+        if db is None:
+            return False
+        for _ in range(_EDIT_ATTEMPTS):
+            raw = db.state_meta.get(key)
+            state = GoalState.from_json(raw)
+            save_goal(new_session_id, state)
+            if db.state_meta.replace(key, raw, replace(state, status="cleared").to_json()):
+                break
         logger.debug("GoalManager: migrated goal %s -> %s (%s)", old_session_id, new_session_id, reason or "rotation")
         return True
     except Exception as exc:  # pragma: no cover - defensive
@@ -1131,6 +1139,7 @@ _JUDGE_CONFIG_HINT = (
 )
 
 
+_JUDGE_ATTEMPTS = 3  # rounds of evaluate_held_turn; each one asks the judge again
 _identity = asdict  # Snapshot every field, including concurrent gate and progress edits.
 
 
@@ -1141,6 +1150,7 @@ class GoalManager(GoalItemsMixin):
         self.session_id = session_id
         self.default_max_turns = int(default_max_turns or DEFAULT_MAX_TURNS)
         self._state: Optional[GoalState] = load_goal(session_id)
+        self._stored = _identity(self._state) if self._state is not None else None  # as last read or written
         self._judged: Optional[dict[str, Any]] = None
         self.superseded = False
 
@@ -1158,6 +1168,7 @@ class GoalManager(GoalItemsMixin):
         """Re-read state from the DB (another writer, e.g. a tool, moved it; a compression moved it on)."""
         self.session_id = rotation.live_session(_get_session_db(), self.session_id, _meta_key)
         self._state = load_goal(self.session_id)
+        self._stored = _identity(self._state) if self._state is not None else None
 
     # --- introspection ------------------------------------------------
 
@@ -1229,20 +1240,35 @@ class GoalManager(GoalItemsMixin):
 
     # --- mutation -----------------------------------------------------
 
-    def _save(self, *, new_blocker: bool = False) -> GoalState:
+    def _save(self, *, new_blocker: bool = False, over: Optional[tuple[Any, Optional[str]]] = None) -> GoalState:
+        """``over``: the store and the raw row to write over, None for no row (a new goal, see ``set``)."""
         state = self._state
         assert state is not None
+        if over is not None:
+            with saved_or_refused():
+                self.superseded = not over[0].state_meta.replace(_meta_key(self.session_id), over[1], state.to_json())
+            if not self.superseded:
+                self._stored = _identity(state)
+                self._save_task_snapshot(state)
+            return state
         if self._judged is not None:
             db = _get_session_db()
-            landed = rotation.claimed_write(db, self.session_id, _meta_key,
-                rotation.matches_snapshot(GoalState.from_json, self._judged),
-                lambda sid, raw: _write_goal(db, _meta_key(sid), state, new_blocker, expected=raw))
+            try:
+                with saved_or_refused():
+                    landed = rotation.claimed_write(db, self.session_id, _meta_key,
+                        rotation.matches_snapshot(GoalState.from_json, self._judged),
+                        lambda sid, raw: _write_goal(db, _meta_key(sid), state, new_blocker, expected=raw))
+            except RuntimeError:  # the refused edit must not reach the row with a later one
+                self._state, self._stored = load_goal(self.session_id) or state, None
+                raise
             self.superseded = landed is None
             if landed:
                 self.session_id, self._judged = landed, _identity(state)  # a barrier may clear before the verdict is saved
+                self._stored = self._judged
                 self._save_task_snapshot(state)
             return state
         save_goal(self.session_id, state, new_blocker=new_blocker)
+        self._stored = _identity(state)
         self._save_task_snapshot(state)
         return state
 
@@ -1323,11 +1349,48 @@ class GoalManager(GoalItemsMixin):
 
     def set(
         self, goal: str, *, max_turns: Optional[int] = None, contract: Optional[GoalContract] = None,
-        no_park: bool = False, dont_ask_user_input: bool = False,
+        no_park: bool = False, dont_ask_user_input: bool = False, join: bool = False,
     ) -> GoalState:
+        """Replace the goal. ``join``: a goal another writer opened meanwhile stays and is returned (goal_set)."""
         goal = (goal or "").strip()
         if not goal:
             raise ValueError("goal text is empty")
+        db, held = _get_session_db(), self._state
+        fresh = (goal, max_turns, contract, no_park, dont_ask_user_input)
+        if db is None or self._judged is not None:  # no store, or an outer guard owns the write
+            self._state = self._new_goal(*fresh)
+            saved = self._save()
+        else:
+            try:
+                saved = self._replace_goal(db, fresh, join)
+            except RuntimeError:  # a goal the store refused must not reach the row with a later edit
+                self._state = held
+                raise
+            if saved is None:
+                return self._state
+        update_goal_task_snapshot(self.session_id, last_verified_progress_at=time.time(), last_reason=None)
+        return saved
+
+    def _replace_goal(self, db: Any, fresh: tuple, join: bool) -> Optional[GoalState]:
+        """Write a new goal over the row it was built from; None when it joined a goal opened meanwhile."""
+        for _ in range(_EDIT_ATTEMPTS):
+            with saved_or_refused():
+                raw = db.state_meta.get(_meta_key(self.session_id))
+            try:
+                self._state = GoalState.from_json(raw) if raw else None
+            except (ValueError, TypeError, AttributeError):
+                self._state = None  # an unreadable row is replaced like no goal
+            if join and self._state is not None and self.has_goal():
+                self._stored = _identity(self._state)
+                return None
+            self._state = self._new_goal(*fresh)
+            saved = self._save(over=(db, raw))
+            if not self.superseded:
+                return saved
+        raise RuntimeError("Goal changed while saving. Try again.")
+
+    def _new_goal(self, goal: str, max_turns: Optional[int], contract: Optional[GoalContract],
+                  no_park: bool, dont_ask_user_input: bool) -> GoalState:
         # goals.multi: a judge-confirmed item is a fact about the system, not about the goal text.
         # A new session goal therefore inherits the done items instead of re-opening work that is
         # already verified; the open ones belong to the replaced goal and go.
@@ -1336,7 +1399,7 @@ class GoalManager(GoalItemsMixin):
         # goals.owner_gate: a fresh goal is parked until the owner writes "go", so no loop can run
         # on a goal list the owner has not seen. Without the key the goal goes active, as before.
         gated = owner_gate_enabled()
-        self._state = GoalState(
+        return GoalState(
             goal=goal, status="paused" if gated else "active", turns_used=0, created_at=time.time(),
             last_turn_at=0.0, max_turns=int(max_turns) if max_turns else self.default_max_turns,
             contract=contract if contract is not None else GoalContract(),
@@ -1345,9 +1408,6 @@ class GoalManager(GoalItemsMixin):
             awaiting_go=gated,
             no_park=no_park, dont_ask_user_input=dont_ask_user_input,
         )
-        saved = self._save()
-        update_goal_task_snapshot(self.session_id, last_verified_progress_at=time.time(), last_reason=None)
-        return saved
 
     def await_go(self) -> Optional[GoalState]:
         """goals.owner_gate: park an existing goal back on the go gate (a changed goal list needs a
@@ -1360,6 +1420,7 @@ class GoalManager(GoalItemsMixin):
         self._state.clear_wait()
         return self._save()
 
+    @on_stored_goal(follow=True)
     def release_stored_hold(self) -> bool:
         """Gate off: a hold stored while ``goals.owner_gate`` was on no longer blocks. Clears the
         flag and re-activates a goal that only the gate paused. True when the state changed."""
@@ -1378,6 +1439,7 @@ class GoalManager(GoalItemsMixin):
         self._save()
         return True
 
+    @on_stored_goal(follow=True)
     def on_owner_message(self, text: Any) -> Optional[str]:
         """goals.owner_gate: apply one real owner message to the goal BEFORE its turn runs.
 
@@ -1445,6 +1507,7 @@ class GoalManager(GoalItemsMixin):
         self._save()
         return _decision("active", True, self.next_continuation_prompt(), "continue", "goal edited", "")
 
+    @on_stored_goal
     def set_contract(self, contract: GoalContract) -> Optional[GoalState]:
         """Attach or replace the completion contract on the active goal."""
         if self._state is None:
@@ -1453,6 +1516,7 @@ class GoalManager(GoalItemsMixin):
         self._state.evidence.clear()
         return self._save()
 
+    @on_stored_goal
     def pause(self, reason: str = "user-paused") -> Optional[GoalState]:
         if not self._state:
             return None
@@ -1461,6 +1525,7 @@ class GoalManager(GoalItemsMixin):
         self._state.clear_wait()   # a wait barrier is meaningless once paused
         return self._save()
 
+    @on_stored_goal
     def resume(self, *, reset_budget: Optional[bool] = None, max_turns: Optional[int] = None) -> Optional[GoalState]:
         """Reactivate with the remaining turns unless exhausted or given a new budget."""
         if not self._state:
@@ -1498,6 +1563,7 @@ class GoalManager(GoalItemsMixin):
         update_goal_task_snapshot(self.session_id, last_verified_progress_at=time.time(), last_reason=None)
         return saved
 
+    @on_stored_goal
     def clear(self) -> None:
         if self._state is None:
             return
@@ -1505,6 +1571,7 @@ class GoalManager(GoalItemsMixin):
         self._save()
         self._state = None
 
+    @on_stored_goal
     def mark_done(self, reason: str) -> None:
         if not self._state:
             return
@@ -1515,14 +1582,15 @@ class GoalManager(GoalItemsMixin):
 
     # --- /goal add|remove|subgoals user controls ---------------------------------------
 
+    @on_stored_goal
     def add_subgoal(self, text: str, *, expected_title: str | None = None, expected_created_at: float | None = None) -> str:
         """Append a user-added criterion; ``expected_*`` refuse it for a goal replaced meanwhile."""
         state = self._require_goal(expected_title, expected_created_at)
         text = (text or "").strip()
         if not text:
             raise ValueError("subgoal text is empty")
-        guarded = expected_title is not None or expected_created_at is not None
-        self._mutate(state, lambda goal: goal.subgoals.append(Subgoal(text=text)), guarded=guarded)
+        state.subgoals.append(Subgoal(text=text))
+        self._save()
         return text
 
     def _pop_item(self, attr: str, index_1based: int):
@@ -1530,21 +1598,24 @@ class GoalManager(GoalItemsMixin):
         idx = int(index_1based) - 1
         if idx < 0 or idx >= len(items):
             raise IndexError(f"index out of range (1..{len(items)})")
-        removed = items.pop(idx)
-        if attr == "subgoals":
-            self._require_goal().evidence.pop(removed.text, None)
-            self._require_goal().criteria_initialized = True
-        self._save()
+        removed = items[idx]
+        def apply(goal: GoalState) -> None:
+            getattr(goal, attr).pop(idx)
+            if attr == "subgoals":
+                goal.evidence.pop(removed.text, None)
+                goal.criteria_initialized = True
+        self._mutate(self._require_goal(), apply)
         return removed
 
     def _clear_items(self, attr: str) -> int:
         state = self._require_goal()
         prev = len(getattr(state, attr))
-        setattr(state, attr, [])
-        if attr == "subgoals":
-            state.evidence.clear()
-            state.criteria_initialized = True
-        self._save()
+        def apply(goal: GoalState) -> None:
+            setattr(goal, attr, [])
+            if attr == "subgoals":
+                goal.evidence.clear()
+                goal.criteria_initialized = True
+        self._mutate(state, apply)
         return prev
 
     def remove_subgoal(self, index_1based: int) -> str:
@@ -1563,6 +1634,7 @@ class GoalManager(GoalItemsMixin):
 
     # --- /goal gate quality gates ---------------------------------------
 
+    @on_stored_goal
     def add_gate(self, command: str, *, timeout_seconds: Optional[int] = None, max_retries: Optional[int] = None,
                  freeze: Optional[list[str]] = None) -> GoalGate:
         """Append a quality-gate command; raises ``RuntimeError`` without ``has_goal()``. ``freeze``
@@ -1685,6 +1757,7 @@ class GoalManager(GoalItemsMixin):
 
     # --- /goal wait barrier -------------------------------------------
 
+    @on_stored_goal
     def _park(self, reason: str, **barrier) -> GoalState:
         state = self._require_active()
         state.clear_wait()
@@ -1726,6 +1799,7 @@ class GoalManager(GoalItemsMixin):
             raise ValueError("seconds must be a positive integer")
         return self._park(reason, waiting_until=time.time() + seconds, waiting_on_delegations=max(0, int(on_delegations)))
 
+    @on_stored_goal
     def stop_waiting(self) -> bool:
         """Clear any active wait barrier (pid / session / time). Returns True if one was cleared."""
         s = self._state
@@ -1735,6 +1809,7 @@ class GoalManager(GoalItemsMixin):
         self._save()
         return True
 
+    @on_stored_goal(follow=True)
     def is_waiting(self, *, resuming: bool = False) -> bool:
         """True iff a barrier is set AND not yet satisfied. A satisfied barrier is cleared here
         (lazy auto-clear) so the next evaluation resumes normal judging. A pid/session barrier
@@ -1914,6 +1989,7 @@ class GoalManager(GoalItemsMixin):
             )
         return None
 
+    @on_stored_goal(follow=True)
     def start_blocker_verify(self) -> dict[str, Any]:
         """A due idle re-check: one short goal turn (on the goal's budget) in which the agent verifies the
         blocker with its tools and does nothing else; ``check_blocker`` judges that turn's report. The
@@ -1936,6 +2012,7 @@ class GoalManager(GoalItemsMixin):
                          "verify", blocker,
                          f"⟳ Checking whether the blocker is cleared ({state.blocker_checks + 1}/{MAX_BLOCKER_CHECKS})…")
 
+    @on_stored_goal(follow=True)
     def abandon_blocker_verify(self, *, verify_at: float = 0.0) -> dict[str, Any]:
         """The queued verify turn failed, was interrupted or answered nothing: a failed check, and the
         next one is scheduled (or the goal holds) without waiting for the turn's deadline."""
@@ -2149,6 +2226,30 @@ class GoalManager(GoalItemsMixin):
             "active", True, self.next_continuation_prompt(), "continue", reason,
             f"↻ Continuing toward goal ({state.turns_used}/{state.max_turns}): {reason}",
         )
+
+    def evaluate_held_turn(self, last_response: str, **kwargs: Any) -> dict[str, Any]:
+        """``evaluate_after_turn`` for a manager held since before the turn (the classic CLI): judge the STORED
+        goal, and judge again when another writer changed it meanwhile. A replaced goal is not judged."""
+        created_at = self._state.created_at if self._state is not None else None
+        for _ in range(_JUDGE_ATTEMPTS):
+            held = self._state
+            self.refresh()
+            if self._state is None:  # no stored row (store unavailable): judge the held copy, as before
+                self._state = held
+                return self.evaluate_after_turn(last_response, **kwargs)
+            if self._state.created_at != created_at:
+                return _decision(self._state.status, False, None, "superseded", "the goal was replaced", "")
+            self.superseded = False
+            with self.unless_replaced():
+                decision = self.evaluate_after_turn(last_response, **kwargs)
+                if self.superseded:
+                    decision = self.continue_after_edit(decision) or decision
+            if not self.superseded:
+                return decision
+        self.refresh()
+        return _decision(self._state.status if self._state else None, False, None, "superseded",
+                         "the goal kept changing while it was judged",
+                         "⚠ The goal kept changing while it was judged. Use /goal resume to continue.")
 
     def next_continuation_prompt(self, *, queued: str = "") -> Optional[str]:
         s = self._state

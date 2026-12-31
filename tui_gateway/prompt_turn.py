@@ -9,6 +9,7 @@ post-turn follow-ups (queued prompt, goal continuation, notifications).
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 from typing import Any
 
@@ -113,7 +114,8 @@ def _apply_owner_message_to_goal(session: dict, text: Any) -> None:
         return
     mgr = GoalManager(session_id=session_key)
     if mgr.has_goal():
-        mgr.on_owner_message(text)
+        with contextlib.suppress(RuntimeError):  # not saved: the turn still runs
+            mgr.on_owner_message(text)
 
 
 def _plan_goal_compression_recovery(

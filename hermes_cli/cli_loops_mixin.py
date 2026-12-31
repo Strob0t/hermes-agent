@@ -3,6 +3,7 @@ Mixin on ``HermesCLI``; cli.py symbols are imported lazily inside methods (impor
 
 from __future__ import annotations
 
+import contextlib
 from contextvars import ContextVar
 from functools import wraps
 import logging
@@ -922,7 +923,8 @@ class CLILoopsMixin:
         mgr = self._get_goal_manager()
         if mgr is None or not mgr.has_goal():
             return
-        mgr.on_owner_message(text)
+        with contextlib.suppress(RuntimeError):  # not saved: the turn still runs
+            mgr.on_owner_message(text)
 
     def _maybe_continue_goal_after_turn(self, *, user_message: str = "", verify_at: float = 0.0) -> None:
         """Post-turn hook: judge the goal and maybe re-queue a continuation. A real user
@@ -997,7 +999,10 @@ class CLILoopsMixin:
         # The idle verify turns are this surface's automatic blocker checks, so a reply's miss is free.
         if mgr.awaiting_user() and not mgr.state.accepts_reply_at(getattr(user_message, "submitted_at", None)):
             user_message = ""
-        decision = mgr.evaluate_after_turn(
+        from hermes_cli.goals import GoalManager
+        # The gateway's proxy judges the stored goal over there; a local manager is as old as the last command.
+        evaluate = mgr.evaluate_held_turn if isinstance(mgr, GoalManager) else mgr.evaluate_after_turn
+        decision = evaluate(
             last_response, user_initiated=bool(user_message), user_message=user_message, verify_at=verify_at,
             background_processes=_bg_procs,
             active_delegations=count_active_delegations(getattr(agent, "session_id", None)),
